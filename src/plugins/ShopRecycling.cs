@@ -28,7 +28,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, string> buttonViewers = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> pendingRefreshes = new HashSet<ulong>();
         private readonly HashSet<ulong> busyPlayers = new HashSet<ulong>();
-        private bool refreshScheduled;
+        private Timer refreshTimer;
         private bool unloading;
 
         #region Config & Models
@@ -89,6 +89,7 @@ namespace Oxide.Plugins
         protected override void LoadDefaultConfig()
         {
             settings = new PluginConfig();
+            Config.WriteObject(settings, true);
         }
 
         protected override void LoadConfig()
@@ -294,6 +295,8 @@ namespace Oxide.Plugins
         private void Unload()
         {
             unloading = true;
+            refreshTimer?.Destroy();
+            refreshTimer = null;
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
                 if (player == null) continue;
@@ -700,7 +703,7 @@ namespace Oxide.Plugins
             {
                 if (item == null || item.amount <= 0) continue;
                 if (!IsDefaultSellItem(item)) continue;
-                if (!settings.AllowNamedOrSkinnedCleanup && !string.IsNullOrEmpty(item.name)) continue;
+                if (!settings.AllowNamedOrSkinnedCleanup && (!string.IsNullOrEmpty(item.name) || item.skin != 0UL)) continue;
 
                 SaleLine line = QuoteItem(player, item, item.amount, null, null);
                 if (line != null)
@@ -725,7 +728,7 @@ namespace Oxide.Plugins
             {
                 if (item == null || item.amount <= 0) continue;
                 if (!IsDefaultSellItem(item)) continue;
-                if (!settings.AllowNamedOrSkinnedCleanup && !string.IsNullOrEmpty(item.name)) continue;
+                if (!settings.AllowNamedOrSkinnedCleanup && (!string.IsNullOrEmpty(item.name) || item.skin != 0UL)) continue;
 
                 SaleLine line = QuoteItem(player, item, item.amount, null, null);
                 if (line == null || Payable(line.Amount * line.UnitPrice) <= 0d) continue;
@@ -746,14 +749,45 @@ namespace Oxide.Plugins
             return false;
         }
 
+        private static bool TryGetLoadedWeaponAmmo(Item item, out ItemDefinition ammoDef, out int ammoCount)
+        {
+            ammoDef = null;
+            ammoCount = 0;
+            BaseEntity held = item?.GetHeldEntity();
+            if (held == null) return false;
+
+            if (held is BaseProjectile gun && gun.primaryMagazine != null
+                && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+            {
+                ammoDef = gun.primaryMagazine.ammoType;
+                ammoCount = gun.primaryMagazine.contents;
+                return true;
+            }
+
+            if (held is FlameThrower ft && ft.ammo > 0)
+            {
+                ammoDef = ft.fuelType ?? ItemManager.FindItemDefinition("lowgradefuel");
+                ammoCount = ft.ammo;
+                return ammoDef != null;
+            }
+
+            if (held is Chainsaw cs && cs.ammo > 0)
+            {
+                ammoDef = cs.fuelType ?? ItemManager.FindItemDefinition("lowgradefuel");
+                ammoCount = cs.ammo;
+                return ammoDef != null;
+            }
+
+            return false;
+        }
+
         private static int CountPreservationSlots(Item item)
         {
             int slots = item.contents?.itemList?.Count ?? 0;
-            if (item.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null
-                && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+            if (TryGetLoadedWeaponAmmo(item, out ItemDefinition ammoDef, out int ammoCount))
             {
-                int stackSize = Math.Max(1, gun.primaryMagazine.ammoType.stackable);
-                slots += (gun.primaryMagazine.contents + stackSize - 1) / stackSize;
+                int stackSize = Math.Max(1, ammoDef.stackable);
+                slots += (ammoCount + stackSize - 1) / stackSize;
             }
             return slots;
         }
@@ -862,12 +896,10 @@ namespace Oxide.Plugins
                     }
                 }
 
-                if (gunItem.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null
-                    && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+                if (TryGetLoadedWeaponAmmo(gunItem, out ItemDefinition ammoDef, out int ammoCount))
                 {
-                    ItemDefinition ammoDef = gun.primaryMagazine.ammoType;
                     ammoTotals.TryGetValue(ammoDef, out int cur);
-                    ammoTotals[ammoDef] = cur + gun.primaryMagazine.contents;
+                    ammoTotals[ammoDef] = cur + ammoCount;
                 }
             }
 
@@ -1077,14 +1109,27 @@ namespace Oxide.Plugins
                     }
                 }
 
-                if (item.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null
-                    && gun.primaryMagazine.contents > 0 && gun.primaryMagazine.ammoType != null)
+                if (TryGetLoadedWeaponAmmo(item, out ItemDefinition ammoDef, out int ammoCount))
                 {
-                    ItemDefinition ammoDef = gun.primaryMagazine.ammoType;
                     ammoTotals.TryGetValue(ammoDef, out int cur);
-                    ammoTotals[ammoDef] = cur + gun.primaryMagazine.contents;
-                    gun.primaryMagazine.contents = 0;
-                    gun.SendNetworkUpdateImmediate();
+                    ammoTotals[ammoDef] = cur + ammoCount;
+
+                    BaseEntity held = item.GetHeldEntity();
+                    if (held is BaseProjectile gun && gun.primaryMagazine != null)
+                    {
+                        gun.primaryMagazine.contents = 0;
+                        gun.SendNetworkUpdateImmediate();
+                    }
+                    else if (held is FlameThrower ft)
+                    {
+                        ft.ammo = 0;
+                        ft.SendNetworkUpdateImmediate();
+                    }
+                    else if (held is Chainsaw cs)
+                    {
+                        cs.ammo = 0;
+                        cs.SendNetworkUpdateImmediate();
+                    }
                 }
             }
 
@@ -1349,15 +1394,15 @@ namespace Oxide.Plugins
         {
             if (unloading || settings?.InventoryButton == null || !settings.InventoryButton.Enabled) return;
             pendingRefreshes.Add(userId);
-            if (refreshScheduled) return;
+            if (refreshTimer != null) return;
 
-            refreshScheduled = true;
-            NextTick(FlushButtonRefreshes);
+            float delay = Mathf.Max(0.25f, settings.InventoryButton.RefreshSeconds);
+            refreshTimer = timer.Once(delay, FlushButtonRefreshes);
         }
 
         private void FlushButtonRefreshes()
         {
-            refreshScheduled = false;
+            refreshTimer = null;
             if (unloading || pendingRefreshes.Count == 0) return;
 
             var ids = new List<ulong>(pendingRefreshes);
@@ -1417,17 +1462,19 @@ namespace Oxide.Plugins
                 return;
             }
 
+            ButtonConfig btn = settings.InventoryButton;
+            string bgColor = !string.IsNullOrWhiteSpace(btn.Color) ? btn.Color.Trim() : "0.095 0.095 0.088 0.90";
             string label = Msg("InventoryButton", player);
-            if (buttonViewers.TryGetValue(player.userID, out string shown) && shown == label)
+            string stateKey = label + "|" + bgColor;
+            if (buttonViewers.TryGetValue(player.userID, out string shown) && shown == stateKey)
             {
                 return;
             }
 
-            ButtonConfig btn = settings.InventoryButton;
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.095 0.095 0.088 0.90", Material = BlurPanel },
+                Image = { Color = bgColor, Material = BlurPanel },
                 RectTransform =
                 {
                     AnchorMin = btn.AnchorMin,
@@ -1447,7 +1494,7 @@ namespace Oxide.Plugins
 
             CuiHelper.DestroyUi(player, ButtonUi);
             CuiHelper.AddUi(player, ui);
-            buttonViewers[player.userID] = label;
+            buttonViewers[player.userID] = stateKey;
         }
 
         #endregion
@@ -1519,10 +1566,10 @@ namespace Oxide.Plugins
                   .Append(item.condition.ToString("R", CultureInfo.InvariantCulture)).Append(':')
                   .Append(item.name ?? string.Empty).Append(':');
 
-                if (item.GetHeldEntity() is BaseProjectile gun && gun.primaryMagazine != null)
+                if (TryGetLoadedWeaponAmmo(item, out ItemDefinition ammoDef, out int ammoCount))
                 {
-                    sb.Append(gun.primaryMagazine.contents).Append(':')
-                      .Append(gun.primaryMagazine.ammoType?.shortname ?? string.Empty);
+                    sb.Append(ammoCount).Append(':')
+                      .Append(ammoDef.shortname ?? string.Empty);
                 }
 
                 if (item.contents?.itemList != null && item.contents.itemList.Count > 0)

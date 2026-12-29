@@ -4,6 +4,7 @@
   "Daily offering quota (shared across single & triple)": 3,
   "Daily reset local hour (0-23)": 5,
   "Daily reset UTC offset hours": 8,
+  "HQM building block skin ID (10430 = Space Station, 0 = default)": 10430,
   "Dynamic props (auto-spawned if template does not include them)": {
     "AltarOffset": {
       "X": 0.0,

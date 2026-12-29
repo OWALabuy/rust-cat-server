@@ -37,10 +37,12 @@ namespace Oxide.Plugins
         private Timer saveTimer;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
 
         private readonly Dictionary<ulong, string> skinToTier = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, ActiveFlight> flights = new Dictionary<ulong, ActiveFlight>();
         private readonly Dictionary<HelicopterTurret, ActiveFlight> turretToFlight = new Dictionary<HelicopterTurret, ActiveFlight>();
+        private readonly Dictionary<ulong, ActiveFlight> auxToFlight = new Dictionary<ulong, ActiveFlight>();
         private readonly List<CrashWindow> crashWindows = new List<CrashWindow>();
         private readonly HashSet<LootContainer> pendingCrates = new HashSet<LootContainer>();
         private readonly HashSet<ulong> queuedSignals = new HashSet<ulong>();
@@ -136,6 +138,7 @@ namespace Oxide.Plugins
             public uint WorldSize;
             public Dictionary<ulong, Dictionary<string, long>> Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
             public List<ulong> ActiveFlightIds = new List<ulong>();
+            public Dictionary<ulong, List<string>> PendingRefunds = new Dictionary<ulong, List<string>>();
         }
 
         private sealed class ActiveFlight
@@ -287,7 +290,13 @@ namespace Oxide.Plugins
                 ["ReasonServerLimit"] = "server heli cap reached",
                 ["ReasonTierActive"] = "you already have this tier active",
                 ["ReasonCooldown"] = "tier on cooldown",
-                ["ReasonSafeZone"] = "cannot summon in a safe zone"
+                ["ReasonSafeZone"] = "cannot summon in a safe zone",
+                ["PendingLogin"] = "You have {0} refunded heli signal(s) waiting. Run /heliclaim.",
+                ["StatusPending"] = " | Pending refunds: {0} (/heliclaim)",
+                ["RefundNone"] = "No refunded heli signals waiting.",
+                ["RefundBagFull"] = "Inventory full. Free a slot, then run /heliclaim.",
+                ["RefundPartial"] = "Claimed {0} heli signal(s); {1} still stored (inventory full).",
+                ["RefundAll"] = "Claimed all {0} refunded heli signal(s)."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -309,7 +318,13 @@ namespace Oxide.Plugins
                 ["ReasonServerLimit"] = "全服武直已达上限",
                 ["ReasonTierActive"] = "该档位武直仍在场",
                 ["ReasonCooldown"] = "该档位冷却中",
-                ["ReasonSafeZone"] = "不能在安全区召唤"
+                ["ReasonSafeZone"] = "不能在安全区召唤",
+                ["PendingLogin"] = "你有 {0} 枚退还的武直烟待领，输 /heliclaim 领取。",
+                ["StatusPending"] = "｜待领退烟：{0} 枚（/heliclaim）",
+                ["RefundNone"] = "没有待领的退还武直烟。",
+                ["RefundBagFull"] = "背包满了，腾出空位后再输 /heliclaim。",
+                ["RefundPartial"] = "已领 {0} 枚退还武直烟，还有 {1} 枚因包满暂存。",
+                ["RefundAll"] = "已领回全部 {0} 枚退还武直烟。"
             };
 
             lang.RegisterMessages(zh, this, "zh-CN");
@@ -325,8 +340,8 @@ namespace Oxide.Plugins
                 ["SignalBanner"] = "Сигнал вертолёта [{0}]",
                 ["GiveUsage"] = "Использование: /heligive easy|medium|hard|elite [1-20]",
                 ["Given"] = "Выдано сигналов вертолёта [{2}]: {0}/{1}. Всё, что не поместилось, лежит у ваших ног.",
-                ["SummonRejected"] = "Вертолёт не вызван: {0}. Сигнал возвращён. Если инвентарь полон, проверьте под ногами.",
-                ["SpawnFailed"] = "Вертолёт не прибыл. Сигнал возвращён. Если инвентарь полон, проверьте под ногами.",
+                ["SummonRejected"] = "Вертолёт не вызван: {0}. Сигнал возвращён. Если сигнала нет в инвентаре, введите /heliclaim.",
+                ["SpawnFailed"] = "Вертолёт не прибыл. Сигнал возвращён. Если сигнала нет в инвентаре, введите /heliclaim.",
                 ["Summoned"] = "<color=#F28C52>[Министерство мира]</color> Патрульный вертолёт [{0}] в воздухе. На учения с боевой стрельбой отводится 1 ч. За сбитый вертолёт положено ящиков: {1}.",
                 ["ReasonClosed"] = "учения временно приостановлены",
                 ["ReasonPermission"] = "нет прав",
@@ -334,7 +349,13 @@ namespace Oxide.Plugins
                 ["ReasonServerLimit"] = "достигнут лимит вертолётов на сервере",
                 ["ReasonTierActive"] = "ваш вертолёт этого уровня ещё в воздухе",
                 ["ReasonCooldown"] = "повторный вызов на этом уровне пока недоступен",
-                ["ReasonSafeZone"] = "выйдите из безопасной зоны"
+                ["ReasonSafeZone"] = "выйдите из безопасной зоны",
+                ["PendingLogin"] = "Сигналов вертолёта к возврату: {0}. Для получения введите /heliclaim.",
+                ["StatusPending"] = " | Сигналов к возврату: {0} (/heliclaim)",
+                ["RefundNone"] = "Нет сигналов вертолёта к возврату.",
+                ["RefundBagFull"] = "Инвентарь полон. Освободите слот и введите /heliclaim.",
+                ["RefundPartial"] = "Получено сигналов: {0}. В запасе: {1}. Освободите место и снова введите /heliclaim.",
+                ["RefundAll"] = "Все сигналы вертолёта возвращены. Получено: {0}."
             };
             lang.RegisterMessages(ru, this, "ru");
         }
@@ -395,19 +416,26 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            LoadStore();
+            if (!LoadStore() || dataLoadFailed)
+            {
+                ready = false;
+                return;
+            }
             RetireCrashLeftoverHelis();
             CoolExistingEventDebris();
 
             checkTimer = timer.Every(5f, TickFlights);
             saveTimer = timer.Every(30f, () => SaveStore(false));
             ready = true;
+            SaveStore(false);
         }
 
         private void OnNewSave(string filename)
         {
+            if (dataLoadFailed) return;
             flights.Clear();
             turretToFlight.Clear();
+            auxToFlight.Clear();
             crashWindows.Clear();
             pendingCrates.Clear();
             queuedSignals.Clear();
@@ -430,68 +458,142 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            foreach (ActiveFlight flight in new List<ActiveFlight>(flights.Values))
-            {
-                flight.Retiring = true;
-                if (flight.Heli != null && !flight.Heli.IsDestroyed)
-                {
-                    flight.Heli.maxCratesToSpawn = 0;
-                    flight.Heli.Kill();
-                }
-            }
-            EventCore?.Call("CleanupEvent", EventTag, false);
-
-            // Seal any in-flight pending crates immediately without rerolling loot.
-            foreach (LootContainer crate in new List<LootContainer>(pendingCrates))
-            {
-                UnlockAndExtinguishCrate(crate);
-                EventCore?.Call("SetLootReady", crate);
-            }
-            pendingCrates.Clear();
-            queuedSignals.Clear();
-
-            flights.Clear();
-            turretToFlight.Clear();
-            crashWindows.Clear();
-            settlingCrash = null;
-
-            if (data != null)
-            {
-                data.ActiveFlightIds.Clear();
-                dirty = true;
-            }
-            SaveStore(false);
-        }
-
-        private void LoadStore()
-        {
-            string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
-
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                foreach (ActiveFlight flight in new List<ActiveFlight>(flights.Values))
+                {
+                    if (flight == null) continue;
+                    flight.Retiring = true;
+                    try
+                    {
+                        if (flight.Heli != null && !flight.Heli.IsDestroyed)
+                        {
+                            flight.Heli.maxCratesToSpawn = 0;
+                            flight.Heli.Kill();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintWarning("HeliChallenge unload heli kill warning: " + ex.Message);
+                    }
+                }
+
+                try
+                {
+                    EventCore?.Call("CleanupEvent", EventTag, false);
+                }
+                catch (Exception ex)
+                {
+                    PrintWarning("HeliChallenge EventCore cleanup warning: " + ex.Message);
+                }
+            }
+            finally
+            {
+                try
+                {
+                    // Seal any in-flight pending crates immediately without rerolling loot.
+                    foreach (LootContainer crate in new List<LootContainer>(pendingCrates))
+                    {
+                        try
+                        {
+                            UnlockAndExtinguishCrate(crate);
+                            EventCore?.Call("SetLootReady", crate);
+                        }
+                        catch (Exception ex)
+                        {
+                            PrintWarning("HeliChallenge pending crate cleanup warning: " + ex.Message);
+                        }
+                    }
+                }
+                finally
+                {
+                    pendingCrates.Clear();
+                    queuedSignals.Clear();
+                    flights.Clear();
+                    turretToFlight.Clear();
+                    auxToFlight.Clear();
+                    crashWindows.Clear();
+                    settlingCrash = null;
+
+                    if (!dataLoadFailed && data != null)
+                    {
+                        data.ActiveFlightIds.Clear();
+                        dirty = true;
+                        SaveStore(false);
+                    }
+                }
+            }
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player == null || player.IsNpc || dataLoadFailed || data?.PendingRefunds == null) return;
+            if (!data.PendingRefunds.TryGetValue(player.userID, out List<string> pending) || pending.Count == 0) return;
+
+            timer.Once(3f, () =>
+            {
+                if (player == null || !player.IsConnected || dataLoadFailed || data?.PendingRefunds == null) return;
+                if (!data.PendingRefunds.TryGetValue(player.userID, out List<string> queue) || queue.Count == 0) return;
+
+                if (!player.IsDead() && !player.IsWounded() && HasFreeSlot(player))
+                {
+                    ClaimPendingRefunds(player);
+                }
+                else
+                {
+                    SendReply(player, Msg(player, "PendingLogin", queue.Count));
+                }
+            });
+        }
+
+        private bool LoadStore()
+        {
+            dataLoadFailed = false;
+            string wipeId = SaveRestore.WipeId ?? string.Empty;
+
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+            {
+                StoreData loaded;
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
                 }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    ready = false;
+                    PrintError("Failed to read existing HeliChallenge data (write-lock active, plugin disabled): " + ex.Message);
+                    return false;
+                }
+
+                if (loaded == null)
+                {
+                    dataLoadFailed = true;
+                    ready = false;
+                    PrintError("Existing HeliChallenge data deserialized to null (write-lock active, plugin disabled).");
+                    return false;
+                }
+
+                bool sameWipe = !string.IsNullOrEmpty(wipeId)
+                    && loaded.WipeId == wipeId
+                    && loaded.Seed == World.Seed
+                    && loaded.WorldSize == World.Size;
+
+                data = sameWipe ? loaded : CreateFreshStore();
+                if (!sameWipe) dirty = true;
             }
-            catch (Exception ex)
+            else
             {
-                PrintWarning("Could not load HeliChallenge data; starting fresh: " + ex.Message);
+                data = CreateFreshStore();
+                dirty = true;
             }
 
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
-                && loaded.WipeId == wipeId
-                && loaded.Seed == World.Seed
-                && loaded.WorldSize == World.Size;
-
-            data = sameWipe ? loaded : CreateFreshStore();
             if (data.Cooldowns == null) data.Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
             if (data.ActiveFlightIds == null) data.ActiveFlightIds = new List<ulong>();
-            if (!sameWipe) dirty = true;
+            if (data.PendingRefunds == null) data.PendingRefunds = new Dictionary<ulong, List<string>>();
 
             PruneExpiredCooldowns();
+            return true;
         }
 
         private static StoreData CreateFreshStore()
@@ -506,7 +608,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 data.ActiveFlightIds = new List<ulong>(flights.Keys);
@@ -529,9 +631,7 @@ namespace Oxide.Plugins
                 if (heli == null || heli.IsDestroyed) continue;
 
                 heli.maxCratesToSpawn = 0;
-                PatrolHelicopterAI ai = heli.GetComponent<PatrolHelicopterAI>();
-                if (ai != null) ai.Retire();
-                timer.Once(120f, () => { if (heli != null && !heli.IsDestroyed) heli.Kill(); });
+                heli.Kill();
             }
 
             data.ActiveFlightIds.Clear();
@@ -697,14 +797,72 @@ namespace Oxide.Plugins
             return ResolveSourceFlight(hit) != null;
         }
 
+        private bool IsChallengeSignalItem(Item item)
+        {
+            return item?.info != null
+                && item.skin != 0
+                && item.info.shortname == SignalShortname
+                && skinToTier.ContainsKey(item.skin);
+        }
+
+        private object CanRecycle(Recycler recycler, Item item)
+        {
+            return IsChallengeSignalItem(item) ? (object)false : null;
+        }
+
+        private object CanBeRecycled(Item item, Recycler recycler)
+        {
+            return IsChallengeSignalItem(item) ? (object)false : null;
+        }
+
+        private object OnItemRecycle(Item item, Recycler recycler)
+        {
+            return IsChallengeSignalItem(item) ? (object)false : null;
+        }
+
+        private object OnItemSkinChange(int skinId, Item item, RepairBench bench, BasePlayer player)
+        {
+            if (IsChallengeSignalItem(item)) return false;
+            if (item?.info?.shortname == SignalShortname && skinId != 0 && skinToTier.ContainsKey((ulong)skinId))
+                return false;
+            return null;
+        }
+
         #endregion
 
         #region Commands
+
+        [ChatCommand("heliclaim")]
+        private void CmdHeliClaim(BasePlayer player, string command, string[] args)
+        {
+            if (player == null) return;
+            if (dataLoadFailed || data == null)
+            {
+                SendReply(player, Msg(player, "Unavailable"));
+                return;
+            }
+            ClaimPendingRefunds(player);
+        }
 
         [ChatCommand("heli")]
         private void CmdHeli(BasePlayer player, string command, string[] args)
         {
             if (player == null) return;
+            if (args != null && args.Length > 0)
+            {
+                string sub = args[0].ToLowerInvariant();
+                if (sub == "claim" || sub == "refund")
+                {
+                    if (dataLoadFailed || data == null)
+                    {
+                        SendReply(player, Msg(player, "Unavailable"));
+                        return;
+                    }
+                    ClaimPendingRefunds(player);
+                    return;
+                }
+            }
+
             if (!ready || !settings.Enabled)
             {
                 SendReply(player, Msg(player, "Unavailable"));
@@ -723,7 +881,12 @@ namespace Oxide.Plugins
                 parts.Add(TierDisplayName(player, tier) + ": " + stateText);
             }
 
-            SendReply(player, Msg(player, "Status", string.Join(" | ", parts), flights.Count, settings.MaxActive));
+            string statusLine = Msg(player, "Status", string.Join(" | ", parts), flights.Count, settings.MaxActive);
+            if (data?.PendingRefunds != null && data.PendingRefunds.TryGetValue(player.userID, out List<string> pending) && pending.Count > 0)
+            {
+                statusLine += Msg(player, "StatusPending", pending.Count);
+            }
+            SendReply(player, statusLine);
         }
 
         [ChatCommand("heligive")]
@@ -759,11 +922,16 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
             var lootIds = EventCore?.Call("GetLootIdsByEvent", EventTag) as List<ulong>;
+            int pendingTotal = 0;
+            if (data?.PendingRefunds != null)
+            {
+                foreach (List<string> list in data.PendingRefunds.Values) pendingTotal += list.Count;
+            }
             arg.ReplyWith(
                 $"ready={ready} enabled={settings?.Enabled ?? false} " +
                 $"eventCore={EventCore != null && EventCore.IsLoaded} " +
                 $"active={flights.Count}/{settings?.MaxActive ?? 0} " +
-                $"trackedLoot={lootIds?.Count ?? 0}");
+                $"pendingRefunds={pendingTotal} trackedLoot={lootIds?.Count ?? 0}");
         }
 
         [ConsoleCommand("helichallenge.give")]
@@ -810,6 +978,7 @@ namespace Oxide.Plugins
             signal.CancelInvoke();
             ulong signalId = signal.net.ID.Value;
             if (!queuedSignals.Add(signalId)) return;
+            ulong userId = player.userID;
 
             NextTick(() =>
             {
@@ -823,16 +992,22 @@ namespace Oxide.Plugins
                 string rejectReason = ValidateSummon(player, tierKey);
                 if (rejectReason != null)
                 {
-                    Puts($"武直召唤被拒绝：player={player.displayName}({player.userID}) tier={tierKey} reason={rejectReason}");
-                    GiveSignals(player, tierKey, 1);
-                    SendReply(player, Msg(player, "SummonRejected", rejectReason));
+                    Puts($"武直召唤被拒绝：player={player?.displayName}({userId}) tier={tierKey} reason={rejectReason}");
+                    RefundSignalImmediateOrQueue(userId, tierKey);
+                    if (player != null && player.IsConnected)
+                    {
+                        SendReply(player, Msg(player, "SummonRejected", rejectReason));
+                    }
                     return;
                 }
 
                 if (!SummonHelicopter(player, tierKey))
                 {
-                    GiveSignals(player, tierKey, 1);
-                    SendReply(player, Msg(player, "SpawnFailed"));
+                    RefundSignalImmediateOrQueue(userId, tierKey);
+                    if (player != null && player.IsConnected)
+                    {
+                        SendReply(player, Msg(player, "SpawnFailed"));
+                    }
                     return;
                 }
 
@@ -1077,6 +1252,22 @@ namespace Oxide.Plugins
                 if (flight.Ai.leftGun != null) turretToFlight.Remove(flight.Ai.leftGun);
                 if (flight.Ai.rightGun != null) turretToFlight.Remove(flight.Ai.rightGun);
             }
+            if (auxToFlight.Count > 0)
+            {
+                if (flights.Count == 0)
+                {
+                    auxToFlight.Clear();
+                }
+                else
+                {
+                    var toRemove = new List<ulong>();
+                    foreach (KeyValuePair<ulong, ActiveFlight> kv in auxToFlight)
+                    {
+                        if (ReferenceEquals(kv.Value, flight)) toRemove.Add(kv.Key);
+                    }
+                    for (int i = 0; i < toRemove.Count; i++) auxToFlight.Remove(toRemove[i]);
+                }
+            }
             if (flight.Heli != null)
             {
                 EventCore?.Call("UnregisterEntity", flight.Heli);
@@ -1116,10 +1307,11 @@ namespace Oxide.Plugins
 
         private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit)
         {
+            if (flights.Count == 0) return null;
             if (victim == null || hit == null) return null;
 
             // 1. Damage TO a challenge helicopter.
-            if (victim is PatrolHelicopter && flights.Count > 0 && victim.net != null
+            if (victim is PatrolHelicopter && victim.net != null
                 && flights.TryGetValue(victim.net.ID.Value, out ActiveFlight victimFlight))
             {
                 if (victimFlight.Downed || victimFlight.Retiring)
@@ -1139,44 +1331,31 @@ namespace Oxide.Plugins
                 return CancelDamage(hit);
             }
 
-            // Fast O(1) exit for 99.99% of normal Rust damage (trees, ore, decay, animals, guns).
-            if (flights.Count == 0 && !IsHeliDamage(hit))
-            {
-                return null;
-            }
-
-            // 2. Damage FROM a challenge helicopter (bullets, rockets, napalm, fire).
+            // 2. Damage FROM a tracked challenge helicopter (bullets, rockets, napalm, fire).
+            // Never interfere with native/vanilla Patrol Helicopters that are not part of HeliChallenge.
             ActiveFlight source = ResolveSourceFlight(hit);
-            if (source != null)
+            if (source == null) return null;
+
+            if (source.Retiring || source.Downed) return CancelDamage(hit);
+
+            if (victim is BasePlayer targetPlayer)
             {
-                if (source.Retiring) return CancelDamage(hit);
-
-                if (victim is BasePlayer targetPlayer)
-                {
-                    return IsCurrentMember(source, targetPlayer.userID) ? (object)null : CancelDamage(hit);
-                }
-
-                if (victim is BuildingBlock block)
-                {
-                    if (block.OwnerID == 0 || !IsCurrentMember(source, block.OwnerID))
-                    {
-                        return CancelDamage(hit);
-                    }
-                    BuildingPrivlidge tc = block.GetBuildingPrivilege();
-                    return tc != null && tc.IsAuthed(block.OwnerID) ? (object)null : CancelDamage(hit);
-                }
-
-                return CancelDamage(hit);
+                return !targetPlayer.IsNpc && IsCurrentMember(source, targetPlayer.userID)
+                    ? (object)null
+                    : CancelDamage(hit);
             }
 
-            // 3. Fail-closed protection for unattributed heli rockets/napalm/bullets.
-            if ((victim is BasePlayer || victim is BuildingBlock || victim is DecayEntity) && IsHeliDamage(hit))
+            if (victim is BuildingBlock block)
             {
-                if (IsOwnedByOtherEvent(hit)) return null;
-                return CancelDamage(hit);
+                if (block.OwnerID == 0 || !IsCurrentMember(source, block.OwnerID))
+                {
+                    return CancelDamage(hit);
+                }
+                BuildingPrivlidge tc = block.GetBuildingPrivilege();
+                return tc != null && tc.IsAuthed(block.OwnerID) ? (object)null : CancelDamage(hit);
             }
 
-            return null;
+            return CancelDamage(hit);
         }
 
         private object OnPatrolHelicopterKill(PatrolHelicopter heli, HitInfo info)
@@ -1271,7 +1450,9 @@ namespace Oxide.Plugins
         private void OnEntityKill(BaseNetworkable entity)
         {
             if (entity?.net == null) return;
-            if (flights.TryGetValue(entity.net.ID.Value, out ActiveFlight flight))
+            ulong id = entity.net.ID.Value;
+            auxToFlight.Remove(id);
+            if (flights.TryGetValue(id, out ActiveFlight flight))
             {
                 RemoveFlight(flight);
             }
@@ -1281,9 +1462,35 @@ namespace Oxide.Plugins
             }
         }
 
+        private void OnFireBallSpread(FireBall fire, BaseEntity spread)
+        {
+            if (flights.Count == 0 || auxToFlight.Count == 0 || fire?.net == null || spread?.net == null) return;
+            if (!auxToFlight.TryGetValue(fire.net.ID.Value, out ActiveFlight flight)) return;
+            auxToFlight[spread.net.ID.Value] = flight;
+            if (spread is FireBall childFire)
+            {
+                childFire.canMerge = false;
+            }
+        }
+
         private void OnEntitySpawned(BaseEntity entity)
         {
-            if (crashWindows.Count == 0 || entity == null) return;
+            if (entity == null) return;
+
+            if (flights.Count > 0 && (entity is TimedExplosive || entity is FireBall))
+            {
+                ActiveFlight ownerFlight = ResolveEntityFlight(entity.creatorEntity);
+                if (ownerFlight != null && entity.net != null)
+                {
+                    auxToFlight[entity.net.ID.Value] = ownerFlight;
+                    if (entity is FireBall fb)
+                    {
+                        fb.canMerge = false;
+                    }
+                }
+            }
+
+            if (crashWindows.Count == 0) return;
 
             bool isCrate = entity is LootContainer && entity.ShortPrefabName != null
                 && entity.ShortPrefabName.IndexOf("heli_crate", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -1432,14 +1639,26 @@ namespace Oxide.Plugins
         private ActiveFlight ResolveSourceFlight(HitInfo hit)
         {
             if (hit == null || flights.Count == 0) return null;
+            return ResolveEntityFlight(hit.Initiator) ?? ResolveEntityFlight(hit.WeaponPrefab);
+        }
 
-            BaseEntity current = hit.Initiator ?? hit.WeaponPrefab;
+        private ActiveFlight ResolveEntityFlight(BaseEntity entity)
+        {
+            if (entity == null || flights.Count == 0) return null;
+            BaseEntity current = entity;
             for (int depth = 0; depth < 6 && current != null; depth++)
             {
-                if (current is PatrolHelicopter && current.net != null
-                    && flights.TryGetValue(current.net.ID.Value, out ActiveFlight flight))
+                if (current.net != null)
                 {
-                    return flight;
+                    ulong id = current.net.ID.Value;
+                    if (current is PatrolHelicopter && flights.TryGetValue(id, out ActiveFlight flight))
+                    {
+                        return flight;
+                    }
+                    if (auxToFlight.Count > 0 && auxToFlight.TryGetValue(id, out ActiveFlight auxFlight))
+                    {
+                        return auxFlight;
+                    }
                 }
                 BaseEntity next = current.creatorEntity ?? current.GetParentEntity();
                 if (ReferenceEquals(next, current)) break;
@@ -1458,36 +1677,6 @@ namespace Oxide.Plugins
                 && !hit.UseProtection
                 && hit.damageTypes != null
                 && hit.damageTypes.GetMajorityDamageType() == Rust.DamageType.Generic;
-        }
-
-        private static bool IsHeliDamage(HitInfo hit)
-        {
-            if (hit == null) return false;
-            if (hit.Initiator is PatrolHelicopter || hit.Initiator?.creatorEntity is PatrolHelicopter) return true;
-
-            string initName = hit.Initiator?.ShortPrefabName;
-            if (IsHeliPrefabName(initName)) return true;
-
-            string weaponName = hit.WeaponPrefab?.ShortPrefabName;
-            if (IsHeliPrefabName(weaponName)) return true;
-
-            return false;
-        }
-
-        private static bool IsHeliPrefabName(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return false;
-            return name.IndexOf("rocket_heli", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("napalm", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("oilfireballsmall", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("heli_bullet", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("patrolhelicopter", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private bool IsOwnedByOtherEvent(HitInfo hit)
-        {
-            return EventCore != null && EventCore.IsLoaded
-                && EventCore.Call("IsDamageOwnedByOtherEvent", hit, EventTag) is bool owned && owned;
         }
 
         private bool IsOtherEventClaimingEntity(BaseEntity entity)
@@ -1527,33 +1716,134 @@ namespace Oxide.Plugins
             return best;
         }
 
-        private bool IsCurrentMember(ActiveFlight flight, ulong playerId)
+        private static bool IsCurrentMember(ActiveFlight flight, ulong playerId)
         {
             if (flight == null || playerId == 0) return false;
-            if (playerId == flight.Owner) return true;
-            if (EventCore != null && EventCore.IsLoaded
-                && EventCore.Call("IsCurrentTeamMember", flight.Owner, playerId) is bool isMember)
-            {
-                return isMember;
-            }
-            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(flight.Owner);
-            return team?.members != null && team.members.Contains(flight.Owner) && team.members.Contains(playerId);
+            ulong ownerId = flight.Owner;
+            if (ownerId == playerId) return true;
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(ownerId);
+            return team?.members != null && team.members.Contains(playerId);
         }
 
-        private HashSet<ulong> GetCurrentTeam(ulong ownerId)
+        private static HashSet<ulong> GetCurrentTeam(ulong ownerId)
         {
-            if (EventCore != null && EventCore.IsLoaded
-                && EventCore.Call("GetCurrentTeamMembers", ownerId) is HashSet<ulong> set)
-            {
-                return set;
-            }
-            var fallback = new HashSet<ulong> { ownerId };
+            var members = new HashSet<ulong> { ownerId };
             RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(ownerId);
             if (team?.members != null)
             {
-                foreach (ulong id in team.members) fallback.Add(id);
+                for (int i = 0; i < team.members.Count; i++)
+                {
+                    ulong id = team.members[i];
+                    if (id != 0UL) members.Add(id);
+                }
             }
-            return fallback;
+            return members;
+        }
+
+        private static bool HasFreeSlot(BasePlayer player)
+        {
+            if (player?.inventory == null) return false;
+            ItemContainer main = player.inventory.containerMain;
+            ItemContainer belt = player.inventory.containerBelt;
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+            return (main != null && main.itemList.Count < main.capacity)
+                || (belt != null && belt.itemList.Count < belt.capacity)
+                || (wearBackpack != null && wearBackpack.itemList.Count < wearBackpack.capacity);
+        }
+
+        private bool TryGiveSignalToPlayer(BasePlayer player, Item item)
+        {
+            if (player?.inventory == null || item == null) return false;
+            int itemId = item.info?.itemid ?? 0;
+            int amt = item.amount;
+            string bannerName = skinToTier.TryGetValue(item.skin, out string key) && settings.Tiers.TryGetValue(key, out TierConfig tier)
+                ? Msg(player, "SignalBanner", TierDisplayName(player, tier))
+                : item.name ?? string.Empty;
+
+            bool stored = player.inventory.GiveItem(item);
+            if (!stored && !item.IsRemoved() && item.amount > 0)
+            {
+                ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+                if (wearBackpack != null)
+                {
+                    stored = item.MoveToContainer(wearBackpack);
+                }
+            }
+
+            if (stored && itemId != 0 && player.IsConnected)
+            {
+                player.Command("note.inv", itemId, amt, bannerName, (int)BaseEntity.GiveItemReason.PickedUp);
+            }
+            return stored;
+        }
+
+        private void RefundSignalImmediateOrQueue(ulong userId, string tierKey)
+        {
+            if (userId == 0 || string.IsNullOrEmpty(tierKey)) return;
+            BasePlayer player = BasePlayer.FindByID(userId);
+            if (player != null && player.IsConnected && !player.IsDead() && !player.IsWounded() && HasFreeSlot(player))
+            {
+                Item item = CreateSignal(tierKey);
+                if (item != null && TryGiveSignalToPlayer(player, item))
+                {
+                    return;
+                }
+                item?.Remove();
+            }
+
+            if (data != null && !dataLoadFailed)
+            {
+                if (!data.PendingRefunds.TryGetValue(userId, out List<string> queue))
+                {
+                    queue = new List<string>();
+                    data.PendingRefunds[userId] = queue;
+                }
+                queue.Add(tierKey);
+                dirty = true;
+            }
+        }
+
+        private void ClaimPendingRefunds(BasePlayer player)
+        {
+            if (data?.PendingRefunds == null || !data.PendingRefunds.TryGetValue(player.userID, out List<string> queue) || queue.Count == 0)
+            {
+                SendReply(player, Msg(player, "RefundNone"));
+                return;
+            }
+
+            int delivered = 0;
+            while (queue.Count > 0 && HasFreeSlot(player))
+            {
+                string tierKey = queue[0];
+                Item item = CreateSignal(tierKey);
+                if (item == null) break;
+                if (!TryGiveSignalToPlayer(player, item))
+                {
+                    item.Remove();
+                    break;
+                }
+                queue.RemoveAt(0);
+                delivered++;
+            }
+
+            if (queue.Count == 0)
+            {
+                data.PendingRefunds.Remove(player.userID);
+            }
+            if (delivered > 0) dirty = true;
+
+            if (delivered == 0)
+            {
+                SendReply(player, Msg(player, "RefundBagFull"));
+            }
+            else if (queue.Count > 0)
+            {
+                SendReply(player, Msg(player, "RefundPartial", delivered, queue.Count));
+            }
+            else
+            {
+                SendReply(player, Msg(player, "RefundAll", delivered));
+            }
         }
 
         private int GiveSignals(BasePlayer player, string tierKey, int count)

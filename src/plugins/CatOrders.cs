@@ -56,6 +56,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool dataDirty;
         private bool dataLoadFailed;
+        private bool configLoadFailed;
         private Timer saveTimer;
         private Timer debounceSaveTimer;
 
@@ -903,6 +904,7 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
+            configLoadFailed = false;
             settings = new PluginConfig();
             SaveConfig();
         }
@@ -910,18 +912,32 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configLoadFailed = false;
             try
             {
-                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
+                settings = Config.ReadObject<PluginConfig>();
+                if (settings == null)
+                {
+                    configLoadFailed = true;
+                    PrintError("CatOrders config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    settings = new PluginConfig();
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("CatOrders config invalid; loading defaults.");
+                configLoadFailed = true;
+                PrintError("CatOrders config invalid; using in-memory defaults without overwriting disk config: " + ex.Message);
                 settings = new PluginConfig();
             }
 
             NormalizeConfig();
             SaveConfig();
+        }
+
+        protected override void SaveConfig()
+        {
+            if (configLoadFailed) return;
+            Config.WriteObject(settings, true);
         }
 
         private void NormalizeConfig()
@@ -1012,6 +1028,7 @@ namespace Oxide.Plugins
                 ["MsgNoPermission"] = "No permission.",
                 ["NoticeLimitReached"] = "Daily limit ({0}) reached. Resets at {1:00}:00.",
                 ["NoticeMissingItems"] = "Missing required items in your inventory or hotbar.",
+                ["NoticeEconomyDown"] = "Economy service unavailable. Items kept.",
                 ["NoticeDelivered"] = "+{0} Cat Coins{1}  ·  {2}",
                 ["NoticeDeliveredSurprise"] = "+{0} Cat Coins{1}  ·  + {2}!"
             };
@@ -1056,6 +1073,7 @@ namespace Oxide.Plugins
                 ["MsgNoPermission"] = "没有权限执行此命令。",
                 ["NoticeLimitReached"] = "今日 {0} 单已全部完成，每日 {1:00}:00 重置。",
                 ["NoticeMissingItems"] = "背包与快捷栏内食材数量不足。",
+                ["NoticeEconomyDown"] = "猫币服务暂不可用，食材未扣除。",
                 ["NoticeDelivered"] = "+{0} 猫币{1}  ·  {2}",
                 ["NoticeDeliveredSurprise"] = "+{0} 猫币{1}  ·  + {2}！"
             };
@@ -1100,6 +1118,7 @@ namespace Oxide.Plugins
                 ["MsgNoPermission"] = "Нет прав на эту команду.",
                 ["NoticeLimitReached"] = "Дневной лимит ({0}) исчерпан. Сброс в {1:00}:00.",
                 ["NoticeMissingItems"] = "Недостаточно нужных продуктов в инвентаре.",
+                ["NoticeEconomyDown"] = "Служба экономики недоступна. Продукты сохранены.",
                 ["NoticeDelivered"] = "+{0} Котокоинов{1}  ·  {2}",
                 ["NoticeDeliveredSurprise"] = "+{0} Котокоинов{1}  ·  + {2}!"
             };
@@ -1150,13 +1169,18 @@ namespace Oxide.Plugins
                     if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, PanelName);
                 }
                 sessions.Clear();
+                actionCooldown.Clear();
                 officialNameCache.Clear();
             }
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player != null) sessions.Remove(player.userID);
+            if (player != null)
+            {
+                sessions.Remove(player.userID);
+                actionCooldown.Remove(player.userID);
+            }
         }
 
         private void LoadData()
@@ -1489,8 +1513,9 @@ namespace Oxide.Plugins
             return true;
         }
 
-        private static bool TryTakeVanillaItemsAtomic(BasePlayer player, List<OrderLine> lines)
+        private static bool TryTakeVanillaItemsAtomic(BasePlayer player, List<OrderLine> lines, out List<(string shortname, int amount)> takenBackup)
         {
+            takenBackup = new List<(string shortname, int amount)>();
             if (player?.inventory == null || lines == null || lines.Count == 0) return false;
 
             // Pre-verify every line
@@ -1500,7 +1525,6 @@ namespace Oxide.Plugins
             }
 
             // Deduct line by line strictly matching IsEligibleVanillaItem
-            var takenBackup = new List<(string shortname, int amount)>();
             foreach (OrderLine line in lines)
             {
                 int need = line.Amount;
@@ -1508,6 +1532,7 @@ namespace Oxide.Plugins
                 if (def == null)
                 {
                     RefundBackup(player, takenBackup);
+                    takenBackup.Clear();
                     return false;
                 }
 
@@ -1521,6 +1546,7 @@ namespace Oxide.Plugins
                 if (took < need)
                 {
                     RefundBackup(player, takenBackup);
+                    takenBackup.Clear();
                     return false;
                 }
             }
@@ -1586,17 +1612,32 @@ namespace Oxide.Plugins
                 return;
             }
 
-            if (!TryTakeVanillaItemsAtomic(player, order.Lines))
+            if (Economics == null || !Economics.IsLoaded)
+            {
+                session.Notice = Msg(player, "NoticeEconomyDown");
+                RenderPanel(player, session);
+                return;
+            }
+
+            if (!TryTakeVanillaItemsAtomic(player, order.Lines, out List<(string shortname, int amount)> takenBackup))
             {
                 session.Notice = Msg(player, "NoticeMissingItems");
                 RenderPanel(player, session);
                 return;
             }
 
-            // Pay coins & XP
-            if (order.CoinReward > 0.0 && Economics != null && Economics.IsLoaded)
+            // Pay coins atomically; refund taken items if deposit fails
+            double coins = order.CoinReward;
+            if (coins > 0.0)
             {
-                Economics.Call("Deposit", player.userID, order.CoinReward);
+                bool paid = Convert.ToBoolean(Economics.Call("Deposit", player.userID, (double)coins) ?? false);
+                if (!paid)
+                {
+                    RefundBackup(player, takenBackup);
+                    session.Notice = Msg(player, "NoticeEconomyDown");
+                    RenderPanel(player, session);
+                    return;
+                }
             }
             int xpGranted = GrantExperience(player, order.XpReward, "cat_orders_" + tierKey);
 
@@ -1775,23 +1816,25 @@ namespace Oxide.Plugins
             for (int i = ps.PendingItems.Count - 1; i >= 0; i--)
             {
                 PendingItem p = ps.PendingItems[i];
-                Item item = CreateRewardItem(p.Kind, p.Id, p.Amount, player);
-                if (item == null)
+                if (p == null || p.Amount <= 0)
                 {
                     ps.PendingItems.RemoveAt(i);
                     dataDirty = true;
                     continue;
                 }
 
-                if (TryGiveStrict(player, item))
+                int remaining = DeliverRewardAmount(player, p.Kind, p.Id, p.Amount);
+                if (remaining <= 0)
                 {
                     ps.PendingItems.RemoveAt(i);
                     claimed++;
                     dataDirty = true;
                 }
-                else
+                else if (remaining < p.Amount)
                 {
-                    item.Remove();
+                    p.Amount = remaining;
+                    claimed++;
+                    dataDirty = true;
                 }
             }
 
@@ -1843,8 +1886,7 @@ namespace Oxide.Plugins
             {
                 if (spec == null || spec.Amount <= 0) continue;
                 string id = ResolveSpecId(spec, out bool wasRandomZao);
-                Item item = CreateRewardItem(spec.Kind, id, spec.Amount, player);
-                if (item == null) continue;
+                if (string.IsNullOrWhiteSpace(id)) continue;
 
                 if (wasRandomZao)
                 {
@@ -1856,10 +1898,15 @@ namespace Oxide.Plugins
                     }
                 }
 
-                if (!TryGiveStrict(player, item))
+                int remaining = DeliverRewardAmount(player, spec.Kind, id, spec.Amount);
+                if (remaining > 0)
                 {
-                    item.Remove();
-                    ps.PendingItems.Add(new PendingItem { Kind = spec.Kind ?? "vanilla", Id = id ?? string.Empty, Amount = spec.Amount });
+                    ps.PendingItems.Add(new PendingItem
+                    {
+                        Kind = spec.Kind ?? "vanilla",
+                        Id = id,
+                        Amount = remaining
+                    });
                     dataDirty = true;
                     queued++;
                 }
@@ -1871,6 +1918,68 @@ namespace Oxide.Plugins
             }
 
             return queued;
+        }
+
+        private int DeliverRewardAmount(BasePlayer player, string kind, string id, int totalAmount)
+        {
+            if (string.IsNullOrWhiteSpace(id) || totalAmount <= 0) return 0;
+            if (player?.inventory == null) return totalAmount;
+
+            string normKind = (kind ?? "vanilla").ToLowerInvariant();
+            bool isSignal = normKind == "heli_signal" || normKind == "tank_signal";
+            int chunkMax = totalAmount;
+            if (isSignal)
+            {
+                chunkMax = 1;
+            }
+            else if (normKind == "vanilla")
+            {
+                ItemDefinition def = ItemManager.FindItemDefinition(id);
+                if (def == null) return totalAmount;
+                chunkMax = Math.Max(1, def.stackable);
+            }
+
+            int left = totalAmount;
+            while (left > 0)
+            {
+                int req = Math.Min(left, chunkMax);
+                Item item = CreateRewardItem(normKind, id, req, player);
+                if (item == null && normKind == "zao" && req > 1)
+                {
+                    chunkMax = 1;
+                    req = 1;
+                    item = CreateRewardItem(normKind, id, 1, player);
+                }
+                if (item == null)
+                {
+                    break;
+                }
+
+                int before = item.amount;
+                if (before <= 0)
+                {
+                    item.Remove();
+                    break;
+                }
+
+                if (TryGiveStrict(player, item))
+                {
+                    left -= Math.Min(left, before);
+                }
+                else
+                {
+                    int rem = Mathf.Clamp(item.amount, 0, before);
+                    item.Remove();
+                    int accepted = before - rem;
+                    if (accepted > 0)
+                    {
+                        left -= Math.Min(left, accepted);
+                    }
+                    break;
+                }
+            }
+
+            return left;
         }
 
         private static string ResolveSpecId(RewardItemSpec spec, out bool wasRandomZao)

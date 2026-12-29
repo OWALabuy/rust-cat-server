@@ -20,6 +20,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
 
         private Timer tickTimer;
         private Timer saveTimer;
@@ -63,6 +64,7 @@ namespace Oxide.Plugins
 
         private sealed class StoreData
         {
+            public string WipeId = string.Empty;
             public long NextClaimId = 1;
             public List<ClaimRecord> Claims = new List<ClaimRecord>();
         }
@@ -254,14 +256,44 @@ namespace Oxide.Plugins
 
         #region Lifecycle & Persistence
 
-        private void OnServerInitialized()
+        private void Init()
         {
             LoadStore();
+        }
+
+        private void OnServerInitialized()
+        {
+            if (store == null)
+            {
+                LoadStore();
+            }
+            if (dataLoadFailed)
+            {
+                ready = false;
+                PrintError("GuessNumber paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
+            }
+
+            ReconcileWipeState();
             ready = ValidateConfig();
             nextRoundUtc = DateTime.UtcNow.AddMinutes(Math.Max(1f, settings?.IntervalMinutes ?? 60f));
 
             tickTimer = timer.Every(1f, TickRound);
             saveTimer = timer.Every(30f, () => SaveStore(false));
+        }
+
+        private void OnNewSave(string filename)
+        {
+            if (dataLoadFailed || store == null) return;
+            int cleared = store.Claims?.Count ?? 0;
+            store.Claims?.Clear();
+            store.WipeId = SaveRestore.WipeId ?? string.Empty;
+            dirty = true;
+            SaveStore(true);
+            if (cleared > 0)
+            {
+                Puts($"New wipe detected: cleared {cleared} unclaimed GuessNumber prize(s) from previous wipe.");
+            }
         }
 
         private void OnServerSave()
@@ -276,25 +308,31 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            if (roundOpen)
+            try
             {
-                roundOpen = false;
-                BroadcastLocalized("Cancelled");
-            }
+                if (roundOpen)
+                {
+                    roundOpen = false;
+                    BroadcastLocalized("Cancelled");
+                }
 
-            SaveStore(false);
-            ready = false;
-            lastGuessByPlayer.Clear();
+                SaveStore(false);
+            }
+            finally
+            {
+                ready = false;
+                lastGuessByPlayer.Clear();
+            }
         }
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (player == null || player.IsNpc || store == null) return;
+            if (player == null || player.IsNpc || dataLoadFailed || store == null) return;
             if (!HasOpenClaim(player.userID)) return;
 
             timer.Once(3f, () =>
             {
-                if (player != null && player.IsConnected && HasOpenClaim(player.userID))
+                if (player != null && player.IsConnected && !dataLoadFailed && HasOpenClaim(player.userID))
                 {
                     SendReply(player, Msg(player, "ClaimReminder"));
                 }
@@ -303,20 +341,32 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             StoreData loaded = null;
-            try
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("GuessNumber data file exists but deserialized to null; write-back locked to protect original save.");
+                        store = new StoreData();
+                        return;
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load GuessNumber data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing GuessNumber data; write-back locked to protect original save: " + ex.Message);
+                    store = new StoreData();
+                    return;
+                }
             }
 
             store = loaded ?? new StoreData();
+            if (store.WipeId == null) store.WipeId = string.Empty;
             if (store.Claims == null) store.Claims = new List<ClaimRecord>();
 
             // Preserve NextClaimId and all pending/delivering claims; prune old paid records to keep file small
@@ -339,9 +389,35 @@ namespace Oxide.Plugins
             }
         }
 
+        private void ReconcileWipeState()
+        {
+            if (dataLoadFailed || store == null) return;
+            string currentWipe = SaveRestore.WipeId ?? string.Empty;
+            if (string.IsNullOrEmpty(currentWipe)) return;
+
+            if (string.IsNullOrEmpty(store.WipeId))
+            {
+                // Seamless upgrade mid-wipe: stamp current WipeId without wiping current wipe's claims
+                store.WipeId = currentWipe;
+                dirty = true;
+                SaveStore(true);
+                return;
+            }
+
+            if (store.WipeId != currentWipe)
+            {
+                int cleared = store.Claims.Count;
+                store.Claims.Clear();
+                store.WipeId = currentWipe;
+                dirty = true;
+                SaveStore(true);
+                Puts($"New wipe detected: cleared {cleared} unclaimed GuessNumber prize(s) from previous wipe.");
+            }
+        }
+
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -489,7 +565,7 @@ namespace Oxide.Plugins
         [ChatCommand("guessclaim")]
         private void CmdClaim(BasePlayer player, string cmd, string[] args)
         {
-            if (player == null || player.IsNpc || store == null) return;
+            if (player == null || player.IsNpc || dataLoadFailed || store == null) return;
 
             var pending = new List<ClaimRecord>();
             bool hasReview = false;
@@ -600,9 +676,20 @@ namespace Oxide.Plugins
                 {
                     int chunk = Math.Min(remaining, stackLimit);
                     Item item = ItemManager.Create(def, chunk);
-                    if (item == null || (!item.MoveToContainer(main) && (!canUseWearBackpack || !item.MoveToContainer(wearBackpack))))
+                    if (item == null)
                     {
-                        item?.Remove();
+                        break;
+                    }
+                    if (!item.MoveToContainer(main) && (!canUseWearBackpack || !item.MoveToContainer(wearBackpack)))
+                    {
+                        int leftInItem = Mathf.Clamp(item.amount, 0, chunk);
+                        item.Remove();
+                        int partialAccepted = chunk - leftInItem;
+                        if (partialAccepted > 0)
+                        {
+                            remaining -= partialAccepted;
+                            delivered += partialAccepted;
+                        }
                         break;
                     }
                     remaining -= chunk;
@@ -624,16 +711,18 @@ namespace Oxide.Plugins
                 store.Claims.Remove(claim);
                 dirty = true;
                 SaveStore(false);
-                SendReply(player, Msg(player, "Delivered", claim.Amount, PrizeNameByShortname(player, claim.Shortname)));
+                SendReply(player, Msg(player, "Delivered", delivered, PrizeNameByShortname(player, claim.Shortname)));
                 return true;
             }
 
             if (delivered > 0)
             {
-                claim.State = "delivering";
+                claim.Amount = remaining;
+                claim.State = "pending";
                 dirty = true;
-                SaveStore(true);
-                SendReply(player, Msg(player, "NeedsReview"));
+                SaveStore(false);
+                int remSlots = (remaining + stackLimit - 1) / stackLimit;
+                SendReply(player, Msg(player, "InventoryFull", remSlots));
             }
             return false;
         }

@@ -35,6 +35,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
         private bool unloading;
 
         private Timer pollTimer;
@@ -431,6 +432,12 @@ namespace Oxide.Plugins
         {
             unloading = false;
             LoadStore();
+            if (dataLoadFailed)
+            {
+                ready = false;
+                return;
+            }
+
             SyncDamageHookSubscription();
 
             pollTimer = timer.Every(1f, TickPollAndPublicRefill);
@@ -441,6 +448,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
+            if (dataLoadFailed) return;
             CleanupAllOpenRaids(false);
             store = CreateFreshStore();
             dirty = true;
@@ -474,15 +482,40 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            CleanupAllOpenRaids(true);
-            KillAllProtectedDrops();
-            SaveStore(false);
-
-            activeZones.Clear();
-            protectedDrops.Clear();
-            lastOutside.Clear();
-            deniedNoticeAt.Clear();
-            busyPlayers.Clear();
+            try
+            {
+                CleanupAllOpenRaids(true);
+            }
+            catch (Exception ex)
+            {
+                PrintError("Error cleaning open raids during Unload: " + ex.Message);
+            }
+            finally
+            {
+                try
+                {
+                    KillAllProtectedDrops();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error cleaning protected drops during Unload: " + ex.Message);
+                }
+                finally
+                {
+                    try
+                    {
+                        SaveStore(false);
+                    }
+                    finally
+                    {
+                        activeZones.Clear();
+                        protectedDrops.Clear();
+                        lastOutside.Clear();
+                        deniedNoticeAt.Clear();
+                        busyPlayers.Clear();
+                    }
+                }
+            }
         }
 
         private void SyncDamageHookSubscription()
@@ -501,19 +534,31 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             StoreData loaded = null;
 
-            try
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load KittyRaidExtensions data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    store = CreateFreshStore();
+                    PrintError("Failed to read existing KittyRaidExtensions data; write-back locked to protect original save: " + ex.Message);
+                    return;
+                }
+
+                if (loaded == null)
+                {
+                    dataLoadFailed = true;
+                    store = CreateFreshStore();
+                    PrintError("Existing KittyRaidExtensions data deserialized to null; write-back locked to protect original save.");
+                    return;
+                }
             }
 
             bool sameWipe = loaded != null
@@ -568,7 +613,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -660,6 +705,11 @@ namespace Oxide.Plugins
         private void CmdConsoleResolve(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
+            if (dataLoadFailed)
+            {
+                arg.ReplyWith("KittyRaidExtensions data load failed; writes are locked.");
+                return;
+            }
             string id = arg.GetString(0, string.Empty);
             string action = arg.GetString(1, string.Empty).ToLowerInvariant();
             if (string.IsNullOrEmpty(id) || (action != "refund" && action != "close"))
@@ -1253,6 +1303,14 @@ namespace Oxide.Plugins
             if (player != null && !player.IsNpc) timer.Once(1f, () => CheckSinglePlayerZone(player));
         }
 
+        private void OnPlayerDisconnected(BasePlayer player)
+        {
+            if (player == null) return;
+            lastOutside.Remove(player.userID);
+            deniedNoticeAt.Remove(player.userID);
+            busyPlayers.Remove(player.userID);
+        }
+
         private void OnPlayerRespawned(BasePlayer player)
         {
             CheckSinglePlayerZone(player);
@@ -1365,6 +1423,7 @@ namespace Oxide.Plugins
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (protectedDrops.Count == 0) return;
             if (entity?.net == null) return;
             protectedDrops.Remove(entity.net.ID.Value);
         }

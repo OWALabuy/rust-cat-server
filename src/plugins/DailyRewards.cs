@@ -33,6 +33,8 @@ namespace Oxide.Plugins
 
         private Timer sampleTimer;
         private Timer saveTimer;
+        private Timer debounceSaveTimer;
+        private double cachedEconomicsBalanceLimit;
         private int tickCount;
 
         // Runtime-only player tracking (zero OnPlayerInput!)
@@ -541,6 +543,7 @@ namespace Oxide.Plugins
                 PrintError("DailyRewards paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
                 return;
             }
+            RefreshEconomicsBalanceLimit();
             ready = true;
 
             DateTime now = DateTime.UtcNow;
@@ -551,6 +554,14 @@ namespace Oxide.Plugins
 
             sampleTimer = timer.Every(10f, TickActivityAndUi);
             saveTimer = timer.Every(30f, () => SaveStore(false));
+        }
+
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (plugin != null && plugin.Name == "Economics")
+            {
+                RefreshEconomicsBalanceLimit();
+            }
         }
 
         private void OnServerSave()
@@ -575,23 +586,30 @@ namespace Oxide.Plugins
             sampleTimer = null;
             saveTimer?.Destroy();
             saveTimer = null;
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
 
-            foreach (ulong uid in new List<ulong>(mainSessions.Keys))
+            try
             {
-                BasePlayer p = BasePlayer.FindByID(uid);
-                if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, MainPanel);
+                SaveStore(false);
             }
-            foreach (ulong uid in new List<ulong>(eventSessions.Keys))
+            finally
             {
-                BasePlayer p = BasePlayer.FindByID(uid);
-                if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, EventPanel);
+                foreach (ulong uid in new List<ulong>(mainSessions.Keys))
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, MainPanel);
+                }
+                foreach (ulong uid in new List<ulong>(eventSessions.Keys))
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, EventPanel);
+                }
+                mainSessions.Clear();
+                eventSessions.Clear();
+                lastSampleUtc.Clear();
+                drawCooldowns.Clear();
             }
-            mainSessions.Clear();
-            eventSessions.Clear();
-            lastSampleUtc.Clear();
-            drawCooldowns.Clear();
-
-            SaveStore(false);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -701,6 +719,17 @@ namespace Oxide.Plugins
             {
                 dirty = true;
             }
+        }
+
+        private void ScheduleDebouncedSave()
+        {
+            dirty = true;
+            if (storeLoadFailed || debounceSaveTimer != null) return;
+            debounceSaveTimer = timer.Once(2f, () =>
+            {
+                debounceSaveTimer = null;
+                SaveStore(false);
+            });
         }
 
         private void SaveStore(bool force)
@@ -908,7 +937,7 @@ namespace Oxide.Plugins
             dirty = true;
 
             DeliverClaims(player, created, out _, out string lastErr);
-            SaveStore(false);
+            ScheduleDebouncedSave();
             session.Notice = string.IsNullOrEmpty(lastErr) ? Msg(player, "Signed") : lastErr;
         }
 
@@ -937,7 +966,7 @@ namespace Oxide.Plugins
             dirty = true;
 
             DeliverClaims(player, new List<ClaimRecord> { claim }, out int delivered, out string err);
-            SaveStore(false);
+            ScheduleDebouncedSave();
 
             string itemName = LocalizedRewardName(player, claim);
             session.DrawResultText = Msg(player, "DrawResult", itemName, claim.Amount);
@@ -960,7 +989,7 @@ namespace Oxide.Plugins
             }
 
             DeliverClaims(player, pending, out int delivered, out string lastErr);
-            SaveStore(false);
+            ScheduleDebouncedSave();
             notice = delivered > 0 && string.IsNullOrEmpty(lastErr)
                 ? Msg(player, "Collected", delivered)
                 : (delivered > 0 ? Msg(player, "Collected", delivered) + " " + lastErr : lastErr);
@@ -1002,7 +1031,7 @@ namespace Oxide.Plugins
                     return false;
                 }
 
-                double limit = ReadEconomicsBalanceLimit();
+                double limit = cachedEconomicsBalanceLimit;
                 double before = GetEconomicsBalance(player.UserIDString);
                 if (limit > 0 && before + claim.Amount > limit)
                 {
@@ -1109,9 +1138,10 @@ namespace Oxide.Plugins
                 }
                 if (moved > 0)
                 {
-                    claim.State = "delivering";
+                    claim.Amount -= moved;
+                    claim.State = "pending";
                     dirty = true;
-                    error = Msg(player, "NeedsReview");
+                    error = Msg(player, "InventoryFull", claim.Amount);
                 }
                 else
                 {
@@ -1146,9 +1176,20 @@ namespace Oxide.Plugins
                 {
                     int chunk = Math.Min(rem, stack);
                     Item item = ItemManager.Create(def, chunk);
-                    if (item == null || (!item.MoveToContainer(main) && (!canUseWearBackpack || !item.MoveToContainer(wearBackpack))))
+                    if (item == null)
                     {
-                        item?.Remove();
+                        break;
+                    }
+                    if (!item.MoveToContainer(main) && (!canUseWearBackpack || !item.MoveToContainer(wearBackpack)))
+                    {
+                        int leftInItem = Mathf.Clamp(item.amount, 0, chunk);
+                        item.Remove();
+                        int partialAccepted = chunk - leftInItem;
+                        if (partialAccepted > 0)
+                        {
+                            rem -= partialAccepted;
+                            done += partialAccepted;
+                        }
                         break;
                     }
                     rem -= chunk;
@@ -1173,9 +1214,11 @@ namespace Oxide.Plugins
             }
             if (done > 0)
             {
-                claim.State = "delivering";
+                claim.Amount = rem;
+                claim.State = "pending";
                 dirty = true;
-                error = Msg(player, "NeedsReview");
+                int remSlots = (rem + stack - 1) / stack;
+                error = Msg(player, "InventoryFull", remSlots);
             }
             return false;
         }
@@ -1205,6 +1248,7 @@ namespace Oxide.Plugins
                 Amount = amount,
                 NameZh = "猫币",
                 NameEn = "Cat Coins",
+                NameRu = "Котокоины",
                 State = "pending",
                 CreatedUtc = now
             };
@@ -1423,7 +1467,7 @@ namespace Oxide.Plugins
 
             dirty = true;
             DeliverClaims(player, created, out int delivered, out string err);
-            SaveStore(false);
+            ScheduleDebouncedSave();
             session.Notice = string.IsNullOrEmpty(err)
                 ? Msg(player, "EventClaimed", delivered)
                 : err;
@@ -2304,6 +2348,11 @@ namespace Oxide.Plugins
         {
             object res = Economics?.Call("Balance", userId);
             return res != null ? Convert.ToDouble(res, CultureInfo.InvariantCulture) : 0.0;
+        }
+
+        private void RefreshEconomicsBalanceLimit()
+        {
+            cachedEconomicsBalanceLimit = ReadEconomicsBalanceLimit();
         }
 
         private double ReadEconomicsBalanceLimit()

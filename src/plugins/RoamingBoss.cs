@@ -40,7 +40,10 @@ namespace Oxide.Plugins
         private StoreData data;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
         private bool unloading;
+        private bool isTestSpawn;
+        private bool testMinionsSpawned;
 
         private Timer tickTimer;
         private Timer saveTimer;
@@ -51,11 +54,33 @@ namespace Oxide.Plugins
         private float trackedHp;
         private Vector3 territoryPos;
         private string markerId;
+        private Vector3 lastMarkerPos;
+        private string lastMarkerLabel;
+
+        private struct HudRenderState : IEquatable<HudRenderState>
+        {
+            public int HpDisplay;
+            public bool Enraged;
+            public string SkillState;
+            public string Lang;
+
+            public bool Equals(HudRenderState other)
+            {
+                return HpDisplay == other.HpDisplay
+                    && Enraged == other.Enraged
+                    && string.Equals(SkillState, other.SkillState, StringComparison.Ordinal)
+                    && string.Equals(Lang, other.Lang, StringComparison.Ordinal);
+            }
+        }
 
         private readonly Dictionary<ulong, ScarecrowNPC> minions = new Dictionary<ulong, ScarecrowNPC>();
         private readonly Dictionary<ulong, float> minionNextAttack = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> activeEntityIds = new HashSet<ulong>();
+        private readonly HashSet<ulong> pendingCorpseBossIds = new HashSet<ulong>();
+        private readonly HashSet<ulong> pendingCorpseMinionIds = new HashSet<ulong>();
         private readonly HashSet<ulong> hudViewers = new HashSet<ulong>();
+        private readonly Dictionary<ulong, HudRenderState> lastHudStates = new Dictionary<ulong, HudRenderState>();
+        private readonly Dictionary<ulong, float> testDamageByPlayer = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, float> rejectNoticeAt = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, float> losLostSince = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, float> lastHitByPlayer = new Dictionary<ulong, float>();
@@ -435,12 +460,20 @@ namespace Oxide.Plugins
         private void Init()
         {
             permission.RegisterPermission(PermAdmin, this);
+            if (ScarecrowNPC.NextBeanCanAllowedTime > Time.time + 3600f)
+            {
+                ScarecrowNPC.NextBeanCanAllowedTime = Time.time;
+            }
             LoadData();
         }
 
         private void OnServerInitialized()
         {
             unloading = false;
+            if (ScarecrowNPC.NextBeanCanAllowedTime > Time.time + 3600f)
+            {
+                ScarecrowNPC.NextBeanCanAllowedTime = Time.time;
+            }
             EnsureMapIdentity();
             CacheMonumentPositions();
             ready = settings.Enabled;
@@ -459,6 +492,27 @@ namespace Oxide.Plugins
             }
         }
 
+        private void OnNewSave(string filename)
+        {
+            CleanupLiveEntities(keepPersistence: false);
+            if (dataLoadFailed) return;
+
+            data = new StoreData
+            {
+                WipeId = SaveRestore.WipeId ?? string.Empty,
+                Seed = World.Seed,
+                WorldSize = World.Size,
+                HasTerritory = false,
+                BossAlive = false,
+                SavedHealth = settings.MaxHealth,
+                MinionsSpawned = false,
+                RespawnAtUnix = 0,
+                DamageByPlayer = new Dictionary<ulong, float>()
+            };
+            dirty = true;
+            SaveData();
+        }
+
         private void OnServerSave()
         {
             SyncLiveHpToData();
@@ -470,38 +524,75 @@ namespace Oxide.Plugins
             unloading = true;
             ready = false;
 
-            SyncLiveHpToData();
-            SaveData();
-
             tickTimer?.Destroy();
+            tickTimer = null;
             saveTimer?.Destroy();
-            DestroyAllHuds();
-            CleanupLiveEntities(keepPersistence: true);
+            saveTimer = null;
+
+            try
+            {
+                SyncLiveHpToData();
+                SaveDataIfDirty();
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving RoamingBoss state during Unload: " + ex.Message);
+            }
+            finally
+            {
+                DestroyAllHuds();
+                CleanupLiveEntities(keepPersistence: true);
+            }
         }
 
         private void LoadData()
         {
-            try
+            dataLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                data = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name) ?? new StoreData();
+                try
+                {
+                    StoreData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("RoamingBoss data file exists but deserialized to null; write-back locked to protect original save.");
+                        data = new StoreData();
+                    }
+                    else
+                    {
+                        data = loaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing RoamingBoss data; write-back locked to protect original save: " + ex.Message);
+                    data = new StoreData();
+                }
             }
-            catch (Exception ex)
+            else
             {
-                PrintWarning("Failed to read RoamingBoss data; resetting: " + ex.Message);
                 data = new StoreData();
+            }
+
+            if (data.DamageByPlayer == null)
+            {
+                data.DamageByPlayer = new Dictionary<ulong, float>();
             }
         }
 
         private void SaveData()
         {
-            dirty = false;
+            if (dataLoadFailed || data == null) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);
+                dirty = false;
             }
             catch (Exception ex)
             {
-                PrintWarning("Failed to write RoamingBoss data: " + ex.Message);
+                PrintError("Failed to write RoamingBoss data: " + ex.Message);
             }
         }
 
@@ -512,6 +603,7 @@ namespace Oxide.Plugins
 
         private void EnsureMapIdentity()
         {
+            if (dataLoadFailed || data == null) return;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             uint seed = World.Seed;
             uint size = World.Size;
@@ -538,6 +630,7 @@ namespace Oxide.Plugins
 
         private void SyncLiveHpToData()
         {
+            if (isTestSpawn) return;
             if (bossEntity != null && !bossEntity.IsDestroyed && !bossEntity.IsDead())
             {
                 data.BossAlive = true;
@@ -545,6 +638,9 @@ namespace Oxide.Plugins
                 dirty = true;
             }
         }
+
+        [HookMethod("GetBossPosition")]
+        private object GetBossPosition() => bossEntity != null && !bossEntity.IsDestroyed ? (object)bossEntity.transform.position : null;
 
         private static long NowUnix() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
@@ -713,7 +809,7 @@ namespace Oxide.Plugins
             }
         }
 
-        private bool EnsureBossSpawned(bool forceNewSite, bool silent, Vector3? explicitPos = null)
+        private bool EnsureBossSpawned(bool forceNewSite, bool silent, Vector3? explicitPos = null, bool testSpawn = false)
         {
             if (bossEntity != null && !bossEntity.IsDestroyed && !bossEntity.IsDead())
                 return true;
@@ -749,19 +845,32 @@ namespace Oxide.Plugins
             }
 
             territoryPos = spawnPos;
-            data.HasTerritory = true;
-            data.HomeX = spawnPos.x;
-            data.HomeY = spawnPos.y;
-            data.HomeZ = spawnPos.z;
-
-            float hp = (data.BossAlive && data.SavedHealth > 1f && data.SavedHealth <= settings.MaxHealth)
-                ? data.SavedHealth
-                : settings.MaxHealth;
-            if (!data.BossAlive)
+            float hp;
+            if (testSpawn)
             {
-                data.MinionsSpawned = false;
-                data.DamageByPlayer?.Clear();
                 hp = settings.MaxHealth;
+                testMinionsSpawned = false;
+                testDamageByPlayer.Clear();
+            }
+            else
+            {
+                if (!explicitPos.HasValue)
+                {
+                    data.HasTerritory = true;
+                    data.HomeX = spawnPos.x;
+                    data.HomeY = spawnPos.y;
+                    data.HomeZ = spawnPos.z;
+                }
+
+                hp = (!explicitPos.HasValue && data.BossAlive && data.SavedHealth > 1f && data.SavedHealth <= settings.MaxHealth)
+                    ? data.SavedHealth
+                    : settings.MaxHealth;
+                if (explicitPos.HasValue || !data.BossAlive)
+                {
+                    data.MinionsSpawned = false;
+                    data.DamageByPlayer?.Clear();
+                    hp = settings.MaxHealth;
+                }
             }
 
             var npc = GameManager.server.CreateEntity(ScarecrowPrefab, spawnPos, Quaternion.identity) as ScarecrowNPC;
@@ -774,17 +883,21 @@ namespace Oxide.Plugins
             npc.enableSaving = false;
             npc.Spawn();
 
+            isTestSpawn = testSpawn;
             ConfigureNpcAsBoss(npc, hp);
             bossEntity = npc;
             bossNetId = npc.net.ID.Value;
             activeEntityIds.Add(bossNetId);
             trackedHp = hp;
 
-            data.BossAlive = true;
-            data.SavedHealth = hp;
-            data.RespawnAtUnix = 0;
-            dirty = true;
-            SaveData();
+            if (!testSpawn)
+            {
+                data.BossAlive = true;
+                data.SavedHealth = hp;
+                data.RespawnAtUnix = 0;
+                dirty = true;
+                SaveData();
+            }
 
             ResetCombatState();
             EventCore?.Call("RegisterEntity", npc, EventTag, 0UL, null, "kun");
@@ -796,7 +909,7 @@ namespace Oxide.Plugins
                 BroadcastAll("Spawned", p => new object[] { BossDisplayName(p), grid });
             }
 
-            Puts($"Spawned RoamingBoss '{settings.BossNameZh}' at {spawnPos} ({PositionToGrid(spawnPos)}) HP={hp:F0}/{settings.MaxHealth:F0}");
+            Puts($"Spawned RoamingBoss '{settings.BossNameZh}' (test={testSpawn}) at {spawnPos} ({PositionToGrid(spawnPos)}) HP={hp:F0}/{settings.MaxHealth:F0}");
             return true;
         }
 
@@ -805,7 +918,6 @@ namespace Oxide.Plugins
             npc.displayName = BossEntityDisplayName();
             npc.startHealth = settings.MaxHealth;
             npc.InitializeHealth(hp, settings.MaxHealth);
-            ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
             npc.BlockClothingOnCorpse = true;
             npc.RoamAroundHomePoint = true;
             npc.LootSpawnSlots = Array.Empty<LootContainer.LootSpawnSlot>();
@@ -848,8 +960,15 @@ namespace Oxide.Plugins
         private void SpawnMinions()
         {
             if (bossEntity == null || bossEntity.IsDestroyed) return;
-            data.MinionsSpawned = true;
-            dirty = true;
+            if (isTestSpawn)
+            {
+                testMinionsSpawned = true;
+            }
+            else
+            {
+                data.MinionsSpawned = true;
+                dirty = true;
+            }
 
             Vector3 origin = bossEntity.transform.position;
             int count = Mathf.Clamp(settings.Skills.MinionCount, 1, 6);
@@ -870,7 +989,6 @@ namespace Oxide.Plugins
                 m.displayName = MinionEntityDisplayName();
                 m.startHealth = settings.Skills.MinionHealth;
                 m.InitializeHealth(settings.Skills.MinionHealth, settings.Skills.MinionHealth);
-                ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
                 m.BlockClothingOnCorpse = true;
                 m.LootSpawnSlots = Array.Empty<LootContainer.LootSpawnSlot>();
                 m.bonusLootSlots = Array.Empty<LootContainer.LootSpawnSlot>();
@@ -912,9 +1030,15 @@ namespace Oxide.Plugins
             bossNetId = 0UL;
             trackedHp = 0f;
             activeEntityIds.Clear();
+            pendingCorpseBossIds.Clear();
+            pendingCorpseMinionIds.Clear();
+            testDamageByPlayer.Clear();
+            testMinionsSpawned = false;
+            bool wasTest = isTestSpawn;
+            isTestSpawn = false;
 
             ResetCombatState();
-            if (!keepPersistence)
+            if (!keepPersistence && !wasTest)
             {
                 data.BossAlive = false;
                 data.SavedHealth = settings.MaxHealth;
@@ -967,12 +1091,12 @@ namespace Oxide.Plugins
             else if (bossEntity.health < trackedHp)
             {
                 trackedHp = bossEntity.health;
-                data.SavedHealth = trackedHp;
-                dirty = true;
+                if (!isTestSpawn)
+                {
+                    data.SavedHealth = trackedHp;
+                    dirty = true;
+                }
             }
-
-            // Keep bean can throws permanently suppressed
-            ScarecrowNPC.NextBeanCanAllowedTime = float.MaxValue;
 
             // Clean up dead minion refs
             if (minions.Count > 0)
@@ -1367,6 +1491,11 @@ namespace Oxide.Plugins
             nextRadAllowed = now + settings.Skills.RadFirstEarliest;
 
             EventCore?.Call("RegisterEntity", bossEntity, EventTag, claimOwner, claimMembers, "kun");
+            foreach (ScarecrowNPC m in minions.Values)
+            {
+                if (m != null && !m.IsDestroyed)
+                    EventCore?.Call("RegisterEntity", m, EventTag, claimOwner, claimMembers, "kun_minion");
+            }
             BroadcastAll("Claimed", p => new object[] { attacker.displayName, BossDisplayName(p) });
         }
 
@@ -1379,10 +1508,21 @@ namespace Oxide.Plugins
             castingSkill = null;
             losLostSince.Clear();
             lastHitByPlayer.Clear();
+            testDamageByPlayer.Clear();
+            if (!isTestSpawn && data?.DamageByPlayer != null && data.DamageByPlayer.Count > 0)
+            {
+                data.DamageByPlayer.Clear();
+                dirty = true;
+            }
             DestroyAllHuds();
 
             if (bossEntity != null && !bossEntity.IsDestroyed)
                 EventCore?.Call("RegisterEntity", bossEntity, EventTag, 0UL, null, "kun");
+            foreach (ScarecrowNPC m in minions.Values)
+            {
+                if (m != null && !m.IsDestroyed)
+                    EventCore?.Call("RegisterEntity", m, EventTag, 0UL, null, "kun_minion");
+            }
 
             int hp = Mathf.CeilToInt(trackedHp);
             int maxHp = Mathf.CeilToInt(settings.MaxHealth);
@@ -1423,7 +1563,8 @@ namespace Oxide.Plugins
             if (info.Weapon is BaseProjectile) return false;
 
             string prefab = (info.WeaponPrefab?.ShortPrefabName ?? string.Empty).ToLowerInvariant();
-            if (prefab.Contains("knife") || prefab.Contains("cleaver") || prefab.Contains("machete") ||
+            if (prefab == "rock.entity" || prefab == "rock" ||
+                prefab.Contains("knife") || prefab.Contains("cleaver") || prefab.Contains("machete") ||
                 prefab.Contains("hatchet") || prefab.Contains("axe") || prefab.Contains("sword") ||
                 prefab.Contains("spear") || prefab.Contains("paddle") || prefab.Contains("boomerang") ||
                 prefab.Contains("bone_club") || prefab.Contains("salvaged_hammer") || prefab.Contains("pickaxe") ||
@@ -1581,10 +1722,14 @@ namespace Oxide.Plugins
                     if (bossEntity.health < trackedHp)
                     {
                         trackedHp = bossEntity.health;
-                        data.SavedHealth = trackedHp;
-                        dirty = true;
+                        if (!isTestSpawn)
+                        {
+                            data.SavedHealth = trackedHp;
+                            dirty = true;
+                        }
                     }
-                    if (!data.MinionsSpawned && trackedHp <= settings.MaxHealth * settings.Skills.MinionHpThreshold)
+                    bool minionsAlreadySpawned = isTestSpawn ? testMinionsSpawned : data.MinionsSpawned;
+                    if (!minionsAlreadySpawned && trackedHp <= settings.MaxHealth * settings.Skills.MinionHpThreshold)
                         SpawnMinions();
                 });
 
@@ -1619,6 +1764,12 @@ namespace Oxide.Plugins
         {
             if (!userId.IsSteamId() || damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage))
                 return;
+            if (isTestSpawn)
+            {
+                testDamageByPlayer.TryGetValue(userId, out float testPrev);
+                testDamageByPlayer[userId] = testPrev + damage;
+                return;
+            }
             if (data.DamageByPlayer == null)
                 data.DamageByPlayer = new Dictionary<ulong, float>();
             data.DamageByPlayer.TryGetValue(userId, out float prev);
@@ -1677,8 +1828,11 @@ namespace Oxide.Plugins
 
             bossEntity.health = after;
             trackedHp = after;
-            data.SavedHealth = after;
-            dirty = true;
+            if (!isTestSpawn)
+            {
+                data.SavedHealth = after;
+                dirty = true;
+            }
             TellNearby("BossHealOnKill", p => new object[]
             {
                 BossDisplayName(p),
@@ -1716,10 +1870,16 @@ namespace Oxide.Plugins
 
             if (id != bossNetId)
             {
+                pendingCorpseMinionIds.Add(id);
                 minions.Remove(id);
                 minionNextAttack.Remove(id);
                 return;
             }
+
+            pendingCorpseBossIds.Add(id);
+            bool wasTestSpawn = isTestSpawn;
+            isTestSpawn = false;
+            testMinionsSpawned = false;
 
             // Boss killed!
             Vector3 deathPos = entity.transform.position;
@@ -1748,6 +1908,26 @@ namespace Oxide.Plugins
 
             RemoveMarker();
             DestroyAllHuds();
+
+            if (wasTestSpawn)
+            {
+                float totalTestDmg = 0f;
+                foreach (float v in testDamageByPlayer.Values) totalTestDmg += v;
+                int contributors = testDamageByPlayer.Count;
+                testDamageByPlayer.Clear();
+                string summary = $"[RoamingBoss Test] '{settings.BossNameZh}' defeated by {killerName} (contributors={contributors}, totalDamage={totalTestDmg:F0}). Economy payouts & loot drops skipped (pass --live to enable).";
+                Puts(summary);
+                for (int i = 0; i < looters.Count; i++)
+                {
+                    BasePlayer p = BasePlayer.FindByID(looters[i]);
+                    if (p != null && p.IsConnected && (p.IsAdmin || permission.UserHasPermission(p.UserIDString, PermAdmin)))
+                    {
+                        p.ChatMessage(summary);
+                    }
+                }
+                ResetCombatState();
+                return;
+            }
 
             // Snapshot damage contribution before resetting persisted state
             var damageSnapshot = new Dictionary<ulong, float>();
@@ -1790,27 +1970,38 @@ namespace Oxide.Plugins
 
         private object OnCorpsePopulate(BasePlayer npcPlayer, NPCPlayerCorpse corpse)
         {
-            if (npcPlayer == null || corpse == null) return null;
-            // Suppress vanilla scarecrow corpse & drops for our boss and minions (match current bilingual and legacy ZH names)
-            string name = npcPlayer.displayName;
-            if (name == BossEntityDisplayName() || name == MinionEntityDisplayName() ||
-                name == settings.BossNameZh || name == settings.MinionNameZh)
+            if (pendingCorpseBossIds.Count == 0 && pendingCorpseMinionIds.Count == 0 && activeEntityIds.Count == 0)
+                return null;
+            if (npcPlayer?.net == null || corpse == null) return null;
+
+            ulong id = npcPlayer.net.ID.Value;
+            bool isOurs = pendingCorpseBossIds.Remove(id)
+                || pendingCorpseMinionIds.Remove(id)
+                || activeEntityIds.Contains(id);
+            if (!isOurs) return null;
+
+            NextTick(() =>
             {
-                NextTick(() =>
+                if (corpse != null && !corpse.IsDestroyed)
                 {
-                    if (corpse != null && !corpse.IsDestroyed)
+                    if (corpse.containers != null)
                     {
-                        if (corpse.containers != null)
-                        {
-                            for (int i = 0; i < corpse.containers.Length; i++)
-                                corpse.containers[i]?.Clear();
-                        }
-                        corpse.Kill();
+                        for (int i = 0; i < corpse.containers.Length; i++)
+                            corpse.containers[i]?.Clear();
                     }
-                });
-                return corpse;
-            }
-            return null;
+                    corpse.Kill();
+                }
+            });
+            return corpse;
+        }
+
+        private void OnEntityKill(BaseNetworkable entity)
+        {
+            if (pendingCorpseBossIds.Count == 0 && pendingCorpseMinionIds.Count == 0) return;
+            if (entity?.net == null) return;
+            ulong id = entity.net.ID.Value;
+            pendingCorpseBossIds.Remove(id);
+            pendingCorpseMinionIds.Remove(id);
         }
 
         private void SpawnBossCorpseBackpack(Vector3 pos, List<ulong> looters)
@@ -1989,15 +2180,34 @@ namespace Oxide.Plugins
                 markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
                     settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
                     settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
+                if (!string.IsNullOrEmpty(markerId))
+                {
+                    lastMarkerPos = pos;
+                    lastMarkerLabel = label;
+                }
             }
             else
             {
+                if (label == lastMarkerLabel && (pos - lastMarkerPos).sqrMagnitude <= 2.25f)
+                {
+                    return;
+                }
                 bool ok = EventCore.Call("UpdateMarker", markerId, pos, label) is bool b && b;
-                if (!ok)
+                if (ok)
+                {
+                    lastMarkerPos = pos;
+                    lastMarkerLabel = label;
+                }
+                else
                 {
                     markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
                         settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
                         settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
+                    if (!string.IsNullOrEmpty(markerId))
+                    {
+                        lastMarkerPos = pos;
+                        lastMarkerLabel = label;
+                    }
                 }
             }
         }
@@ -2009,6 +2219,8 @@ namespace Oxide.Plugins
                 EventCore?.Call("RemoveMarker", markerId);
                 markerId = null;
             }
+            lastMarkerLabel = null;
+            lastMarkerPos = Vector3.zero;
             EventCore?.Call("RemoveMarkersByEvent", EventTag);
         }
 
@@ -2042,6 +2254,7 @@ namespace Oxide.Plugins
                 for (int i = 0; i < toRemove.Count; i++)
                 {
                     hudViewers.Remove(toRemove[i]);
+                    lastHudStates.Remove(toRemove[i]);
                     BasePlayer p = BasePlayer.FindByID(toRemove[i]);
                     if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, HudName);
                 }
@@ -2057,6 +2270,22 @@ namespace Oxide.Plugins
 
         private void RenderBossHud(BasePlayer player)
         {
+            int hpDisplay = Mathf.CeilToInt(trackedHp);
+            var renderState = new HudRenderState
+            {
+                HpDisplay = hpDisplay,
+                Enraged = false,
+                SkillState = castingSkill ?? string.Empty,
+                Lang = GetLangCode(player)
+            };
+            if (hudViewers.Contains(player.userID)
+                && lastHudStates.TryGetValue(player.userID, out HudRenderState prevState)
+                && prevState.Equals(renderState))
+            {
+                return;
+            }
+            lastHudStates[player.userID] = renderState;
+
             CuiHelper.DestroyUi(player, HudName);
             float frac = Mathf.Clamp01(trackedHp / Mathf.Max(1f, settings.MaxHealth));
             bool isCasting = castingSkill != null;
@@ -2070,7 +2299,7 @@ namespace Oxide.Plugins
             }, "Hud", HudName);
 
             // Title + HP
-            string title = $"{BossDisplayName(player)}   {Mathf.CeilToInt(trackedHp):N0} / {Mathf.CeilToInt(settings.MaxHealth):N0}";
+            string title = $"{BossDisplayName(player)}   {hpDisplay:N0} / {Mathf.CeilToInt(settings.MaxHealth):N0}";
             ui.Add(new CuiLabel
             {
                 Text = { Text = title, FontSize = 14, Align = TextAnchor.MiddleCenter, Color = "0.98 0.86 0.45 1" },
@@ -2108,19 +2337,27 @@ namespace Oxide.Plugins
 
         private void DestroyAllHuds()
         {
-            if (hudViewers.Count == 0) return;
+            if (hudViewers.Count == 0)
+            {
+                lastHudStates.Clear();
+                return;
+            }
             foreach (ulong id in hudViewers)
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, HudName);
             }
             hudViewers.Clear();
+            lastHudStates.Clear();
         }
 
         private void OnPlayerDisconnected(BasePlayer player)
         {
             if (player == null) return;
             hudViewers.Remove(player.userID);
+            lastHudStates.Remove(player.userID);
+            rejectNoticeAt.Remove(player.userID);
+            CuiHelper.DestroyUi(player, HudName);
         }
 
         private static string PositionToGrid(Vector3 pos)
@@ -2184,19 +2421,38 @@ namespace Oxide.Plugins
         private void CmdSpawnNear(ConsoleSystem.Arg arg)
         {
             if (!IsAdmin(arg)) return;
-            BasePlayer target = arg.Player();
-            if (arg.HasArgs(1))
-                target = BasePlayer.Find(arg.GetString(0));
+            bool isLive = false;
+            string targetArg = null;
+            int argCount = arg.Args != null ? arg.Args.Length : 0;
+            for (int i = 0; i < argCount; i++)
+            {
+                string a = arg.GetString(i);
+                if (string.Equals(a, "--live", StringComparison.OrdinalIgnoreCase))
+                {
+                    isLive = true;
+                }
+                else if (targetArg == null)
+                {
+                    targetArg = a;
+                }
+            }
+
+            BasePlayer target = !string.IsNullOrEmpty(targetArg) ? BasePlayer.Find(targetArg) : arg.Player();
             if (target == null)
             {
-                arg.ReplyWith("Usage: boss.spawnnear <steamIdOrName>");
+                arg.ReplyWith("Usage: boss.spawnnear [steamIdOrName] [--live]");
                 return;
             }
+
             Vector3 probe = target.transform.position + target.eyes.HeadForward() * 16f;
             probe.y = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(probe) : target.transform.position.y;
-            CleanupLiveEntities(keepPersistence: false);
-            bool ok = EnsureBossSpawned(forceNewSite: false, silent: false, explicitPos: probe);
-            arg.ReplyWith(ok ? $"Spawned {settings.BossNameZh} near {target.displayName} at {territoryPos}." : "Failed to spawn near target.");
+            SyncLiveHpToData();
+            SaveDataIfDirty();
+            CleanupLiveEntities(keepPersistence: true);
+            bool ok = EnsureBossSpawned(forceNewSite: false, silent: !isLive, explicitPos: probe, testSpawn: !isLive);
+            arg.ReplyWith(ok
+                ? $"Spawned {settings.BossNameZh} near {target.displayName} at {territoryPos} (testSpawn={!isLive})."
+                : "Failed to spawn near target.");
         }
 
         [ConsoleCommand("boss.kill")]

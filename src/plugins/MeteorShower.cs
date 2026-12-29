@@ -51,6 +51,11 @@ namespace Oxide.Plugins
         private static readonly string[] MineralKeys = { "stone", "metal", "sulfur", "hqm" };
         private static readonly int[] ValidWidths = { 10, 20, 30 };
         private static readonly NumberFormatInfo RussianNumbers = new NumberFormatInfo { NumberGroupSeparator = " " };
+        private static readonly int BuildingAndVehicleMask =
+            Rust.Layers.Mask.Construction |
+            Rust.Layers.Mask.Deployed |
+            Rust.Layers.Mask.Vehicle_Large |
+            Rust.Layers.Mask.Vehicle_Detailed;
 
         private static readonly FieldInfo TerrainRoadsField = AccessTools.Field(typeof(TerrainPath), "Roads");
         private static readonly FieldInfo TerrainRailsField = AccessTools.Field(typeof(TerrainPath), "Rails");
@@ -77,6 +82,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private Harmony harmony;
         private bool dirty;
+        private bool dataLoadFailed;
         private bool ready;
         private bool unloading;
 
@@ -91,6 +97,7 @@ namespace Oxide.Plugins
         // Active runtime state
         private int nextNodeId = 1;
         private WavePlan activeWave;
+        private readonly List<MeteorNode> flights = new List<MeteorNode>();
         private readonly Dictionary<int, MeteorNode> nodesById = new Dictionary<int, MeteorNode>();
         private readonly Dictionary<ulong, MeteorNode> nodesByNetId = new Dictionary<ulong, MeteorNode>();
         private readonly Dictionary<ulong, AttachedCharge> chargesByNetId = new Dictionary<ulong, AttachedCharge>();
@@ -247,10 +254,7 @@ namespace Oxide.Plugins
 
         private sealed class ObstacleSnapshot
         {
-            public readonly List<Bounds> Buildings = new List<Bounds>();
             public readonly List<Bounds> Zones = new List<Bounds>();
-            public readonly List<Vector3> Vehicles = new List<Vector3>();
-            public readonly List<Vector3> NaturalResources = new List<Vector3>();
         }
 
         private sealed class MeteorNode
@@ -744,7 +748,6 @@ namespace Oxide.Plugins
             InstallPatches();
 
             schedulerTimer = timer.Every(1f, TickSchedulerAndPlanning);
-            flightTimer = timer.Every(0.1f, TickFlights);
             sweepTimer = timer.Every(5f, TickSweep);
             saveTimer = timer.Every(30f, () => SaveStore(false));
             ready = true;
@@ -758,6 +761,8 @@ namespace Oxide.Plugins
             ClearAllCrates();
             activeWave = null;
             CacheRoadAndRailPaths();
+
+            if (dataLoadFailed) return;
 
             store = CreateFreshStore();
             dirty = true;
@@ -783,30 +788,52 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            activeWave = null;
-            ClearAllPendingNotices();
-            ClearAllProgressHuds();
-            ClearAllNodesAndCharges(true);
-            // Earned crates are public & naturally despawn; remove our markers cleanly
-            EventCore?.Call("RemoveMarkersByEvent", EventTag);
-
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(PatchId);
-                harmony = null;
+                SaveStore(false);
             }
+            catch (Exception ex)
+            {
+                PrintError("Failed to save MeteorShower data during Unload: " + ex.Message);
+            }
+            finally
+            {
+                activeWave = null;
+                ClearAllPendingNotices();
+                ClearAllProgressHuds();
+                ClearAllNodesAndCharges(true);
 
-            SaveStore(false);
+                float rtNow = Time.realtimeSinceStartup;
+                foreach (RewardCrate rc in cratesByNetId.Values)
+                {
+                    if (rc?.Container != null && !rc.Container.IsDestroyed)
+                    {
+                        float remainingSeconds = Mathf.Max(1f, rc.ExpiresAtRt - rtNow);
+                        rc.Container.CancelInvoke(rc.Container.KillMessage);
+                        rc.Container.Invoke(rc.Container.KillMessage, remainingSeconds);
+                    }
+                }
 
-            roadRailPolylines.Clear();
-            nodesById.Clear();
-            nodesByNetId.Clear();
-            chargesByNetId.Clear();
-            cratesByNetId.Clear();
-            mineCooldowns.Clear();
-            noticeCooldowns.Clear();
-            playerLastPos.Clear();
-            instance = null;
+                // Earned crates are public & naturally despawn; remove our markers cleanly
+                EventCore?.Call("RemoveMarkersByEvent", EventTag);
+
+                if (harmony != null)
+                {
+                    harmony.UnpatchAll(PatchId);
+                    harmony = null;
+                }
+
+                roadRailPolylines.Clear();
+                flights.Clear();
+                nodesById.Clear();
+                nodesByNetId.Clear();
+                chargesByNetId.Clear();
+                cratesByNetId.Clear();
+                mineCooldowns.Clear();
+                noticeCooldowns.Clear();
+                playerLastPos.Clear();
+                instance = null;
+            }
         }
 
         private void OnPlayerDeath(BasePlayer player, HitInfo info)
@@ -819,29 +846,64 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null || player.IsNpc) return;
-            playerLastPos[player.userID] = player.transform.position;
-            DestroyProgressHud(player.userID, player);
+            ulong userId = player.userID;
+            DestroyProgressHud(userId, player);
+            PruneCooldownsForPlayer(userId);
+
+            bool hasPendingCharge = false;
+            foreach (AttachedCharge charge in chargesByNetId.Values)
+            {
+                if (!charge.Consumed && charge.OwnerId == userId)
+                {
+                    hasPendingCharge = true;
+                    break;
+                }
+            }
+
+            if (hasPendingCharge)
+            {
+                playerLastPos[userId] = player.transform.position;
+            }
+            else
+            {
+                playerLastPos.Remove(userId);
+            }
         }
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
 
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+            {
+                store = CreateFreshStore();
+                dirty = true;
+                return;
+            }
+
+            StoreData loaded;
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
-                {
-                    loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
-                }
+                loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not load MeteorShower data; starting fresh: " + ex.Message);
+                dataLoadFailed = true;
+                PrintError("Failed reading existing MeteorShower data; write-back locked to protect original save: " + ex.Message);
+                store = CreateFreshStore();
+                return;
             }
 
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
+            if (loaded == null)
+            {
+                dataLoadFailed = true;
+                PrintError("MeteorShower data file exists but deserialized to null; write-back locked to protect original save.");
+                store = CreateFreshStore();
+                return;
+            }
+
+            bool sameWipe = !string.IsNullOrEmpty(wipeId)
                 && loaded.WipeId == wipeId
                 && loaded.Seed == World.Seed
                 && loaded.WorldSize == World.Size;
@@ -870,7 +932,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -1102,7 +1164,7 @@ namespace Oxide.Plugins
             if (admin == null || !admin.IsAdmin || !settings.Enabled) return;
             if (!arg.HasArgs(4) || !ParseMineralWidth(arg.GetString(0), arg.GetInt(1), out string mineral, out int width))
             {
-                arg.ReplyWith("Usage: meteor.node.spawn stone|metal|sulfur|hqm 10|20|30 <X> <Z>");
+                arg.ReplyWith("Usage: meteor.node.spawn stone|metal|sulfur|hqm 10|20|30 <X> <Z> [live]");
                 return;
             }
             if (nodesById.Count >= settings.MaxActiveNodes)
@@ -1113,12 +1175,14 @@ namespace Oxide.Plugins
 
             float x = arg.GetFloat(2);
             float z = arg.GetFloat(3);
+            bool isLive = arg.HasArgs(5) && arg.GetString(4).Equals("live", StringComparison.OrdinalIgnoreCase);
+            bool isPreview = !isLive;
             Vector3 landing = new Vector3(x, TerrainMeta.HeightMap.GetHeight(new Vector3(x, 0f, z)), z);
 
-            MeteorNode node = SpawnLandedNode(mineral, width, landing, false, false, width >= 20);
+            MeteorNode node = SpawnLandedNode(mineral, width, landing, false, isPreview, width >= 20);
             arg.ReplyWith(node == null
                 ? "Failed to spawn meteor node."
-                : $"Spawned node #{node.Id} ({mineral} {width}m) at {landing:F1}, stock={node.TotalStock}");
+                : $"Spawned node #{node.Id} ({mineral} {width}m, preview={isPreview}) at {landing:F1}, stock={node.TotalStock}");
         }
 
         [ConsoleCommand("meteor.node.testnear")]
@@ -1127,7 +1191,7 @@ namespace Oxide.Plugins
             if (arg.Player() != null && !arg.Player().IsAdmin) return;
             if (!arg.HasArgs(2) || !ParseMineralWidth(arg.GetString(0), arg.GetInt(1), out string mineral, out int width))
             {
-                arg.ReplyWith("Usage: meteor.node.testnear stone|metal|sulfur|hqm 10|20|30 [radius 160..1000]");
+                arg.ReplyWith("Usage: meteor.node.testnear stone|metal|sulfur|hqm 10|20|30 [radius 160..1000] [live]");
                 return;
             }
             if (nodesById.Count >= settings.MaxActiveNodes)
@@ -1143,7 +1207,27 @@ namespace Oxide.Plugins
                 return;
             }
 
-            float maxRadius = Mathf.Clamp(arg.GetFloat(2, 300f), 160f, 1000f);
+            bool isLive = false;
+            float rawRadius = 300f;
+            if (arg.HasArgs(3))
+            {
+                string arg2 = arg.GetString(2);
+                if (arg2.Equals("live", StringComparison.OrdinalIgnoreCase))
+                {
+                    isLive = true;
+                }
+                else
+                {
+                    rawRadius = arg.GetFloat(2, 300f);
+                }
+            }
+            if (arg.HasArgs(4) && arg.GetString(3).Equals("live", StringComparison.OrdinalIgnoreCase))
+            {
+                isLive = true;
+            }
+            bool isPreview = !isLive;
+
+            float maxRadius = Mathf.Clamp(rawRadius, 160f, 1000f);
             ObstacleSnapshot obs = BuildObstacleSnapshot();
             float r = EffectiveRadius(width);
 
@@ -1154,10 +1238,10 @@ namespace Oxide.Plugins
                 Vector3 candidate = target.transform.position + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
                 if (ValidateLandingSite(candidate, width, obs, null, false, out Vector3 landing, out _))
                 {
-                    MeteorNode node = SpawnLandedNode(mineral, width, landing, false, false, width >= 20);
+                    MeteorNode node = SpawnLandedNode(mineral, width, landing, false, isPreview, width >= 20);
                     arg.ReplyWith(node == null
                         ? "Failed to spawn meteor node."
-                        : $"Spawned test node #{node.Id} ({mineral} {width}m) dist={Vector3.Distance(target.transform.position, landing):0}m at {landing:F1}");
+                        : $"Spawned test node #{node.Id} ({mineral} {width}m, preview={isPreview}) dist={Vector3.Distance(target.transform.position, landing):0}m at {landing:F1}");
                     return;
                 }
             }
@@ -1258,42 +1342,7 @@ namespace Oxide.Plugins
         {
             var snap = new ObstacleSnapshot();
 
-            // 1. Buildings from native BuildingManager (fast, no full serverEntities scan!)
-            if (BuildingManager.server?.buildingDictionary != null)
-            {
-                foreach (BuildingManager.Building building in BuildingManager.server.buildingDictionary.Values)
-                {
-                    if (building?.buildingBlocks == null) continue;
-                    for (int i = 0; i < building.buildingBlocks.Count; i++)
-                    {
-                        BuildingBlock block = building.buildingBlocks[i];
-                        if (block == null || block.IsDestroyed) continue;
-                        snap.Buildings.Add(block.WorldSpaceBounds().ToBounds());
-                    }
-                }
-            }
-
-            // 2. Single fast pass over saveList for player-owned deployables, vehicles & optional natural resources
-            foreach (BaseEntity ent in BaseEntity.saveList)
-            {
-                if (ent == null || ent.IsDestroyed) continue;
-                if (ent is BuildingBlock) continue; // Already captured
-
-                if (ent.OwnerID != 0UL && !(ent is BasePlayer))
-                {
-                    snap.Buildings.Add(ent.WorldSpaceBounds().ToBounds());
-                }
-                else if (ent is BaseVehicle)
-                {
-                    snap.Vehicles.Add(ent.transform.position);
-                }
-                else if (settings.AvoidNaturalResources && (ent is OreResourceEntity || ent is TreeEntity))
-                {
-                    snap.NaturalResources.Add(ent.transform.position);
-                }
-            }
-
-            // 3. ZoneManager exclusion zones
+            // ZoneManager exclusion zones (buildings & vehicles are queried directly via Unity's spatial octree)
             if (ZoneManager != null && ZoneManager.IsLoaded)
             {
                 if (ZoneManager.Call("GetZoneIDs") is string[] zoneIds)
@@ -1647,19 +1696,15 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            // Buildings & player-owned structures (>= BuildingGap from outer edge)
+            // Buildings, deployables & vehicles via Unity spatial octree (>= BuildingGap from outer edge)
+            if (Physics.CheckSphere(point, r + settings.BuildingGap, BuildingAndVehicleMask, QueryTriggerInteraction.Ignore))
+            {
+                reason = "Building";
+                return false;
+            }
+
             if (obs != null)
             {
-                float bGap = r + settings.BuildingGap;
-                for (int i = 0; i < obs.Buildings.Count; i++)
-                {
-                    if (HorizontalBoundsDistance(point, obs.Buildings[i]) < bGap)
-                    {
-                        reason = "Building";
-                        return false;
-                    }
-                }
-
                 float zGap = r + 10f;
                 for (int i = 0; i < obs.Zones.Count; i++)
                 {
@@ -1669,30 +1714,13 @@ namespace Oxide.Plugins
                         return false;
                     }
                 }
+            }
 
-                float vGap = r + 3f;
-                for (int i = 0; i < obs.Vehicles.Count; i++)
-                {
-                    Vector3 vp = obs.Vehicles[i];
-                    if (vp.y >= point.y - 3f && vp.y <= point.y + width * 1.2f && FlatDistance(point, vp) < vGap)
-                    {
-                        reason = "Vehicle";
-                        return false;
-                    }
-                }
-
-                if (settings.AvoidNaturalResources)
-                {
-                    float resGap = r + 5f;
-                    for (int i = 0; i < obs.NaturalResources.Count; i++)
-                    {
-                        if (FlatDistance(point, obs.NaturalResources[i]) < resGap)
-                        {
-                            reason = "Resource";
-                            return false;
-                        }
-                    }
-                }
+            if (settings.AvoidNaturalResources
+                && Physics.CheckSphere(point, r + 5f, Rust.Layers.Mask.Tree | Rust.Layers.Mask.Harvestable, QueryTriggerInteraction.Ignore))
+            {
+                reason = "Resource";
+                return false;
             }
 
             // Roads & rails
@@ -1750,25 +1778,22 @@ namespace Oxide.Plugins
 
         private bool IsFlightCorridorClear(Vector3 start, Vector3 landing, int width, ObstacleSnapshot obs)
         {
-            if (obs == null || obs.Buildings.Count == 0) return true;
             float margin = EffectiveRadius(width) * 2f + 4f;
+            Vector3 prev = start;
 
-            for (int s = 0; s <= 12; s++)
+            for (int s = 1; s <= 4; s++)
             {
-                float t = s / 12f;
+                float t = s / 4f;
                 Vector3 pos = new Vector3(
                     Mathf.Lerp(start.x, landing.x, t),
                     start.y + (landing.y - start.y) * t * t,
                     Mathf.Lerp(start.z, landing.z, t));
 
-                for (int i = 0; i < obs.Buildings.Count; i++)
+                if (Physics.CheckCapsule(prev, pos, margin, BuildingAndVehicleMask, QueryTriggerInteraction.Ignore))
                 {
-                    Bounds b = obs.Buildings[i];
-                    if (pos.y <= b.max.y + margin && HorizontalBoundsDistance(pos, b) < margin)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
+                prev = pos;
             }
             return true;
         }
@@ -1777,22 +1802,7 @@ namespace Oxide.Plugins
         {
             float r = EffectiveRadius(width);
             if (IsAnyPlayerNear(landing, r + 5f, width)) return false;
-
-            // Lightweight local sphere check against newly placed player buildings/vehicles (O(local), zero full-server scan)
-            Collider[] cols = Physics.OverlapSphere(landing + Vector3.up * 2f, r + 8f,
-                LayerMask.GetMask("Construction", "Deployed", "Vehicle World", "Vehicle Detailed", "Vehicle Large"),
-                QueryTriggerInteraction.Ignore);
-
-            for (int i = 0; i < cols.Length; i++)
-            {
-                BaseEntity ent = cols[i]?.ToBaseEntity();
-                if (ent == null || ent.IsDestroyed) continue;
-                if (ent is BuildingBlock || ent is BaseVehicle || (ent.OwnerID != 0UL && !(ent is BasePlayer)))
-                {
-                    return false;
-                }
-            }
-            return true;
+            return !Physics.CheckSphere(landing + Vector3.up * 2f, r + 8f, BuildingAndVehicleMask, QueryTriggerInteraction.Ignore);
         }
 
         private static bool IsAnyPlayerNear(Vector3 point, float minDist, int width)
@@ -1875,25 +1885,41 @@ namespace Oxide.Plugins
             }
         }
 
+        private void EnsureFlightTimerState()
+        {
+            if (flights.Count > 0)
+            {
+                if (flightTimer == null && !unloading)
+                {
+                    flightTimer = timer.Every(0.1f, TickFlights);
+                }
+            }
+            else if (flightTimer != null)
+            {
+                flightTimer.Destroy();
+                flightTimer = null;
+            }
+        }
+
         private void TickFlights()
         {
-            if (nodesById.Count == 0) return;
-
-            float rtNow = Time.realtimeSinceStartup;
-            List<MeteorNode> snapshot = null;
-
-            foreach (MeteorNode node in nodesById.Values)
+            if (flights.Count == 0)
             {
-                if (!node.InFlight) continue;
-                if (snapshot == null) snapshot = new List<MeteorNode>();
-                snapshot.Add(node);
+                EnsureFlightTimerState();
+                return;
             }
 
-            if (snapshot == null) return;
+            float rtNow = Time.realtimeSinceStartup;
+            var snapshot = new List<MeteorNode>(flights);
 
             for (int i = 0; i < snapshot.Count; i++)
             {
                 MeteorNode node = snapshot[i];
+                if (!node.InFlight)
+                {
+                    flights.Remove(node);
+                    continue;
+                }
                 if (node.Ore == null || node.Ore.IsDestroyed)
                 {
                     DestroyNode(node, true);
@@ -1915,6 +1941,8 @@ namespace Oxide.Plugins
                     node.Ore.SendNetworkUpdate();
                 }
             }
+
+            EnsureFlightTimerState();
         }
 
         private void CompleteLanding(MeteorNode node)
@@ -1926,6 +1954,8 @@ namespace Oxide.Plugins
             }
 
             node.InFlight = false;
+            flights.Remove(node);
+            EnsureFlightTimerState();
             OreResourceEntity ore = node.Ore;
             ore.transform.position = node.LandingPos;
             // Switch off globalBroadcast/syncPosition after landing and refresh network group so clients render reliably
@@ -2009,6 +2039,11 @@ namespace Oxide.Plugins
 
             nodesById[node.Id] = node;
             nodesByNetId[node.NetId] = node;
+            if (inFlight)
+            {
+                flights.Add(node);
+                EnsureFlightTimerState();
+            }
             UpdateNodeWearStage(node);
             return node;
         }
@@ -2652,6 +2687,7 @@ namespace Oxide.Plugins
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (nodesByNetId.Count == 0 && chargesByNetId.Count == 0 && cratesByNetId.Count == 0) return;
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
             cratesByNetId.Remove(id);
@@ -2669,9 +2705,12 @@ namespace Oxide.Plugins
             {
                 bool wasInFlight = node.InFlight;
                 node.InFlight = false;
+                flights.Remove(node);
+                EnsureFlightTimerState();
                 RemoveNodeMarker(node);
                 nodesByNetId.Remove(id);
                 nodesById.Remove(node.Id);
+                PruneCooldownsForNode(node.Id);
                 ClearProgressHudsForNode(node, false);
                 if (wasInFlight) OnWaveFlightEnded(node, false);
             }
@@ -2713,10 +2752,13 @@ namespace Oxide.Plugins
 
             bool wasInFlight = node.InFlight;
             node.InFlight = false;
+            flights.Remove(node);
+            EnsureFlightTimerState();
 
             RemoveNodeMarker(node);
             nodesById.Remove(node.Id);
             nodesByNetId.Remove(node.NetId);
+            PruneCooldownsForNode(node.Id);
             FlushPendingNoticesForNode(node.Id);
             ClearProgressHudsForNode(node, completed);
 
@@ -2762,6 +2804,54 @@ namespace Oxide.Plugins
         #endregion
 
         #region Player HUD, Banners & Coalesced Notices
+
+        private void PruneCooldownsForNode(int nodeId)
+        {
+            string suffix = ":" + nodeId;
+            if (mineCooldowns.Count > 0)
+            {
+                var removeMine = new List<string>();
+                foreach (string key in mineCooldowns.Keys)
+                {
+                    if (key.EndsWith(suffix, StringComparison.Ordinal)) removeMine.Add(key);
+                }
+                for (int i = 0; i < removeMine.Count; i++) mineCooldowns.Remove(removeMine[i]);
+            }
+
+            if (noticeCooldowns.Count > 0)
+            {
+                var removeNotice = new List<string>();
+                foreach (string key in noticeCooldowns.Keys)
+                {
+                    if (key.EndsWith(suffix, StringComparison.Ordinal)) removeNotice.Add(key);
+                }
+                for (int i = 0; i < removeNotice.Count; i++) noticeCooldowns.Remove(removeNotice[i]);
+            }
+        }
+
+        private void PruneCooldownsForPlayer(ulong userId)
+        {
+            string prefix = userId + ":";
+            if (mineCooldowns.Count > 0)
+            {
+                var removeMine = new List<string>();
+                foreach (string key in mineCooldowns.Keys)
+                {
+                    if (key.StartsWith(prefix, StringComparison.Ordinal)) removeMine.Add(key);
+                }
+                for (int i = 0; i < removeMine.Count; i++) mineCooldowns.Remove(removeMine[i]);
+            }
+
+            if (noticeCooldowns.Count > 0)
+            {
+                var removeNotice = new List<string>();
+                foreach (string key in noticeCooldowns.Keys)
+                {
+                    if (key.StartsWith(prefix, StringComparison.Ordinal)) removeNotice.Add(key);
+                }
+                for (int i = 0; i < removeNotice.Count; i++) noticeCooldowns.Remove(removeNotice[i]);
+            }
+        }
 
         private void SendCooldownNotice(BasePlayer player, string scopeKey, float cooldownSeconds, string msgKey, params object[] args)
         {

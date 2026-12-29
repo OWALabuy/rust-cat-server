@@ -15,9 +15,11 @@ namespace Oxide.Plugins
         private const string PanelName = "TcBatchUpgrade.Panel";
         private const ulong ContainerSkinId = 10221UL;
         private const int MaxScanEntities = 65536;
+        private const float CommandCooldownSeconds = 0.25f;
 
         private PluginConfig settings;
         private readonly Dictionary<ulong, PlayerUiState> uiStates = new Dictionary<ulong, PlayerUiState>();
+        private readonly Dictionary<ulong, float> commandCooldowns = new Dictionary<ulong, float>();
         private readonly Dictionary<uint, ActiveJob> jobsByBuilding = new Dictionary<uint, ActiveJob>();
         private readonly Dictionary<ulong, ActiveJob> jobsByPlayer = new Dictionary<ulong, ActiveJob>();
 
@@ -404,6 +406,7 @@ namespace Oxide.Plugins
                 if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, PanelName);
             }
             uiStates.Clear();
+            commandCooldowns.Clear();
             jobsByBuilding.Clear();
             jobsByPlayer.Clear();
         }
@@ -440,6 +443,8 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             CloseUi(player);
+            uiStates.Remove(player.userID);
+            commandCooldowns.Remove(player.userID);
         }
 
         private void CloseUi(BasePlayer player)
@@ -481,10 +486,23 @@ namespace Oxide.Plugins
             RenderPanel(player, state);
         }
 
+        private bool IsThrottled(BasePlayer player)
+        {
+            if (player == null) return true;
+            float now = Time.realtimeSinceStartup;
+            if (commandCooldowns.TryGetValue(player.userID, out float nextAllowed) && now < nextAllowed)
+            {
+                return true;
+            }
+            commandCooldowns[player.userID] = now + CommandCooldownSeconds;
+            return false;
+        }
+
         [ConsoleCommand("tcbatchupgrade.grade")]
         private void CmdGrade(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
+            if (IsThrottled(player)) return;
             if (!TryGetUiContext(player, out PlayerUiState state, out BuildingPrivlidge tc)) return;
 
             int grade = arg.GetInt(0, 0);
@@ -501,6 +519,7 @@ namespace Oxide.Plugins
         private void CmdSelect(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
+            if (IsThrottled(player)) return;
             if (!TryGetUiContext(player, out PlayerUiState state, out BuildingPrivlidge tc)) return;
 
             int grade = arg.GetInt(0, 0);
@@ -531,6 +550,7 @@ namespace Oxide.Plugins
         private void CmdColour(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
+            if (IsThrottled(player)) return;
             if (!TryGetUiContext(player, out PlayerUiState state, out BuildingPrivlidge tc)) return;
             if (!state.HasSelection || state.SelectedGrade != 3 || state.SelectedSkin != ContainerSkinId) return;
 
@@ -546,7 +566,7 @@ namespace Oxide.Plugins
         private void CmdRun(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
-            if (player == null || !arg.HasArgs(1)) return;
+            if (player == null || !arg.HasArgs(1) || IsThrottled(player)) return;
             string action = arg.GetString(0).ToLowerInvariant();
 
             switch (action)
@@ -589,7 +609,7 @@ namespace Oxide.Plugins
             for (int i = 0; i < blocks.Count; i++)
             {
                 BuildingBlock block = blocks[i];
-                if (!IsBlockEligibleOwner(block, building, tc, team)) continue;
+                if (!IsBlockEligibleOwner(block, building, team)) continue;
 
                 if (IsUpgradeEligible(block, targetGrade, skin))
                 {
@@ -625,7 +645,7 @@ namespace Oxide.Plugins
             for (int i = 0; i < blocks.Count; i++)
             {
                 BuildingBlock block = blocks[i];
-                if (!IsBlockEligibleOwner(block, building, tc, team)) continue;
+                if (!IsBlockEligibleOwner(block, building, team)) continue;
                 if (!IsRepairDamaged(block)) continue;
 
                 if (IsRepairCoolingDown(block))
@@ -698,7 +718,7 @@ namespace Oxide.Plugins
             for (int i = 0; i < blocks.Count; i++)
             {
                 BuildingBlock block = blocks[i];
-                if (!IsBlockEligibleOwner(block, building, tc, team)) continue;
+                if (!IsBlockEligibleOwner(block, building, team)) continue;
 
                 if (kind == JobKind.Repair)
                 {
@@ -783,7 +803,7 @@ namespace Oxide.Plugins
                 BuildingBlock block = job.Queue.Dequeue();
                 processed++;
 
-                if (!IsBlockEligibleOwner(block, building, job.Cupboard, team))
+                if (!IsBlockEligibleOwner(block, building, team))
                 {
                     job.Skipped++;
                     continue;
@@ -1268,11 +1288,10 @@ namespace Oxide.Plugins
             return set;
         }
 
-        private static bool IsBlockEligibleOwner(BuildingBlock block, BuildingManager.Building building, BuildingPrivlidge tc, HashSet<ulong> allowedOwners)
+        private static bool IsBlockEligibleOwner(BuildingBlock block, BuildingManager.Building building, HashSet<ulong> allowedOwners)
         {
             if (block == null || block.IsDestroyed || block.OwnerID == 0UL || !allowedOwners.Contains(block.OwnerID)) return false;
-            if (block.GetBuilding() != building) return false;
-            return ReferenceEquals(block.GetBuildingPrivilege(), tc);
+            return building != null && block.buildingID == building.ID;
         }
 
         private static bool IsUpgradeEligible(BuildingBlock block, BuildingGrade.Enum targetGrade, ulong skin)
@@ -1399,7 +1418,6 @@ namespace Oxide.Plugins
             {
                 escrow[i]?.Remove();
             }
-            ItemManager.DoRemoves();
             escrow.Clear();
         }
 

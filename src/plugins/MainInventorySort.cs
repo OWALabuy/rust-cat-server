@@ -1,18 +1,81 @@
 using System;
 using System.Collections.Generic;
-using Oxide.Core.Libraries.Covalence;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Oxide.Plugins
 {
-    [Info("Main Inventory Sort", "OWALabuy", "0.1.0")]
+    [Info("Main Inventory Sort", "OWALabuy", "0.2.0")]
     [Description("Sorts only the player's main inventory without moving or merging items.")]
     public class MainInventorySort : RustPlugin
     {
-        private const string UsePermission = "maininventorysort.use";
+        private const string DefaultPermission = "maininventorysort.use";
+        private const string DefaultChatCommand = "sortinv";
+
+        private PluginConfig settings;
+
+        private sealed class PluginConfig
+        {
+            public bool Enabled = true;
+            public string ChatCommand = DefaultChatCommand;
+            public string PermissionName = DefaultPermission;
+
+            [JsonExtensionData]
+            public Dictionary<string, JToken> Extra;
+        }
+
+        protected override void LoadDefaultConfig()
+        {
+            settings = new PluginConfig();
+            SaveConfig();
+        }
+
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            try
+            {
+                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Invalid MainInventorySort config; using defaults: " + ex.Message);
+                settings = new PluginConfig();
+            }
+
+            if (settings.Extra != null)
+            {
+                if (settings.Extra.TryGetValue("Chat command", out JToken cmdTok) && cmdTok.Type == JTokenType.String)
+                {
+                    settings.ChatCommand = (string)cmdTok;
+                }
+                if (settings.Extra.TryGetValue("Permission", out JToken permTok) && permTok.Type == JTokenType.String)
+                {
+                    settings.PermissionName = (string)permTok;
+                }
+                settings.Extra = null;
+            }
+
+            if (string.IsNullOrWhiteSpace(settings.ChatCommand))
+                settings.ChatCommand = DefaultChatCommand;
+            else
+                settings.ChatCommand = settings.ChatCommand.Trim();
+
+            if (string.IsNullOrWhiteSpace(settings.PermissionName))
+                settings.PermissionName = DefaultPermission;
+            else
+                settings.PermissionName = settings.PermissionName.Trim();
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(settings, true);
+        }
 
         private void Init()
         {
-            permission.RegisterPermission(UsePermission, this);
+            permission.RegisterPermission(settings.PermissionName, this);
+            cmd.AddChatCommand(settings.ChatCommand, this, nameof(SortInventory));
         }
 
         protected override void LoadDefaultMessages()
@@ -40,13 +103,15 @@ namespace Oxide.Plugins
             lang.RegisterMessages(ru, this, "ru");
         }
 
-        [ChatCommand("sortinv")]
         private void SortInventory(BasePlayer player, string command, string[] args)
         {
-            if (player == null || !player.IsConnected || player.IsDead())
+            if (settings == null || !settings.Enabled)
                 return;
 
-            if (!permission.UserHasPermission(player.UserIDString, UsePermission))
+            if (player == null || !player.IsConnected || player.IsDead() || player.IsWounded() || player.IsSleeping())
+                return;
+
+            if (!permission.UserHasPermission(player.UserIDString, settings.PermissionName))
             {
                 Reply(player, "NoPermission");
                 return;

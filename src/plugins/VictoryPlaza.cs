@@ -66,6 +66,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private bool dataDirty;
         private bool dataLoadFailed;
+        private bool configLoadFailed;
         private Timer saveTimer;
         private Timer startupTimer;
 
@@ -571,6 +572,7 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
+            configLoadFailed = false;
             settings = new PluginConfig();
             SaveConfig();
         }
@@ -578,18 +580,32 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configLoadFailed = false;
             try
             {
-                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
+                settings = Config.ReadObject<PluginConfig>();
+                if (settings == null)
+                {
+                    configLoadFailed = true;
+                    PrintError("VictoryPlaza config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    settings = new PluginConfig();
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("VictoryPlaza config invalid; loading defaults.");
+                configLoadFailed = true;
+                PrintError("VictoryPlaza config invalid; using in-memory defaults without overwriting disk config: " + ex.Message);
                 settings = new PluginConfig();
             }
 
             NormalizeConfig();
             SaveConfig();
+        }
+
+        protected override void SaveConfig()
+        {
+            if (configLoadFailed) return;
+            Config.WriteObject(settings, true);
         }
 
         private void NormalizeConfig()
@@ -793,29 +809,43 @@ namespace Oxide.Plugins
         private void Unload()
         {
             startupTimer?.Destroy();
+            startupTimer = null;
             saveTimer?.Destroy();
+            saveTimer = null;
 
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(HarmonyId);
-                harmony = null;
+                RemoveMapMarker();
+                SaveData();
             }
-            LockedSearchLightIds.Clear();
-
-            foreach (ulong uid in openUiPlayers.ToArray())
+            finally
             {
-                BasePlayer p = BasePlayer.FindByID(uid);
-                if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, UiPanelName);
-            }
-            openUiPlayers.Clear();
+                if (harmony != null)
+                {
+                    harmony.UnpatchAll(HarmonyId);
+                    harmony = null;
+                }
+                LockedSearchLightIds.Clear();
 
-            RemoveMapMarker();
-            SaveData();
+                foreach (ulong uid in openUiPlayers.ToArray())
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, UiPanelName);
+                }
+                openUiPlayers.Clear();
+                buildWarnCooldown.Clear();
+                actionCooldown.Clear();
+            }
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player != null) openUiPlayers.Remove(player.userID);
+            if (player != null)
+            {
+                openUiPlayers.Remove(player.userID);
+                buildWarnCooldown.Remove(player.userID);
+                actionCooldown.Remove(player.userID);
+            }
         }
 
         private void LoadData()
@@ -1885,15 +1915,11 @@ namespace Oxide.Plugins
                 if (spec == null || spec.Amount <= 0) continue;
 
                 string resolvedId = ResolveSpecId(spec);
-                Item created = CreateRewardItem(spec.Kind, resolvedId, spec.Amount, player);
-                if (created == null)
-                {
-                    PrintWarning($"VictoryPlaza failed to create reward item kind='{spec.Kind}' id='{resolvedId}' x{spec.Amount}.");
-                    continue;
-                }
+                if (string.IsNullOrWhiteSpace(resolvedId)) continue;
 
                 // If ZaoPills random pick, surface actual pill name to player
-                if (spec.Kind == "zao" && spec.RandomZaoItemIds != null && spec.RandomZaoItemIds.Count > 0)
+                if (string.Equals(spec.Kind, "zao", StringComparison.OrdinalIgnoreCase) &&
+                    spec.RandomZaoItemIds != null && spec.RandomZaoItemIds.Count > 0)
                 {
                     string pillName = ZaoPills?.Call("ZaoPills_GetDisplayName", resolvedId, player.UserIDString) as string;
                     if (!string.IsNullOrEmpty(pillName))
@@ -1902,10 +1928,10 @@ namespace Oxide.Plugins
                     }
                 }
 
-                if (!TryGiveToInventoryStrict(player, created))
+                int remaining = DeliverRewardAmount(player, spec.Kind, resolvedId, spec.Amount);
+                if (remaining > 0)
                 {
-                    created.Remove();
-                    EnqueuePendingItem(player.userID, spec.Kind, resolvedId, spec.Amount);
+                    EnqueuePendingItem(player.userID, spec.Kind, resolvedId, remaining);
                     queuedCount++;
                 }
             }
@@ -1916,6 +1942,68 @@ namespace Oxide.Plugins
             }
 
             return queuedCount;
+        }
+
+        private int DeliverRewardAmount(BasePlayer player, string kind, string id, int totalAmount)
+        {
+            if (string.IsNullOrWhiteSpace(id) || totalAmount <= 0) return 0;
+            if (player?.inventory == null) return totalAmount;
+
+            string normKind = (kind ?? "vanilla").ToLowerInvariant();
+            bool isSignal = normKind == "heli_signal" || normKind == "tank_signal";
+            int chunkMax = totalAmount;
+            if (isSignal)
+            {
+                chunkMax = 1;
+            }
+            else if (normKind == "vanilla")
+            {
+                ItemDefinition def = ItemManager.FindItemDefinition(id);
+                if (def == null) return totalAmount;
+                chunkMax = Math.Max(1, def.stackable);
+            }
+
+            int left = totalAmount;
+            while (left > 0)
+            {
+                int req = Math.Min(left, chunkMax);
+                Item item = CreateRewardItem(normKind, id, req, player);
+                if (item == null && normKind == "zao" && req > 1)
+                {
+                    chunkMax = 1;
+                    req = 1;
+                    item = CreateRewardItem(normKind, id, 1, player);
+                }
+                if (item == null)
+                {
+                    break;
+                }
+
+                int before = item.amount;
+                if (before <= 0)
+                {
+                    item.Remove();
+                    break;
+                }
+
+                if (TryGiveToInventoryStrict(player, item))
+                {
+                    left -= Math.Min(left, before);
+                }
+                else
+                {
+                    int rem = Mathf.Clamp(item.amount, 0, before);
+                    item.Remove();
+                    int accepted = before - rem;
+                    if (accepted > 0)
+                    {
+                        left -= Math.Min(left, accepted);
+                    }
+                    break;
+                }
+            }
+
+            return left;
         }
 
         private string ResolveSpecId(RewardItemSpec spec)
@@ -2004,23 +2092,25 @@ namespace Oxide.Plugins
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 PendingRewardItem p = list[i];
-                Item item = CreateRewardItem(p.Kind, p.Id, p.Amount, player);
-                if (item == null)
+                if (p == null || p.Amount <= 0)
                 {
                     list.RemoveAt(i);
                     dataDirty = true;
                     continue;
                 }
 
-                if (TryGiveToInventoryStrict(player, item))
+                int remaining = DeliverRewardAmount(player, p.Kind, p.Id, p.Amount);
+                if (remaining <= 0)
                 {
                     list.RemoveAt(i);
                     claimed++;
                     dataDirty = true;
                 }
-                else
+                else if (remaining < p.Amount)
                 {
-                    item.Remove();
+                    p.Amount = remaining;
+                    claimed++;
+                    dataDirty = true;
                 }
             }
 

@@ -3,13 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
-using HarmonyLib;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using Oxide.Core;
 using Oxide.Core.Libraries.Covalence;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
+using Rust.Ai.Gen2;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -19,10 +18,10 @@ namespace Oxide.Plugins
     public class WipeTitles : RustPlugin
     {
         [PluginReference] private Plugin BetterChat;
+        [PluginReference] private Plugin EventCore;
 
         private const string Panel = "WipeTitles.Panel";
         private const string ExcludePermission = "wipetitles.exclude";
-        private const string GatherPatchId = "local.WipeTitles.gather";
         private const long MaxScore = 9000000000000000L;
 
         private static readonly string[] Ids =
@@ -43,8 +42,6 @@ namespace Oxide.Plugins
         private static readonly Regex HexColorRegex = new Regex("^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
         private static readonly Regex ChatFormatRegex = new Regex(@"\[(?:\#[0-9A-Fa-f]{6}|\+\d+|/\+|/\#)\]|<[^>]*>", RegexOptions.Compiled);
         private static readonly Regex PlainNameRegex = new Regex(@"<[^>]*>|\[[^\]]*\]|[\p{Cc}\p{Cf}]", RegexOptions.Compiled);
-
-        private static WipeTitles instance;
 
         #region Models
 
@@ -78,6 +75,7 @@ namespace Oxide.Plugins
                 ["wolf2"] = "wolf",
                 ["scientistnpc_roam"] = "scientist",
                 ["scientistnpc_roamtethered"] = "scientist",
+                ["scientistnpc_junkpile_pistol"] = "scientist",
                 ["scientistnpc_cargo"] = "scientist",
                 ["scientistnpc_cargo_turret_any"] = "scientist",
                 ["scientistnpc_cargo_turret_lr300"] = "scientist",
@@ -90,6 +88,11 @@ namespace Oxide.Plugins
                 ["scientistnpc_heavy"] = "scientist",
                 ["scientistnpc_oilrig"] = "scientist",
                 ["scientistnpc_patrol"] = "scientist",
+                ["scientistnpc_excavator"] = "scientist",
+                ["scientistnpc_tunneldweller"] = "scientist",
+                ["npc_tunneldweller"] = "scientist",
+                ["npc_underwaterdweller"] = "scientist",
+                ["ScientistNPC2"] = "scientist",
                 ["loot-barrel-1"] = "barrel",
                 ["loot-barrel-2"] = "barrel",
                 ["loot_barrel_1"] = "barrel",
@@ -133,11 +136,11 @@ namespace Oxide.Plugins
         private sealed class SavedData
         {
             public int Version = 1;
+            public string WipeId = string.Empty;
             public string Wipe = string.Empty;
             public long Sequence;
             public Dictionary<ulong, PlayerData> Players = new Dictionary<ulong, PlayerData>();
             public List<Archive> History = new List<Archive>();
-            public HashSet<ulong> ExcludedEntities = new HashSet<ulong>();
         }
 
         private readonly struct RankingRow
@@ -204,22 +207,23 @@ namespace Oxide.Plugins
 
         private Settings settings;
         private HashSet<string> ordinaryLabels = new HashSet<string>(StringComparer.Ordinal);
+        private Dictionary<string, string> killPrefabs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private SavedData data;
         private bool dataDirty;
+        private bool dataLoadFailed;
         private bool ready;
-        private string dataPath;
 
         private readonly Dictionary<string, SortedSet<RankingRow>> rankings =
             new Dictionary<string, SortedSet<RankingRow>>(StringComparer.Ordinal);
         private readonly Dictionary<string, ulong> leaders =
             new Dictionary<string, ulong>(StringComparer.Ordinal);
         private readonly HashSet<ulong> countedDeaths = new HashSet<ulong>();
+        private readonly HashSet<ulong> excludedEntities = new HashSet<ulong>();
         private readonly Dictionary<ulong, View> views = new Dictionary<ulong, View>();
         private readonly Dictionary<ulong, float> nextRequest = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, DateTime> sessionStartUtc = new Dictionary<ulong, DateTime>();
         private readonly Dictionary<ulong, DateTime> lastPlaytimeFlushUtc = new Dictionary<ulong, DateTime>();
 
-        private Harmony gatherPatch;
         private Timer saveTimer;
 
         #region Config & Lang
@@ -268,18 +272,21 @@ namespace Oxide.Plugins
                     ordinaryLabels.Add(label);
                 }
 
+                killPrefabs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var pair in settings.KillPrefabs)
                 {
                     if (string.IsNullOrWhiteSpace(pair.Key) || !ValidKillMetrics.Contains(pair.Value))
                     {
                         throw new InvalidDataException("Invalid kill prefab mapping: " + pair.Key);
                     }
+                    killPrefabs[pair.Key.Trim()] = pair.Value;
                 }
             }
             catch (Exception ex)
             {
                 settings = new Settings { Enabled = false };
                 ordinaryLabels = new HashSet<string>(StringComparer.Ordinal);
+                killPrefabs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 PrintError("WipeTitles config rejected; disabled without overwriting it: " + ex.Message);
             }
         }
@@ -591,7 +598,7 @@ namespace Oxide.Plugins
         private void Init()
         {
             permission.RegisterPermission(ExcludePermission, this);
-            dataPath = Path.Combine(Interface.Oxide.DataDirectory, Name + ".json");
+            LoadData();
         }
 
         private void OnServerInitialized()
@@ -601,75 +608,71 @@ namespace Oxide.Plugins
                 return;
             }
 
-            try
+            if (data == null)
             {
-                data = ReadState(dataPath);
-                RebuildIndexes();
-                RotateWipe(CurrentWipe(), DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
-                InstallGatherObserver();
-                ready = true;
-                DateTime now = DateTime.UtcNow;
-                foreach (BasePlayer p in BasePlayer.activePlayerList)
-                {
-                    StartPlaytimeSession(p, now);
-                }
-                FlushIfDirty();
-                RegisterChat();
-                saveTimer = timer.Every(settings.SaveSeconds, SaveTick);
+                LoadData();
             }
-            catch (Exception ex)
+            if (dataLoadFailed)
             {
-                FailClosed(ex);
+                PrintError("WipeTitles paused because existing data file failed to load. Fix or restore the data file and reload; original file will NOT be overwritten.");
+                return;
             }
+
+            RebuildIndexes();
+            ReconcileWipeState(false);
+            ready = true;
+
+            DateTime now = DateTime.UtcNow;
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                StartPlaytimeSession(p, now);
+            }
+            SaveData();
+            RegisterChat();
+            saveTimer = timer.Every(settings.SaveSeconds, SaveTick);
         }
 
         private void SaveTick()
         {
-            if (!ready)
+            if (!ready || dataLoadFailed)
             {
                 return;
             }
 
             FlushAllOnlinePlaytime(DateTime.UtcNow);
-            FlushIfDirty();
+            SaveData();
         }
 
         private void OnServerSave()
         {
-            if (ready)
+            if (ready && !dataLoadFailed)
             {
                 FlushAllOnlinePlaytime(DateTime.UtcNow);
             }
-            FlushIfDirty();
+            SaveData();
         }
 
         private void OnNewSave(string filename)
         {
-            if (!ready)
+            if (dataLoadFailed || data == null)
             {
                 return;
             }
 
             NextTick(() =>
             {
-                if (!ready)
+                if (dataLoadFailed || data == null)
                 {
                     return;
                 }
 
-                try
+                if (ReconcileWipeState(true))
                 {
-                    if (RotateWipe(CurrentWipe(), DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)))
-                    {
-                        FlushIfDirty();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    FailClosed(ex);
+                    SaveData(true);
                 }
 
                 countedDeaths.Clear();
+                excludedEntities.Clear();
                 CloseAllPanels();
             });
         }
@@ -679,25 +682,24 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            if (ready)
+            try
             {
-                FlushAllOnlinePlaytime(DateTime.UtcNow);
+                if (ready && !dataLoadFailed)
+                {
+                    FlushAllOnlinePlaytime(DateTime.UtcNow);
+                }
+                SaveData();
             }
-            FlushIfDirty();
-            ready = false;
-
-            gatherPatch?.UnpatchAll(GatherPatchId);
-            gatherPatch = null;
-            if (instance == this)
+            finally
             {
-                instance = null;
+                ready = false;
+                CloseAllPanels();
+                nextRequest.Clear();
+                countedDeaths.Clear();
+                excludedEntities.Clear();
+                sessionStartUtc.Clear();
+                lastPlaytimeFlushUtc.Clear();
             }
-
-            CloseAllPanels();
-            nextRequest.Clear();
-            countedDeaths.Clear();
-            sessionStartUtc.Clear();
-            lastPlaytimeFlushUtc.Clear();
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -732,144 +734,149 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, Panel);
         }
 
-        private void FailClosed(Exception ex)
-        {
-            ready = false;
-            saveTimer?.Destroy();
-            saveTimer = null;
-            gatherPatch?.UnpatchAll(GatherPatchId);
-            gatherPatch = null;
-            CloseAllPanels();
-            PrintError("WipeTitles stopped; data retained for operator recovery: " + ex.Message);
-        }
-
         private void CloseAllPanels()
         {
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
-                CuiHelper.DestroyUi(player, Panel);
+                if (player != null && player.IsConnected)
+                {
+                    CuiHelper.DestroyUi(player, Panel);
+                }
             }
             views.Clear();
         }
 
-        private static string CurrentWipe()
+        private static string CurrentWipeIso()
         {
-            if (SaveRestore.SaveCreatedTime == default(DateTime))
-            {
-                throw new InvalidDataException("Server save time unavailable.");
-            }
-            return SaveRestore.SaveCreatedTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+            DateTime created = SaveRestore.SaveCreatedTime;
+            return (created != default(DateTime) ? created.ToUniversalTime() : DateTime.UtcNow)
+                .ToString("o", CultureInfo.InvariantCulture);
         }
 
-        private static SavedData ReadState(string path)
+        private void LoadData()
         {
-            if (!File.Exists(path))
+            dataLoadFailed = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                return new SavedData();
+                try
+                {
+                    SavedData loaded = Interface.Oxide.DataFileSystem.ReadObject<SavedData>(Name);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("WipeTitles data file exists but deserialized to null; write-back locked to protect original save.");
+                        data = new SavedData();
+                        return;
+                    }
+                    data = loaded;
+                }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing WipeTitles data; write-back locked to protect original save: " + ex.Message);
+                    data = new SavedData();
+                    return;
+                }
+            }
+            else
+            {
+                data = new SavedData();
             }
 
-            // Preserve ISO wipe strings verbatim instead of letting Newtonsoft re-format dates.
-            JObject json;
-            using (var reader = new JsonTextReader(new StringReader(File.ReadAllText(path))) { DateParseHandling = DateParseHandling.None })
-            {
-                json = JObject.Load(reader);
-            }
-
-            var loaded = json.ToObject<SavedData>();
-            ValidateState(loaded);
-            return loaded;
+            SanitizeLoadedData(data);
         }
 
-        private static void ValidateState(SavedData state)
+        private static void SanitizeLoadedData(SavedData state)
         {
-            if (state == null || state.Version != 1 || state.Wipe == null || state.Sequence < 0 ||
-                state.Players == null || state.History == null || state.ExcludedEntities == null)
-            {
-                throw new InvalidDataException("Invalid WipeTitles state/version.");
-            }
+            if (state.WipeId == null) state.WipeId = string.Empty;
+            if (state.Wipe == null) state.Wipe = string.Empty;
+            if (state.Sequence < 0) state.Sequence = 0;
+            if (state.Players == null) state.Players = new Dictionary<ulong, PlayerData>();
+            if (state.History == null) state.History = new List<Archive>();
 
-            bool hasScores = false;
+            var badPlayerKeys = new List<ulong>();
             foreach (var pair in state.Players)
             {
                 PlayerData player = pair.Value;
-                if (pair.Key == 0 || player == null || player.Name == null || player.Language == null ||
-                    player.Wearing == null || player.Scores == null ||
-                    player.WipePlaytimeSeconds < 0 || player.WipePlaytimeSeconds > MaxScore ||
-                    player.TotalPlaytimeSeconds < 0 || player.TotalPlaytimeSeconds > MaxScore ||
-                    player.LastSeenUtc < 0 ||
-                    (player.Language != string.Empty && player.Language != "en" && player.Language != "zh-CN" && player.Language != "ru"))
+                if (pair.Key == 0 || player == null)
                 {
-                    throw new InvalidDataException("Invalid player record.");
+                    badPlayerKeys.Add(pair.Key);
+                    continue;
                 }
 
-                if (player.Scores.Count != 0)
+                if (player.Name == null) player.Name = string.Empty;
+                if (player.Language == null || (player.Language != string.Empty && player.Language != "en" && player.Language != "zh-CN" && player.Language != "ru"))
                 {
-                    hasScores = true;
+                    player.Language = string.Empty;
                 }
+                if (player.Wearing == null) player.Wearing = string.Empty;
+                if (player.Scores == null) player.Scores = new Dictionary<string, Score>();
 
+                player.WipePlaytimeSeconds = Math.Max(0L, Math.Min(MaxScore, player.WipePlaytimeSeconds));
+                player.TotalPlaytimeSeconds = Math.Max(0L, Math.Min(MaxScore, player.TotalPlaytimeSeconds));
+                if (player.LastSeenUtc < 0) player.LastSeenUtc = 0;
+
+                var badScoreKeys = new List<string>();
                 foreach (var score in player.Scores)
                 {
-                    if (!ValidIds.Contains(score.Key) || score.Value == null ||
-                        score.Value.Value < 1 || score.Value.Value > MaxScore ||
-                        score.Value.Order < 1 || score.Value.Order > state.Sequence)
+                    if (!ValidIds.Contains(score.Key) || score.Value == null || score.Value.Value < 1)
                     {
-                        throw new InvalidDataException("Invalid score record.");
+                        badScoreKeys.Add(score.Key);
+                        continue;
                     }
+                    score.Value.Value = Math.Min(MaxScore, score.Value.Value);
+                    if (score.Value.Order < 1) score.Value.Order = 1;
+                    if (score.Value.Order > state.Sequence) state.Sequence = score.Value.Order;
+                }
+                for (int i = 0; i < badScoreKeys.Count; i++)
+                {
+                    player.Scores.Remove(badScoreKeys[i]);
                 }
             }
-
-            if (state.Wipe == string.Empty && (state.Sequence != 0 || state.History.Count != 0 || hasScores))
+            for (int i = 0; i < badPlayerKeys.Count; i++)
             {
-                throw new InvalidDataException("Scores exist without a wipe identity.");
+                state.Players.Remove(badPlayerKeys[i]);
             }
 
-            var wipes = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < state.History.Count; i++)
+            for (int i = state.History.Count - 1; i >= 0; i--)
             {
                 Archive old = state.History[i];
-                if (old == null || string.IsNullOrEmpty(old.Wipe) || old.Wipe == state.Wipe ||
-                    !wipes.Add(old.Wipe) || old.EndedUtc == null || old.Champions == null)
+                if (old == null || string.IsNullOrEmpty(old.Wipe))
                 {
-                    throw new InvalidDataException("Invalid archive.");
+                    state.History.RemoveAt(i);
+                    continue;
                 }
+                if (old.EndedUtc == null) old.EndedUtc = string.Empty;
+                if (old.Champions == null) old.Champions = new Dictionary<string, Champion>();
 
+                var badChamps = new List<string>();
                 foreach (var entry in old.Champions)
                 {
-                    if (!ValidIds.Contains(entry.Key) || entry.Value == null || entry.Value.PlayerId == 0 ||
-                        entry.Value.Name == null || entry.Value.Value < 1 || entry.Value.Value > MaxScore)
+                    if (!ValidIds.Contains(entry.Key) || entry.Value == null || entry.Value.PlayerId == 0 || entry.Value.Value < 1)
                     {
-                        throw new InvalidDataException("Invalid champion record.");
+                        badChamps.Add(entry.Key);
+                        continue;
                     }
+                    if (entry.Value.Name == null) entry.Value.Name = string.Empty;
+                    entry.Value.Value = Math.Min(MaxScore, entry.Value.Value);
+                }
+                for (int j = 0; j < badChamps.Count; j++)
+                {
+                    old.Champions.Remove(badChamps[j]);
                 }
             }
         }
 
-        private void FlushIfDirty()
+        private void SaveData(bool force = false)
         {
-            if (!ready || !dataDirty || data == null)
+            if (dataLoadFailed || data == null || (!dataDirty && !force))
             {
                 return;
             }
 
             try
             {
-                string dir = Path.GetDirectoryName(dataPath);
-                if (!string.IsNullOrEmpty(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-
-                string tmp = dataPath + ".tmp";
-                File.WriteAllText(tmp, JsonConvert.SerializeObject(data, Formatting.Indented));
-                if (File.Exists(dataPath))
-                {
-                    File.Replace(tmp, dataPath, null);
-                }
-                else
-                {
-                    File.Move(tmp, dataPath);
-                }
-
+                Interface.Oxide.DataFileSystem.WriteObject(Name, data);
                 dataDirty = false;
             }
             catch (Exception ex)
@@ -1082,44 +1089,119 @@ namespace Oxide.Plugins
                    previousDate.UtcDateTime.Ticks / TimeSpan.TicksPerSecond == nextDate.UtcDateTime.Ticks / TimeSpan.TicksPerSecond;
         }
 
-        private bool RotateWipe(string wipe, string endedUtc)
+        private static bool SameWipeOrSameDay(string previous, string next)
         {
-            if (string.IsNullOrEmpty(wipe))
+            if (SameWipe(previous, next))
             {
-                throw new InvalidDataException("Missing wipe identity.");
+                return true;
             }
 
-            if (SameWipe(data.Wipe, wipe))
+            DateTimeOffset previousDate;
+            DateTimeOffset nextDate;
+            return DateTimeOffset.TryParse(previous, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out previousDate) &&
+                   DateTimeOffset.TryParse(next, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out nextDate) &&
+                   previousDate.UtcDateTime.Date == nextDate.UtcDateTime.Date;
+        }
+
+        private bool HasAnyWipeStats()
+        {
+            if (data == null)
+            {
+                return false;
+            }
+            if (data.Sequence > 0)
+            {
+                return true;
+            }
+            foreach (PlayerData record in data.Players.Values)
+            {
+                if (record != null && (record.Scores.Count > 0 || record.WipePlaytimeSeconds > 0))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool ReconcileWipeState(bool forceNewSave)
+        {
+            if (dataLoadFailed || data == null)
             {
                 return false;
             }
 
-            DateTime previousDate;
-            DateTime nextDate;
-            if (DateTime.TryParse(data.Wipe, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out previousDate) &&
-                DateTime.TryParse(wipe, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out nextDate) &&
-                nextDate < previousDate)
-            {
-                throw new InvalidDataException("Older server save restored.");
-            }
+            string currentWipeId = SaveRestore.WipeId ?? string.Empty;
+            string currentWipeIso = CurrentWipeIso();
 
-            for (int i = 0; i < data.History.Count; i++)
+            if (!forceNewSave)
             {
-                if (SameWipe(data.History[i].Wipe, wipe))
+                if (string.IsNullOrEmpty(data.WipeId) && string.IsNullOrEmpty(data.Wipe) && !HasAnyWipeStats())
                 {
-                    throw new InvalidDataException("Previously archived save restored.");
+                    data.WipeId = currentWipeId;
+                    data.Wipe = currentWipeIso;
+                    dataDirty = true;
+                    return true;
+                }
+
+                // Seamless migration from legacy WipeTitles.json (WipeId empty while Wipe matches current wipe save/date)
+                if (string.IsNullOrEmpty(data.WipeId))
+                {
+                    if (string.IsNullOrEmpty(data.Wipe) ||
+                        SaveRestore.SaveCreatedTime == default(DateTime) ||
+                        SameWipeOrSameDay(data.Wipe, currentWipeIso))
+                    {
+                        if (!string.IsNullOrEmpty(currentWipeId))
+                        {
+                            data.WipeId = currentWipeId;
+                            dataDirty = true;
+                        }
+                        if (string.IsNullOrEmpty(data.Wipe))
+                        {
+                            data.Wipe = currentWipeIso;
+                            dataDirty = true;
+                        }
+                        return dataDirty;
+                    }
+                }
+                else
+                {
+                    if (string.IsNullOrEmpty(currentWipeId) || data.WipeId == currentWipeId)
+                    {
+                        if (string.IsNullOrEmpty(data.Wipe))
+                        {
+                            data.Wipe = currentWipeIso;
+                            dataDirty = true;
+                        }
+                        return dataDirty;
+                    }
+
+                    if (SaveRestore.SaveCreatedTime != default(DateTime) && SameWipe(data.Wipe, currentWipeIso))
+                    {
+                        data.WipeId = currentWipeId;
+                        dataDirty = true;
+                        return true;
+                    }
                 }
             }
 
-            if (!string.IsNullOrEmpty(data.Wipe))
+            string archiveWipeLabel = !string.IsNullOrEmpty(data.Wipe) ? data.Wipe : data.WipeId;
+            if (!string.IsNullOrEmpty(archiveWipeLabel) && HasAnyWipeStats())
             {
-                var archive = new Archive { Wipe = data.Wipe, EndedUtc = endedUtc };
+                var archive = new Archive
+                {
+                    Wipe = archiveWipeLabel,
+                    EndedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
+                };
                 foreach (var leader in leaders)
                 {
+                    PlayerData leaderData;
+                    string leaderName = data.Players.TryGetValue(leader.Value, out leaderData) && leaderData != null
+                        ? leaderData.Name
+                        : leader.Value.ToString(CultureInfo.InvariantCulture);
                     archive.Champions[leader.Key] = new Champion
                     {
                         PlayerId = leader.Value,
-                        Name = data.Players[leader.Value].Name,
+                        Name = leaderName,
                         Value = GetScore(leader.Value, leader.Key)
                     };
                 }
@@ -1133,6 +1215,7 @@ namespace Oxide.Plugins
 
             foreach (PlayerData record in data.Players.Values)
             {
+                if (record == null) continue;
                 record.Scores.Clear();
                 record.Wearing = string.Empty;
                 record.WipePlaytimeSeconds = 0;
@@ -1152,9 +1235,11 @@ namespace Oxide.Plugins
                 set.Clear();
             }
 
-            data.ExcludedEntities.Clear();
+            excludedEntities.Clear();
+            countedDeaths.Clear();
             data.Sequence = 0;
-            data.Wipe = wipe;
+            data.WipeId = currentWipeId;
+            data.Wipe = currentWipeIso;
             dataDirty = true;
             return true;
         }
@@ -1214,22 +1299,24 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            if (data.ExcludedEntities.Add(entity.net.ID.Value))
-            {
-                dataDirty = true;
-            }
+            excludedEntities.Add(entity.net.ID.Value);
             return true;
+        }
+
+        private bool IsEventEntity(BaseEntity entity)
+        {
+            return EventCore != null && EventCore.IsLoaded && Convert.ToBoolean(EventCore.Call("IsEventEntity", entity) ?? false);
         }
 
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
         {
-            if (!ready || entity == null || entity.OwnerID != 0 || entity.net == null)
+            if (!ready || entity == null || entity.OwnerID != 0 || entity.net == null || string.IsNullOrEmpty(entity.ShortPrefabName))
             {
                 return;
             }
 
             string metric;
-            if (!settings.KillPrefabs.TryGetValue(entity.ShortPrefabName, out metric))
+            if (!killPrefabs.TryGetValue(entity.ShortPrefabName, out metric))
             {
                 return;
             }
@@ -1240,14 +1327,30 @@ namespace Oxide.Plugins
                 return;
             }
 
+            BaseEntity initiator = info?.Initiator;
+            if (initiator is AutoTurret || initiator is GunTrap || initiator is FlameTurret || initiator is BaseVehicle)
+            {
+                return;
+            }
+
             BasePlayer killer = info?.InitiatorPlayer;
             if (!Eligible(killer))
             {
                 return;
             }
 
+            if (entity is LivestockAnimal animal && (animal.HasOwner || animal.Generation > 0 || animal.StandsInAPen))
+            {
+                return;
+            }
+
+            if (IsEventEntity(entity))
+            {
+                return;
+            }
+
             ulong entityId = entity.net.ID.Value;
-            if (data.ExcludedEntities.Contains(entityId) ||
+            if (excludedEntities.Contains(entityId) ||
                 Equals(Interface.CallHook("CanWipeTitlesCountEntity", entity), false) ||
                 !countedDeaths.Add(entityId))
             {
@@ -1259,7 +1362,7 @@ namespace Oxide.Plugins
 
         private void OnEntityKill(BaseNetworkable entity)
         {
-            if (countedDeaths.Count == 0 && (!ready || data.ExcludedEntities.Count == 0))
+            if (countedDeaths.Count == 0 && excludedEntities.Count == 0)
             {
                 return;
             }
@@ -1270,7 +1373,7 @@ namespace Oxide.Plugins
             }
 
             ulong entityId = entity.net.ID.Value;
-            if (!countedDeaths.Contains(entityId) && (!ready || !data.ExcludedEntities.Contains(entityId)))
+            if (!countedDeaths.Contains(entityId) && !excludedEntities.Contains(entityId))
             {
                 return;
             }
@@ -1278,53 +1381,65 @@ namespace Oxide.Plugins
             NextTick(() =>
             {
                 countedDeaths.Remove(entityId);
-                if (ready && data.ExcludedEntities.Remove(entityId))
-                {
-                    dataDirty = true;
-                }
+                excludedEntities.Remove(entityId);
             });
         }
 
-        // Single source-aware post-modifier gather callback covering manual harvest, pickups,
-        // and PlantLink PickFruit while excluding transfers, shops, and reward grants.
-        private void InstallGatherObserver()
+        private void OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)
         {
-            var target = AccessTools.Method(
-                typeof(Facepunch.Rust.Analytics.Azure),
-                "OnGatherItem",
-                new[] { typeof(string), typeof(int), typeof(BaseEntity), typeof(BasePlayer), typeof(AttackEntity) });
-
-            if (target == null)
-            {
-                throw new MissingMethodException("Source-aware OnGatherItem signature changed; refusing partial statistics.");
-            }
-
-            instance = this;
-            gatherPatch = new Harmony(GatherPatchId);
-            gatherPatch.Patch(target, prefix: new HarmonyMethod(typeof(WipeTitles), nameof(GatherObserved)));
-        }
-
-        private static void GatherObserved(string __0, int __1, BaseEntity __2, BasePlayer __3)
-        {
-            WipeTitles plugin = instance;
-            if (plugin == null || !plugin.ready || __1 <= 0 || __2 == null || __3 == null)
+            if (!ready || item?.info == null || item.amount <= 0 || player == null)
             {
                 return;
             }
 
-            try
+            BaseEntity source = dispenser?.GetComponent<BaseEntity>();
+            if (source == null)
             {
-                plugin.ObserveGather(__0, __1, __2, __3);
+                return;
             }
-            catch (Exception ex)
+
+            ObserveGather(item.info.shortname, item.amount, source, player);
+        }
+
+        private void OnDispenserBonus(ResourceDispenser dispenser, BasePlayer player, Item item)
+        {
+            if (!ready || item?.info == null || item.amount <= 0 || player == null)
             {
-                plugin.FailClosed(ex);
+                return;
             }
+
+            BaseEntity source = dispenser?.GetComponent<BaseEntity>();
+            if (source == null)
+            {
+                return;
+            }
+
+            ObserveGather(item.info.shortname, item.amount, source, player);
+        }
+
+        private void OnCollectiblePickedup(CollectibleEntity collectible, BasePlayer player, Item item)
+        {
+            if (!ready || collectible == null || item?.info == null || item.amount <= 0 || player == null)
+            {
+                return;
+            }
+
+            ObserveGather(item.info.shortname, item.amount, collectible, player);
+        }
+
+        private void OnGrowableGathered(GrowableEntity plant, Item item, BasePlayer player)
+        {
+            if (!ready || plant == null || item?.info == null || item.amount <= 0 || player == null)
+            {
+                return;
+            }
+
+            ObserveGather(item.info.shortname, item.amount, plant, player);
         }
 
         private void ObserveGather(string shortname, int amount, BaseEntity source, BasePlayer player)
         {
-            if (source.net == null)
+            if (!ready || amount <= 0 || source?.net == null || player == null)
             {
                 return;
             }
@@ -1359,7 +1474,7 @@ namespace Oxide.Plugins
             }
 
             if (!Eligible(player) ||
-                data.ExcludedEntities.Contains(source.net.ID.Value) ||
+                excludedEntities.Contains(source.net.ID.Value) ||
                 Equals(Interface.CallHook("CanWipeTitlesCountEntity", source), false))
             {
                 return;
@@ -1922,13 +2037,15 @@ namespace Oxide.Plugins
 
             arg.ReplyWith(
                 "ready=" + ready +
+                " dataLoadFailed=" + dataLoadFailed +
                 " players=" + (data?.Players.Count ?? 0) +
                 " onlineTracked=" + lastPlaytimeFlushUtc.Count +
                 " showAdminsInPlaytime=" + settings.ShowAdminsInPlaytime +
                 " archives=" + (data?.History.Count ?? 0) +
                 " betterchat=" + (BetterChat != null) +
+                " storedWipeId=" + (data?.WipeId ?? "unavailable") +
                 " storedWipe=" + (data?.Wipe ?? "unavailable") +
-                " serverWipe=" + CurrentWipe());
+                " serverWipeId=" + (SaveRestore.WipeId ?? "unavailable"));
         }
 
         private bool AllowRequest(BasePlayer player)

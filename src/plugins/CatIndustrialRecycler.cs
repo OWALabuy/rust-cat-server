@@ -214,7 +214,9 @@ namespace Oxide.Plugins
                 ["Owner"] = "Only the owner or teammates can pick this up.",
                 ["OwnerOnly"] = "Only the owner can pick this up.",
                 ["NoPermission"] = "No permission.",
-                ["CannotPickupAdaptor"] = "Built-in adaptor cannot be removed. Hit with a hammer to pick up the Industrial Recycler."
+                ["CannotPickupAdaptor"] = "Built-in adaptor cannot be removed. Hit with a hammer to pick up the Industrial Recycler.",
+                ["CannotRemove"] = "Industrial Recycler and its built-in adaptor cannot be removed with RemoverTool. Hit with a hammer to pick up.",
+                ["CannotModifyItem"] = "Industrial Recycler cannot be recycled or reskinned."
             }, this, "en");
 
             lang.RegisterMessages(new Dictionary<string, string>
@@ -229,7 +231,9 @@ namespace Oxide.Plugins
                 ["Owner"] = "仅物主或队友可以收回这台工业分解机。",
                 ["OwnerOnly"] = "仅物主可以收回这台工业分解机。",
                 ["NoPermission"] = "没有权限。",
-                ["CannotPickupAdaptor"] = "内置工业适配器不可单独拆下，请用锤子敲击整机收回。"
+                ["CannotPickupAdaptor"] = "内置工业适配器不可单独拆下，请用锤子敲击整机收回。",
+                ["CannotRemove"] = "工业分解机及其内置适配器不可用拆除工具移除，请用锤子敲击整机收回。",
+                ["CannotModifyItem"] = "工业分解机不可分解或改皮肤。"
             }, this, "zh-CN");
 
             lang.RegisterMessages(new Dictionary<string, string>
@@ -244,7 +248,9 @@ namespace Oxide.Plugins
                 ["Owner"] = "Подобрать может только владелец или тиммейты.",
                 ["OwnerOnly"] = "Подобрать может только владелец.",
                 ["NoPermission"] = "Нет прав.",
-                ["CannotPickupAdaptor"] = "Встроенный адаптер нельзя снять отдельно. Ударьте киянкой, чтобы забрать переработчик."
+                ["CannotPickupAdaptor"] = "Встроенный адаптер нельзя снять отдельно. Ударьте киянкой, чтобы забрать переработчик.",
+                ["CannotRemove"] = "Промышленный переработчик и встроенный адаптер нельзя удалить через RemoverTool. Ударьте киянкой, чтобы забрать.",
+                ["CannotModifyItem"] = "Промышленный переработчик нельзя переработать или перекрасить."
             }, this, "ru");
         }
 
@@ -293,7 +299,7 @@ namespace Oxide.Plugins
         {
             _instance = this;
             permission.RegisterPermission(PermissionAdmin, this);
-            _groundLayerMask = LayerMask.GetMask("Terrain", "Construction", "World");
+            _groundLayerMask = LayerMask.GetMask("Terrain", "Construction", "World", "Deployed");
         }
 
         private void OnServerInitialized()
@@ -490,7 +496,7 @@ namespace Oxide.Plugins
                 return null;
             }
 
-            adaptor.OwnerID = recycler.OwnerID;
+            adaptor.OwnerID = 0UL;
             adaptor.skinID = _config.ItemSkinId;
             adaptor.enableSaving = true;
             adaptor.SetParent(recycler, false, false);
@@ -504,7 +510,7 @@ namespace Oxide.Plugins
 
         private void ConfigureBuiltInAdaptor(IndustrialStorageAdaptor adaptor, ulong ownerId)
         {
-            adaptor.OwnerID = ownerId;
+            adaptor.OwnerID = 0UL;
             adaptor.skinID = _config.ItemSkinId;
             adaptor.enableSaving = true;
             adaptor.pickup.enabled = false;
@@ -756,6 +762,34 @@ namespace Oxide.Plugins
             Recycler recycler = SpawnIndustrialRecycler(pos, rot, ownerId);
             if (recycler == null)
             {
+                BasePlayer builder = planner != null ? planner.GetOwnerPlayer() : null;
+                if (builder == null && ownerId != 0UL)
+                {
+                    builder = BasePlayer.FindByID(ownerId) ?? BasePlayer.FindSleeping(ownerId);
+                }
+
+                if (!deployed.IsDestroyed)
+                {
+                    deployed.Kill();
+                }
+
+                Item refund = CreateIndustrialRecyclerItem(1);
+                if (refund != null)
+                {
+                    if (builder != null)
+                    {
+                        if (!TryGiveToPlayerContainers(builder, refund))
+                        {
+                            refund.Drop(builder.GetDropPosition(), builder.GetDropVelocity());
+                            Reply(builder, "PickupDropped");
+                        }
+                    }
+                    else
+                    {
+                        refund.Drop(pos + new Vector3(0f, 0.35f, 0f), Vector3.down);
+                    }
+                }
+
                 return;
             }
 
@@ -795,6 +829,77 @@ namespace Oxide.Plugins
             {
                 _adaptorToRecycler.Remove(id);
             }
+        }
+
+        private object CheckRemoveBlocked(BasePlayer player, BaseEntity entity)
+        {
+            if (_industrialRecyclers.Count == 0 && _adaptorToRecycler.Count == 0)
+            {
+                return null;
+            }
+
+            if (entity == null || entity.net == null)
+            {
+                return null;
+            }
+
+            ulong id = entity.net.ID.Value;
+            if (_industrialRecyclers.ContainsKey(id)
+                || _adaptorToRecycler.ContainsKey(id)
+                || (entity is IndustrialStorageAdaptor && entity.GetParentEntity() is Recycler))
+            {
+                return Msg(player, "CannotRemove");
+            }
+
+            return null;
+        }
+
+        private object canRemove(BasePlayer player, BaseEntity entity)
+        {
+            return CheckRemoveBlocked(player, entity);
+        }
+
+        private object CanAdminRemove(BasePlayer player, BaseEntity entity)
+        {
+            return CheckRemoveBlocked(player, entity);
+        }
+
+        private bool IsIndustrialRecyclerItem(Item item)
+        {
+            return item != null
+                && item.info != null
+                && item.info.shortname == _config.ItemShortname
+                && IsIndustrialRecyclerSkin(item.skin);
+        }
+
+        private object CanRecycle(Recycler recycler, Item item)
+        {
+            return IsIndustrialRecyclerItem(item) ? (object)false : null;
+        }
+
+        private object CanBeRecycled(Item item, Recycler recycler)
+        {
+            return IsIndustrialRecyclerItem(item) ? (object)false : null;
+        }
+
+        private object OnItemRecycle(Item item, Recycler recycler)
+        {
+            return IsIndustrialRecyclerItem(item) ? (object)false : null;
+        }
+
+        private object OnItemSkinChange(int skinId, Item item, RepairBench bench, BasePlayer player)
+        {
+            if (IsIndustrialRecyclerItem(item) || (skinId != 0 && (ulong)(uint)skinId == _config.ItemSkinId))
+            {
+                if (player != null)
+                {
+                    Reply(player, "CannotModifyItem");
+                }
+
+                return false;
+            }
+
+            return null;
         }
 
         private object CanPickupEntity(BasePlayer player, BaseEntity entity)
@@ -930,16 +1035,17 @@ namespace Oxide.Plugins
                 return;
             }
 
-            DestroyIndustrialRecycler(recycler, dropContents: true);
-            UpdateGroundCheckTimer();
-
-            Item item = CreateIndustrialRecyclerItem();
+            Item item = CreateIndustrialRecyclerItem(1);
             if (item == null)
             {
+                PrintError($"Failed creating Industrial Recycler item ({_config.ItemShortname}, skin {_config.ItemSkinId}) on pickup; preserving world entity.");
                 return;
             }
 
-            if (!player.inventory.GiveItem(item))
+            DestroyIndustrialRecycler(recycler, dropContents: true);
+            UpdateGroundCheckTimer();
+
+            if (!TryGiveToPlayerContainers(player, item))
             {
                 item.Drop(player.GetDropPosition(), player.GetDropVelocity());
                 Reply(player, "PickupDropped");
@@ -947,6 +1053,32 @@ namespace Oxide.Plugins
             }
 
             Reply(player, "Pickup");
+        }
+
+        private static bool TryGiveToPlayerContainers(BasePlayer player, Item item)
+        {
+            if (player?.inventory == null || item == null)
+            {
+                return false;
+            }
+
+            if (player.inventory.containerMain != null && item.MoveToContainer(player.inventory.containerMain))
+            {
+                return true;
+            }
+
+            if (player.inventory.containerBelt != null && item.MoveToContainer(player.inventory.containerBelt))
+            {
+                return true;
+            }
+
+            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+            if (wearBackpack != null && item.MoveToContainer(wearBackpack))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         #endregion
@@ -978,7 +1110,7 @@ namespace Oxide.Plugins
         [HookMethod("IsShopItem")]
         private bool IsShopItem(Item item, string shortname, ulong skin)
         {
-            if (item == null || item.info == null)
+            if (item == null || item.info == null || !string.IsNullOrEmpty(item.text))
             {
                 return false;
             }
@@ -1081,7 +1213,7 @@ namespace Oxide.Plugins
                     continue;
                 }
 
-                if (!player.inventory.GiveItem(item))
+                if (!TryGiveToPlayerContainers(player, item))
                 {
                     item.Drop(player.GetDropPosition(), player.GetDropVelocity());
                 }

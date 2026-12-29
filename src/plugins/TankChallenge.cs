@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
-using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
@@ -25,12 +24,13 @@ namespace Oxide.Plugins
         private static readonly string[] TierOrder = { "easy", "medium", "hard", "elite" };
 
         // Cached reflection fields (used only once at CargoPlane spawn and for BradleyAPC.mainGunTarget).
-        private static readonly FieldInfo PlaneDroppedField = AccessTools.Field(typeof(CargoPlane), "dropped");
-        private static readonly FieldInfo PlaneStartField = AccessTools.Field(typeof(CargoPlane), "startPos");
-        private static readonly FieldInfo PlaneEndField = AccessTools.Field(typeof(CargoPlane), "endPos");
-        private static readonly FieldInfo PlaneDurationField = AccessTools.Field(typeof(CargoPlane), "secondsToTake");
-        private static readonly FieldInfo PlaneTakenField = AccessTools.Field(typeof(CargoPlane), "secondsTaken");
-        private static readonly FieldInfo MainGunTargetField = AccessTools.Field(typeof(BradleyAPC), "mainGunTarget");
+        private const BindingFlags InstanceFieldFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly FieldInfo PlaneDroppedField = typeof(CargoPlane).GetField("dropped", InstanceFieldFlags);
+        private static readonly FieldInfo PlaneStartField = typeof(CargoPlane).GetField("startPos", InstanceFieldFlags);
+        private static readonly FieldInfo PlaneEndField = typeof(CargoPlane).GetField("endPos", InstanceFieldFlags);
+        private static readonly FieldInfo PlaneDurationField = typeof(CargoPlane).GetField("secondsToTake", InstanceFieldFlags);
+        private static readonly FieldInfo PlaneTakenField = typeof(CargoPlane).GetField("secondsTaken", InstanceFieldFlags);
+        private static readonly FieldInfo MainGunTargetField = typeof(BradleyAPC).GetField("mainGunTarget", InstanceFieldFlags);
 
         [PluginReference]
         private Plugin EventCore;
@@ -50,6 +50,7 @@ namespace Oxide.Plugins
         private Timer saveTimer;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
 
         private readonly Dictionary<ulong, string> skinToTier = new Dictionary<ulong, string>();
         private readonly Dictionary<string, Battle> battles = new Dictionary<string, Battle>(StringComparer.Ordinal);
@@ -117,6 +118,13 @@ namespace Oxide.Plugins
             public Dictionary<string, TierConfig> Tiers = DefaultTiers();
         }
 
+        private sealed class ActiveRefundRecord
+        {
+            public ulong Owner;
+            public string TierKey = string.Empty;
+            public long CooldownStamp;
+        }
+
         private sealed class StoreData
         {
             public string WipeId = string.Empty;
@@ -124,6 +132,7 @@ namespace Oxide.Plugins
             public uint WorldSize;
             public Dictionary<ulong, Dictionary<string, long>> Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
             public Dictionary<ulong, List<string>> PendingRefunds = new Dictionary<ulong, List<string>>();
+            public Dictionary<string, ActiveRefundRecord> ActiveRefunds = new Dictionary<string, ActiveRefundRecord>(StringComparer.Ordinal);
         }
 
         private sealed class Battle
@@ -459,14 +468,21 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             SyncActiveHooks();
-            LoadStore();
+            if (!LoadStore() || dataLoadFailed)
+            {
+                ready = false;
+                return;
+            }
+            RecoverCrashActiveRefunds();
             battleTimer = timer.Every(1f, TickBattles);
             saveTimer = timer.Every(30f, () => SaveStore(false));
             ready = true;
+            SaveStore(false);
         }
 
         private void OnNewSave(string filename)
         {
+            if (dataLoadFailed) return;
             foreach (Battle b in new List<Battle>(battles.Values))
             {
                 EndBattle(b, false, "EndWipe");
@@ -489,31 +505,59 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            foreach (Battle b in new List<Battle>(battles.Values))
+            try
             {
-                bool refundable = !b.IsTest && (b.Phase == "delivery" || b.Phase == "descending" || b.Phase == "tank");
-                EndBattle(b, refundable, "EndReload");
+                foreach (Battle b in new List<Battle>(battles.Values))
+                {
+                    if (b == null) continue;
+                    bool refundable = !b.IsTest && (b.Phase == "delivery" || b.Phase == "descending" || b.Phase == "tank");
+                    try
+                    {
+                        EndBattle(b, refundable, "EndReload");
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintWarning("TankChallenge unload EndBattle warning: " + ex.Message);
+                        if (!dataLoadFailed && data != null)
+                        {
+                            data.ActiveRefunds?.Remove(b.Id);
+                            if (refundable)
+                            {
+                                QueuePendingRefund(b.Owner, b.TierKey);
+                            }
+                        }
+                    }
+                }
+
+                try
+                {
+                    EventCore?.Call("CleanupEvent", EventTag, false);
+                }
+                catch (Exception ex)
+                {
+                    PrintWarning("TankChallenge EventCore cleanup warning: " + ex.Message);
+                }
             }
+            finally
+            {
+                battles.Clear();
+                ownerToBattle.Clear();
+                tankToBattle.Clear();
+                npcToBattle.Clear();
+                auxEntityToBattle.Clear();
+                npcLoadoutUids.Clear();
+                openCatalystCrates.Clear();
+                queuedSignals.Clear();
+                settlingBattle = null;
+                convertingCorpseBattle = null;
 
-            EventCore?.Call("CleanupEvent", EventTag, false);
-
-            battles.Clear();
-            ownerToBattle.Clear();
-            tankToBattle.Clear();
-            npcToBattle.Clear();
-            auxEntityToBattle.Clear();
-            npcLoadoutUids.Clear();
-            openCatalystCrates.Clear();
-            queuedSignals.Clear();
-            settlingBattle = null;
-            convertingCorpseBattle = null;
-
-            SaveStore(false);
+                SaveStore(false);
+            }
         }
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (player == null || player.IsNpc || data == null) return;
+            if (player == null || player.IsNpc || dataLoadFailed || data == null) return;
             if (data.PendingRefunds.TryGetValue(player.userID, out List<string> pending) && pending.Count > 0)
             {
                 timer.Once(3f, () =>
@@ -526,34 +570,81 @@ namespace Oxide.Plugins
             }
         }
 
-        private void LoadStore()
+        private bool LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
-            try
+
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                StoreData loaded;
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
                 }
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    ready = false;
+                    PrintError("Failed to read existing TankChallenge data (write-lock active, plugin disabled): " + ex.Message);
+                    return false;
+                }
+
+                if (loaded == null)
+                {
+                    dataLoadFailed = true;
+                    ready = false;
+                    PrintError("Existing TankChallenge data deserialized to null (write-lock active, plugin disabled).");
+                    return false;
+                }
+
+                bool sameWipe = !string.IsNullOrEmpty(wipeId)
+                    && loaded.WipeId == wipeId
+                    && loaded.Seed == World.Seed
+                    && loaded.WorldSize == World.Size;
+
+                data = sameWipe ? loaded : CreateFreshStore();
+                if (!sameWipe) dirty = true;
             }
-            catch (Exception ex)
+            else
             {
-                PrintWarning("Could not read TankChallenge data; starting fresh: " + ex.Message);
+                data = CreateFreshStore();
+                dirty = true;
             }
 
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
-                && loaded.WipeId == wipeId
-                && loaded.Seed == World.Seed
-                && loaded.WorldSize == World.Size;
-
-            data = sameWipe ? loaded : CreateFreshStore();
             if (data.Cooldowns == null) data.Cooldowns = new Dictionary<ulong, Dictionary<string, long>>();
             if (data.PendingRefunds == null) data.PendingRefunds = new Dictionary<ulong, List<string>>();
-            if (!sameWipe) dirty = true;
+            if (data.ActiveRefunds == null) data.ActiveRefunds = new Dictionary<string, ActiveRefundRecord>(StringComparer.Ordinal);
 
             PruneExpiredCooldowns();
+            return true;
+        }
+
+        private void RecoverCrashActiveRefunds()
+        {
+            if (dataLoadFailed || data?.ActiveRefunds == null || data.ActiveRefunds.Count == 0) return;
+
+            int recovered = 0;
+            foreach (KeyValuePair<string, ActiveRefundRecord> entry in data.ActiveRefunds)
+            {
+                ActiveRefundRecord rec = entry.Value;
+                if (rec == null || rec.Owner == 0UL || string.IsNullOrEmpty(rec.TierKey)) continue;
+                if (!settings.Tiers.ContainsKey(rec.TierKey)) continue;
+
+                if (rec.CooldownStamp > 0L && GetCooldownUntil(rec.Owner, rec.TierKey) == rec.CooldownStamp)
+                {
+                    SetCooldownUntil(rec.Owner, rec.TierKey, 0L);
+                }
+                QueuePendingRefund(rec.Owner, rec.TierKey);
+                recovered++;
+            }
+
+            data.ActiveRefunds.Clear();
+            dirty = true;
+            if (recovered > 0)
+            {
+                Puts($"Recovered {recovered} active tank signal(s) into PendingRefunds after unclean shutdown.");
+            }
         }
 
         private static StoreData CreateFreshStore()
@@ -568,7 +659,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);
@@ -718,6 +809,37 @@ namespace Oxide.Plugins
             return battle.Id;
         }
 
+        private bool IsChallengeSignalItem(Item item)
+        {
+            return item?.info != null
+                && item.skin != 0
+                && item.info.shortname == SignalShortname
+                && skinToTier.ContainsKey(item.skin);
+        }
+
+        private object CanRecycle(Recycler recycler, Item item)
+        {
+            return IsChallengeSignalItem(item) ? (object)false : null;
+        }
+
+        private object CanBeRecycled(Item item, Recycler recycler)
+        {
+            return IsChallengeSignalItem(item) ? (object)false : null;
+        }
+
+        private object OnItemRecycle(Item item, Recycler recycler)
+        {
+            return IsChallengeSignalItem(item) ? (object)false : null;
+        }
+
+        private object OnItemSkinChange(int skinId, Item item, RepairBench bench, BasePlayer player)
+        {
+            if (IsChallengeSignalItem(item)) return false;
+            if (item?.info?.shortname == SignalShortname && skinId != 0 && skinToTier.ContainsKey((ulong)skinId))
+                return false;
+            return null;
+        }
+
         #endregion
 
         #region Commands
@@ -730,6 +852,11 @@ namespace Oxide.Plugins
 
             if (sub == "refund")
             {
+                if (dataLoadFailed || data == null)
+                {
+                    SendReply(player, Msg(player, "ErrClosed"));
+                    return;
+                }
                 ClaimPendingRefunds(player);
                 return;
             }
@@ -756,7 +883,7 @@ namespace Oxide.Plugins
                 parts.Add($"{TierLabel(player, key)}: {status}");
             }
 
-            int pendingCount = data.PendingRefunds.TryGetValue(player.userID, out List<string> list) ? list.Count : 0;
+            int pendingCount = data?.PendingRefunds != null && data.PendingRefunds.TryGetValue(player.userID, out List<string> list) ? list.Count : 0;
             string extra = pendingCount > 0 ? Msg(player, "StatusPending", pendingCount) : string.Empty;
             string sep = Msg(player, "StatusSep");
             SendReply(player, Msg(player, "StatusLine", battles.Count, settings.MaxActive, string.Join(sep, parts), extra));
@@ -768,7 +895,10 @@ namespace Oxide.Plugins
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
             var lootIds = EventCore?.Call("GetLootIdsByEvent", EventTag) as List<ulong>;
             int pendingTotal = 0;
-            foreach (List<string> list in data.PendingRefunds.Values) pendingTotal += list.Count;
+            if (data?.PendingRefunds != null)
+            {
+                foreach (List<string> list in data.PendingRefunds.Values) pendingTotal += list.Count;
+            }
 
             arg.ReplyWith(
                 $"ready={ready} enabled={settings?.Enabled ?? false} " +
@@ -1087,6 +1217,17 @@ namespace Oxide.Plugins
             if (!isTest)
             {
                 SetCooldownUntil(player.userID, tierKey, cooldownStamp);
+                if (!dataLoadFailed && data != null)
+                {
+                    data.ActiveRefunds[battle.Id] = new ActiveRefundRecord
+                    {
+                        Owner = battle.Owner,
+                        TierKey = tierKey,
+                        CooldownStamp = cooldownStamp
+                    };
+                    dirty = true;
+                    SaveStore(false);
+                }
             }
 
             battle.DropTimer = timer.Once(settings.PlaneDropDelaySeconds, () => ReleaseTank(battle));
@@ -1553,6 +1694,11 @@ namespace Oxide.Plugins
             if (tank?.net == null || !tankToBattle.TryGetValue(tank.net.ID.Value, out Battle battle)) return;
             if (battle.Ended) return;
 
+            if (!dataLoadFailed && data?.ActiveRefunds != null && data.ActiveRefunds.Remove(battle.Id))
+            {
+                dirty = true;
+            }
+
             battle.Phase = "settling";
             battle.DeathPos = tank.transform.position;
             settlingBattle = battle;
@@ -1677,8 +1823,8 @@ namespace Oxide.Plugins
                 return;
             }
 
-            // 2. BradleyAPC.OnDied reward capture window.
-            if (settlingBattle != null)
+            // 2. BradleyAPC.OnDied reward capture window (strictly scoped within 35m of tank DeathPos).
+            if (settlingBattle != null && (entity.transform.position - settlingBattle.DeathPos).sqrMagnitude <= 35f * 35f)
             {
                 if (entity is FireBall || entity is MapMarker)
                 {
@@ -2033,26 +2179,128 @@ namespace Oxide.Plugins
             Battle source = ResolveSourceBattle(hit);
             if (source == null) return null;
 
-            bool fromTank = hit.Initiator is BradleyAPC
-                || hit.Initiator?.creatorEntity is BradleyAPC
-                || (hit.Initiator is TimedExplosive && !(hit.Initiator is FireBall));
-
             if (victim is BasePlayer targetPlayer)
             {
                 return IsCurrentTeamFighter(source, targetPlayer);
             }
 
-            if (fromTank && victim is BuildingBlock block)
+            if (!(victim is BaseCombatEntity combatVictim)) return false;
+
+            // Never damage challenge units, loot crates, backpacks, or corpses.
+            if (combatVictim is BradleyAPC || combatVictim is ScientistNPC || combatVictim is NPCPlayer
+                || combatVictim is BaseNpc || combatVictim is BaseAnimalNPC
+                || combatVictim is LootContainer || combatVictim is DroppedItemContainer
+                || combatVictim is LootableCorpse || OwnsEntity(combatVictim))
             {
-                BuildingPrivlidge tc = block.GetBuildingPrivilege();
-                if (tc == null) return false;
-                foreach (ulong memberId in GetCurrentTeam(source.Owner))
-                {
-                    if (tc.IsAuthed(memberId)) return true;
-                }
                 return false;
             }
 
+            if (FlatDistance(combatVictim.transform.position, source.Center) > settings.ArenaRadius + 15f)
+            {
+                return false;
+            }
+
+            bool fromTank = hit.Initiator is BradleyAPC
+                || hit.Initiator?.creatorEntity is BradleyAPC
+                || (hit.Initiator is TimedExplosive && !(hit.Initiator is FireBall));
+
+            if (combatVictim is BuildingBlock block)
+            {
+                if (!fromTank) return false;
+                if (block.OwnerID != 0UL && IsCurrentMember(source.Owner, block.OwnerID)) return true;
+                return IsTcAuthedForTeam(block.GetBuildingPrivilege(), source.Owner);
+            }
+
+            // Vehicles & vehicle modules inside the active arena (team-owned, unowned, or carrying a team fighter).
+            BaseVehicle vehicle = combatVictim as BaseVehicle ?? (combatVictim as BaseVehicleModule)?.Vehicle;
+            if (vehicle != null)
+            {
+                if (vehicle.OwnerID != 0UL)
+                {
+                    if (IsCurrentMember(source.Owner, vehicle.OwnerID)) return true;
+                    if (HasMountedTeamFighter(source, vehicle)) return true;
+                    return IsTcAuthedForTeam(vehicle.GetBuildingPrivilege(), source.Owner);
+                }
+                if (HasMountedTeamFighter(source, vehicle)) return true;
+                BuildingPrivlidge vehicleTc = vehicle.GetBuildingPrivilege();
+                return vehicleTc == null || IsTcAuthedForTeam(vehicleTc, source.Owner);
+            }
+
+            // Arena barricades, doors, external walls, deployables, and mounts (e.g. RidableHorse).
+            if (combatVictim is BaseMountable mount && HasMountedTeamFighterOnMount(source, mount))
+            {
+                return true;
+            }
+
+            if (combatVictim.OwnerID != 0UL)
+            {
+                if (IsCurrentMember(source.Owner, combatVictim.OwnerID)) return true;
+                return IsTcAuthedForTeam(combatVictim.GetBuildingPrivilege(), source.Owner);
+            }
+
+            if (EventCore != null && EventCore.IsLoaded
+                && EventCore.Call("IsEventEntity", combatVictim) is bool otherEvent && otherEvent)
+            {
+                return false;
+            }
+
+            BuildingPrivlidge deployableTc = combatVictim.GetBuildingPrivilege();
+            return deployableTc == null || IsTcAuthedForTeam(deployableTc, source.Owner);
+        }
+
+        private static bool IsTcAuthedForTeam(BuildingPrivlidge tc, ulong ownerId)
+        {
+            if (tc == null || ownerId == 0UL) return false;
+            if (tc.IsAuthed(ownerId)) return true;
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(ownerId);
+            if (team?.members != null)
+            {
+                for (int i = 0; i < team.members.Count; i++)
+                {
+                    ulong id = team.members[i];
+                    if (id != 0UL && tc.IsAuthed(id)) return true;
+                }
+            }
+            return false;
+        }
+
+        private bool HasMountedTeamFighter(Battle battle, BaseVehicle vehicle)
+        {
+            if (battle == null || vehicle == null) return false;
+            BasePlayer owner = BasePlayer.FindByID(battle.Owner);
+            if (IsCurrentTeamFighter(battle, owner) && owner.GetMountedVehicle() == vehicle) return true;
+
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(battle.Owner);
+            if (team?.members != null)
+            {
+                for (int i = 0; i < team.members.Count; i++)
+                {
+                    ulong id = team.members[i];
+                    if (id == 0UL || id == battle.Owner) continue;
+                    BasePlayer p = BasePlayer.FindByID(id);
+                    if (IsCurrentTeamFighter(battle, p) && p.GetMountedVehicle() == vehicle) return true;
+                }
+            }
+            return false;
+        }
+
+        private bool HasMountedTeamFighterOnMount(Battle battle, BaseMountable mount)
+        {
+            if (battle == null || mount == null) return false;
+            BasePlayer owner = BasePlayer.FindByID(battle.Owner);
+            if (IsCurrentTeamFighter(battle, owner) && owner.GetMounted() == mount) return true;
+
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(battle.Owner);
+            if (team?.members != null)
+            {
+                for (int i = 0; i < team.members.Count; i++)
+                {
+                    ulong id = team.members[i];
+                    if (id == 0UL || id == battle.Owner) continue;
+                    BasePlayer p = BasePlayer.FindByID(id);
+                    if (IsCurrentTeamFighter(battle, p) && p.GetMounted() == mount) return true;
+                }
+            }
             return false;
         }
 
@@ -2067,10 +2315,25 @@ namespace Oxide.Plugins
             battle.DropTimer?.Destroy();
             battle.DropTimer = null;
 
+            if (settlingBattle == battle)
+            {
+                settlingBattle = null;
+                EventCore?.Call("EndRewardSpawn", EventTag);
+            }
+            if (convertingCorpseBattle == battle)
+            {
+                convertingCorpseBattle = null;
+            }
+
             battles.Remove(battle.Id);
             if (ownerToBattle.TryGetValue(battle.Owner, out Battle mapped) && mapped == battle)
             {
                 ownerToBattle.Remove(battle.Owner);
+            }
+
+            if (!dataLoadFailed && data?.ActiveRefunds != null && data.ActiveRefunds.Remove(battle.Id))
+            {
+                dirty = true;
             }
 
             if (battle.Plane != null && !battle.Plane.IsDestroyed)
@@ -2131,6 +2394,18 @@ namespace Oxide.Plugins
             SyncActiveHooks();
         }
 
+        private void QueuePendingRefund(ulong userId, string tierKey)
+        {
+            if (dataLoadFailed || data == null || userId == 0UL || string.IsNullOrEmpty(tierKey)) return;
+            if (!data.PendingRefunds.TryGetValue(userId, out List<string> queue))
+            {
+                queue = new List<string>();
+                data.PendingRefunds[userId] = queue;
+            }
+            queue.Add(tierKey);
+            dirty = true;
+        }
+
         private void RefundSignalImmediateOrQueue(ulong userId, string tierKey)
         {
             BasePlayer player = BasePlayer.FindByID(userId);
@@ -2144,13 +2419,7 @@ namespace Oxide.Plugins
                 item?.Remove();
             }
 
-            if (!data.PendingRefunds.TryGetValue(userId, out List<string> queue))
-            {
-                queue = new List<string>();
-                data.PendingRefunds[userId] = queue;
-            }
-            queue.Add(tierKey);
-            dirty = true;
+            QueuePendingRefund(userId, tierKey);
         }
 
         private void ClaimPendingRefunds(BasePlayer player)
@@ -2256,33 +2525,27 @@ namespace Oxide.Plugins
             return best;
         }
 
-        private bool IsCurrentMember(ulong ownerId, ulong playerId)
+        private static bool IsCurrentMember(ulong ownerId, ulong playerId)
         {
             if (ownerId == 0 || playerId == 0) return false;
             if (ownerId == playerId) return true;
-            if (EventCore != null && EventCore.IsLoaded
-                && EventCore.Call("IsCurrentTeamMember", ownerId, playerId) is bool result)
-            {
-                return result;
-            }
             RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(ownerId);
-            return team?.members != null && team.members.Contains(ownerId) && team.members.Contains(playerId);
+            return team?.members != null && team.members.Contains(playerId);
         }
 
-        private HashSet<ulong> GetCurrentTeam(ulong ownerId)
+        private static HashSet<ulong> GetCurrentTeam(ulong ownerId)
         {
-            if (EventCore != null && EventCore.IsLoaded
-                && EventCore.Call("GetCurrentTeamMembers", ownerId) is HashSet<ulong> set)
-            {
-                return set;
-            }
-            var fallback = new HashSet<ulong> { ownerId };
+            var members = new HashSet<ulong> { ownerId };
             RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(ownerId);
             if (team?.members != null)
             {
-                foreach (ulong id in team.members) fallback.Add(id);
+                for (int i = 0; i < team.members.Count; i++)
+                {
+                    ulong id = team.members[i];
+                    if (id != 0UL) members.Add(id);
+                }
             }
-            return fallback;
+            return members;
         }
 
         private static bool HasFreeSlot(BasePlayer player)

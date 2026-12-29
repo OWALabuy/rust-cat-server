@@ -27,19 +27,10 @@
 
 `InteractionDistance` 是操作范围，`MaximumQueuedCommands` 是主线程指令队列上限。数量与耗时保护属于实现约束，不是猫币、材料或倍率的隐式默认值。
 
-验证：
+编译校验：
 
 ```sh
-python3 tools/test-furnace-progression.py
-python3 tools/test-furnace-ui.py
-python3 tools/test-furnace-native-contracts.py
-python3 tools/preview-furnace-progression.py --png /tmp/furnace-progression-ui.png
+python3 tools/compile-monument-events.py FurnaceProgression
 ```
 
-测试可用 `--dotnet /path/to/dotnet` 指定 .NET 8 SDK。不会热加载或访问玩家账户；支付行为使用合成费用与临时文件，另读取关闭的正式模板做生产配置验证，不写回启用状态；技术测试不等于游戏内验收。
-
-0.2.0 的界面和玩家提示使用语言表，支持 en/zh/zh-CN，跟随 Oxide/Carbon 玩家语言；服务器默认语言未改。运行语言文件由插件注册，管理员可按标准语言目录编辑。费用材料使用原生物品图标和数量，`DisplayName` 不再作为界面长费用串。
-
-0.2.1 支持工业大炉原生物品/prefab `industrial.furnace.large`，统一读取 `furnace.large` 的曲线，不新增第四套费用。工业炉拾取/普通拆除保留工业物品类型与升级数据；电炉不在本插件范围。0.2.0 的按钮 payload 曾触发客户端 AddUI 闪退，已改用官方 CUI 父子结构，详见部署记录。
-
-0.2.2 修正同种矿左侧串行扣除：所有有效输入堆独立推进，均分整炉总加工时间，旧聚合进度守恒迁移一次。级数、猫币、材料与倍率不变，详见开发记录。
+插件界面和提示支持 `en` / `zh` / `zh-CN` / `ru`，跟随客户端语言，费用材料使用原生物品图标与数量。支持小熔炉（含 `legacy_furnace`）、大熔炉（含工业大炉 `industrial.furnace.large`，共用 `furnace.large` 曲线）与小炼油机（电炉不在本插件范围），支持锤子拾取与 `RemoverTool` 普通拆除后保留升级等级。

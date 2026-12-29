@@ -1,0 +1,5 @@
+{
+  "Enabled": true,
+  "Chat command": "sortinv",
+  "Permission": "maininventorysort.use"
+}

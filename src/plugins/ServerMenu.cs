@@ -69,6 +69,8 @@ namespace Oxide.Plugins
         private StoreData data;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
+        private double cachedEconomicsBalanceLimit;
 
         private Timer clockTimer;
         private Timer saveTimer;
@@ -561,6 +563,11 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             LoadStore();
+            if (dataLoadFailed)
+            {
+                PrintError("ServerMenu data file failed to load; write-back and coin transfers paused to protect original save.");
+            }
+            RefreshEconomicsBalanceLimit();
             SnapshotKnownAccounts();
             ready = true;
 
@@ -579,6 +586,14 @@ namespace Oxide.Plugins
             saveTimer = timer.Every(30f, () => SaveStore(false));
         }
 
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (plugin != null && plugin.Name == "Economics")
+            {
+                RefreshEconomicsBalanceLimit();
+            }
+        }
+
         private void OnServerSave()
         {
             SaveStore(false);
@@ -592,21 +607,27 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            try
             {
-                if (p == null || p.IsNpc || !p.IsConnected) continue;
-                CuiHelper.DestroyUi(p, PanelName);
-                CuiHelper.DestroyUi(p, EntryName);
-                CuiHelper.DestroyUi(p, ClockName);
+                SaveStore(false);
             }
+            finally
+            {
+                foreach (BasePlayer p in BasePlayer.activePlayerList)
+                {
+                    if (p == null || p.IsNpc || !p.IsConnected) continue;
+                    CuiHelper.DestroyUi(p, PanelName);
+                    CuiHelper.DestroyUi(p, EntryName);
+                    CuiHelper.DestroyUi(p, ClockName);
+                }
 
-            SaveStore(false);
-            sessions.Clear();
-            langOverride.Clear();
-            lastClockText.Clear();
-            actionThrottle.Clear();
-            connectedHinted.Clear();
-            knownAccounts.Clear();
+                sessions.Clear();
+                langOverride.Clear();
+                lastClockText.Clear();
+                actionThrottle.Clear();
+                connectedHinted.Clear();
+                knownAccounts.Clear();
+            }
         }
 
         private void OnPluginUnloaded(Plugin plugin)
@@ -689,24 +710,34 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             StoreData loaded = null;
-            try
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
+                    if (loaded == null)
+                    {
+                        dataLoadFailed = true;
+                        PrintError("ServerMenu data file exists but deserialized to null; write-back locked to protect original save.");
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load ServerMenu data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed reading existing ServerMenu data; write-back locked to protect original save: " + ex.Message);
+                }
             }
 
             data = loaded ?? new StoreData();
             if (data.HiddenEntries == null) data.HiddenEntries = new HashSet<ulong>();
             if (data.HiddenClocks == null) data.HiddenClocks = new HashSet<ulong>();
             if (data.Transfers == null) data.Transfers = new List<TransferRecord>();
-            TrimFinishedTransfers();
+            if (!dataLoadFailed)
+            {
+                TrimFinishedTransfers();
+            }
         }
 
         private void TrimFinishedTransfers()
@@ -738,7 +769,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);
@@ -1063,13 +1094,19 @@ namespace Oxide.Plugins
                     session.TpPage = Math.Min(tpPages - 1, session.TpPage + 1);
                     break;
                 case "homeinput":
-                    session.HomeInput = arg.GetString(2, string.Empty).Trim();
+                {
+                    string rawHome = arg.Args != null && arg.Args.Length > 2
+                        ? string.Join(string.Empty, arg.Args, 2, arg.Args.Length - 2)
+                        : arg.GetString(2, string.Empty);
+                    session.HomeInput = SanitizeHomeName(rawHome);
                     return;
+                }
                 case "tphome":
                 case "tpsethome":
                 case "tpremovehome":
                 {
-                    string hName = string.IsNullOrWhiteSpace(session.HomeInput) ? "home" : session.HomeInput.Trim();
+                    string cleanHome = SanitizeHomeName(session.HomeInput);
+                    string hName = string.IsNullOrEmpty(cleanHome) ? "home" : cleanHome;
                     string slash = action == "tphome" ? "/home " : (action == "tpsethome" ? "/sethome " : "/removehome ");
                     CloseMenu(player);
                     player.SendConsoleCommand("chat.say", slash + hName);
@@ -1096,9 +1133,9 @@ namespace Oxide.Plugins
                     int tpIdx = arg.GetInt(2, -1);
                     if (tpIdx >= 0 && tpIdx < session.TpCandidates.Count)
                     {
-                        string targetName = session.TpCandidates[tpIdx].Value;
+                        ulong targetId = session.TpCandidates[tpIdx].Key;
                         CloseMenu(player);
-                        player.SendConsoleCommand("chat.say", "/tpr " + targetName);
+                        player.SendConsoleCommand("chat.say", "/tpr " + targetId.ToString(CultureInfo.InvariantCulture));
                         return;
                     }
                     break;
@@ -1326,7 +1363,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            double limit = ReadEconomicsBalanceLimit();
+            double limit = cachedEconomicsBalanceLimit;
             if (limit > 0 && recipientBefore + amountD > limit)
             {
                 session.SetNotice("TxCap");
@@ -1920,9 +1957,25 @@ namespace Oxide.Plugins
 
         #region Helpers
 
+        private static string SanitizeHomeName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            var sb = new System.Text.StringBuilder(raw.Length);
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char c = raw[i];
+                if (!char.IsWhiteSpace(c) && !char.IsControl(c))
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
+        }
+
         private bool CanUseTransfer(BasePlayer player)
         {
-            return settings.Transfer
+            return !dataLoadFailed
+                && settings.Transfer
                 && Economics != null && Economics.IsLoaded
                 && player != null && permission.UserHasPermission(player.UserIDString, PermissionTransfer);
         }
@@ -1931,6 +1984,11 @@ namespace Oxide.Plugins
         {
             object res = Economics?.Call("Balance", userId);
             return res != null ? Convert.ToDouble(res, CultureInfo.InvariantCulture) : 0.0;
+        }
+
+        private void RefreshEconomicsBalanceLimit()
+        {
+            cachedEconomicsBalanceLimit = ReadEconomicsBalanceLimit();
         }
 
         private double ReadEconomicsBalanceLimit()

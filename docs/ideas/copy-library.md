@@ -43,7 +43,7 @@
 
 ---
 
-## 3. 药品主题句（已上线口语版，源自 `config-templates/zao-pills/tables/messages.csv`）
+## 3. 药品主题句（已上线口语版，对应 [ZaoPills.json](../../config-templates/zao-pills/ZaoPills.json) `messages`）
 
 | 药品 | 主题句 |
 | --- | --- |

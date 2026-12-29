@@ -448,6 +448,13 @@ namespace Oxide.Plugins
                         "Resident {name} showed excessive enthusiasm during close-range ordnance QA; harmless vaporization complete.",
                         "Посетитель {name} проявил чрезмерное рвение при проверке качества взрывчатки с близкого расстояния. Экологически чистое испарение завершено на месте.")
                 },
+                ["fire_burn"] = new List<QuoteEntry>
+                {
+                    MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
+                        "访客 {name} 试图用肉身测试园区明火热值，现已焦香出炉并退回睡袋。",
+                        "Resident {name} volunteered to calibrate open-flame BTU output in person and has been returned crisp to their sleeping bag.",
+                        "Посетитель {name} лично проверил теплоотдачу открытого огня, прожарился до хрустящей корочки и отправлен остывать в спальник.")
+                },
                 ["cold_heat"] = new List<QuoteEntry>
                 {
                     MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty,
@@ -630,6 +637,14 @@ namespace Oxide.Plugins
             cfg.DeathBroadcast.PerPlayerCooldownSeconds = Mathf.Clamp(cfg.DeathBroadcast.PerPlayerCooldownSeconds, 0f, 600f);
             cfg.DeathBroadcast.MinicopterMemorySeconds = Mathf.Clamp(cfg.DeathBroadcast.MinicopterMemorySeconds, 0f, 30f);
             cfg.DeathBroadcast.Categories ??= new Dictionary<string, List<QuoteEntry>>(StringComparer.OrdinalIgnoreCase);
+            if (!cfg.DeathBroadcast.Categories.ContainsKey("fire_burn"))
+            {
+                var defaults = CreateDefaultDeathCategories();
+                if (defaults.TryGetValue("fire_burn", out List<QuoteEntry> burnDefaults))
+                {
+                    cfg.DeathBroadcast.Categories["fire_burn"] = burnDefaults;
+                }
+            }
 
             cfg.GeekCommands ??= new GeekCommandsConfig();
             cfg.GeekCommands.CooldownSeconds = Mathf.Clamp(cfg.GeekCommands.CooldownSeconds, 0f, 300f);
@@ -968,8 +983,9 @@ namespace Oxide.Plugins
                 case DamageType.ColdExposure:
                     return "cold_heat";
                 case DamageType.Explosion:
-                case DamageType.Heat:
                     return "explosion_fire";
+                case DamageType.Heat:
+                    return "fire_burn";
                 default:
                     return "fallback";
             }
@@ -1323,7 +1339,13 @@ namespace Oxide.Plugins
             ClientLang clientLang = GetClientLang(player);
             string gameTime = FormatGameTime();
             bool isNight = TOD_Sky.Instance != null && TOD_Sky.Instance.IsNight;
-            bool nightGatherActive = isNight && NightGather != null && NightGather.IsLoaded;
+            int nightMult = 1;
+            if (NightGather != null && NightGather.IsLoaded)
+            {
+                object multObj = NightGather.Call("GetNightMultiplier");
+                nightMult = multObj is int m ? m : 5;
+            }
+            bool nightGatherActive = isNight && nightMult > 1;
 
             string hostUp = FormatDuration(cachedHostUptimeSeconds, clientLang);
             string srvUp = FormatDuration(Time.realtimeSinceStartup, clientLang);
@@ -1335,7 +1357,7 @@ namespace Oxide.Plugins
             if (clientLang == ClientLang.Zh)
             {
                 string shiftLabel = nightGatherActive
-                    ? $"<color={ColorPlenty}>夜班 5x 采集中</color>"
+                    ? $"<color={ColorPlenty}>夜班 {nightMult}x 采集中</color>"
                     : (isNight ? "夜间" : "白班 1x");
 
                 sb.AppendLine($"<color={ColorPlenty}>   /\\_/\\</color>   <color={ColorTruth}>root@catserver-pve</color>");
@@ -1350,7 +1372,7 @@ namespace Oxide.Plugins
             else if (clientLang == ClientLang.Ru)
             {
                 string shiftLabel = nightGatherActive
-                    ? $"<color={ColorPlenty}>Ночная смена ×5</color>"
+                    ? $"<color={ColorPlenty}>Ночная смена ×{nightMult}</color>"
                     : (isNight ? "Ночь" : "Дневная смена ×1");
                 string facilityName = PickText(clientLang,
                     settings.GeekCommands.FacilityNameZh,
@@ -1373,7 +1395,7 @@ namespace Oxide.Plugins
             else
             {
                 string shiftLabel = nightGatherActive
-                    ? $"<color={ColorPlenty}>Night 5x Gather</color>"
+                    ? $"<color={ColorPlenty}>Night {nightMult}x Gather</color>"
                     : (isNight ? "Night" : "Day 1x");
 
                 sb.AppendLine($"<color={ColorPlenty}>   /\\_/\\</color>   <color={ColorTruth}>root@catserver-pve</color>");
@@ -1505,7 +1527,7 @@ namespace Oxide.Plugins
 
         private static bool IsRealPlayer(BasePlayer player)
         {
-            return player != null && !player.IsNpc && player.userID.Get().IsSteamId();
+            return player != null && !player.IsNpc && player.userID.IsSteamId();
         }
 
         private enum ClientLang

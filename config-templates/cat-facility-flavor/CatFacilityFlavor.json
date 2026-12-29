@@ -505,6 +505,17 @@
           "Ru": "Посетитель {name} проявил чрезмерное рвение при проверке качества взрывчатки с близкого расстояния. Экологически чистое испарение завершено на месте."
         }
       ],
+      "fire_burn": [
+        {
+          "TagZh": "富裕部",
+          "TagEn": "Ministry of Plenty",
+          "TagRu": "Министерство изобилия",
+          "Color": "#F5C97A",
+          "Zh": "访客 {name} 试图用肉身测试园区明火热值，现已焦香出炉并退回睡袋。",
+          "En": "Resident {name} volunteered to calibrate open-flame BTU output in person and has been returned crisp to their sleeping bag.",
+          "Ru": "Посетитель {name} лично проверил теплоотдачу открытого огня, прожарился до хрустящей корочки и отправлен остывать в спальник."
+        }
+      ],
       "cold_heat": [
         {
           "TagZh": "富裕部",

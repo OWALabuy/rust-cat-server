@@ -54,6 +54,7 @@ namespace Carbon.Plugins
         private readonly Dictionary<ulong, string> _entityToSiteId = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, PreviewSession> _previews = new Dictionary<ulong, PreviewSession>();
         private readonly Dictionary<ulong, EditorSession> _editors = new Dictionary<ulong, EditorSession>();
+        private readonly HashSet<ulong> _queuedBeaconEntities = new HashSet<ulong>();
         private readonly List<Vector3> _monumentPositions = new List<Vector3>();
 
         private bool _dataDirty;
@@ -95,6 +96,12 @@ namespace Carbon.Plugins
 
             [JsonProperty("SeaSurfaceOffset")]
             public float SeaSurfaceOffset = 2.5f;
+
+            [JsonProperty("MinSurfaceAltitudeOffset")]
+            public float MinSurfaceAltitudeOffset = -4f;
+
+            [JsonProperty("MaxSurfaceAltitudeOffset")]
+            public float MaxSurfaceAltitudeOffset = 20f;
 
             [JsonProperty("MinDistanceFromMonuments")]
             public float MinDistanceFromMonuments = 120f;
@@ -233,13 +240,21 @@ namespace Carbon.Plugins
 
         protected override void LoadDefaultMessages()
         {
-            lang.RegisterMessages(new Dictionary<string, string>
+            var zh = new Dictionary<string, string>
             {
+                ["DataLoadFailed"] = "<color=#ff6b6b>[场地]</color> 存档读取失败，插件已暂停以保护原存档，请联系管理员检查日志。",
                 ["NoPermission"] = "<color=#ff6b6b>[场地]</color> 你没有权限使用此命令。",
+                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[场地]</color> 自定义场地组件不可用拆除工具移除；如需回收空场地请用 /site reclaim。",
+                ["CannotModifyBeacon"] = "<color=#ff6b6b>[场地]</color> 场地信标不可分解或改皮肤。",
+                ["InvalidNumber"] = "<color=#ff6b6b>[场地]</color> 输入的数值无效。",
+                ["BeaconItemName"] = "[场地信标] {0}",
                 ["PresetNotFound"] = "<color=#ff6b6b>[场地]</color> 未找到预设 <color=#ffd166>{0}</color>。输入 <color=#7bf1a8>/site list</color> 查看可用列表。",
                 ["MaxSitesReached"] = "<color=#ff6b6b>[场地]</color> 你已达到个人场地数量上限（{0} 座）。如需更换，请先用 <color=#ffd166>/site reclaim</color> 回收空场地。",
                 ["NoBeaconItem"] = "<color=#ff6b6b>[场地]</color> 背包里没有 <color=#ffd166>{0}</color> 场地信标。",
                 ["PreviewStarted"] = "<color=#7bf1a8>[场地预览]</color> <color=#ffd166>{0}</color> | 坐标 {1} | 朝向 {2:F0}°\n微调: <color=#90e0ef>/site rot <角度></color> / <color=#90e0ef>/site height <±米></color> / <color=#90e0ef>/site move</color>\n确认落地: <color=#7bf1a8>/site confirm</color> | 取消: <color=#ff6b6b>/site cancel</color>",
+                ["PreviewRotated"] = "<color=#7bf1a8>[预览]</color> 朝向已调整为 <color=#ffd166>{0:F0}°</color>。确认请输 <color=#7bf1a8>/site confirm</color>。",
+                ["PreviewHeightAdjusted"] = "<color=#7bf1a8>[预览]</color> 高度已调整为 <color=#ffd166>Y={0:F1}m</color>。",
+                ["PreviewMoved"] = "<color=#7bf1a8>[预览]</color> 落点已移至 {0}。",
                 ["PreviewInvalid"] = "<color=#ff6b6b>[位置不可用]</color> {0}",
                 ["PreviewNone"] = "<color=#ffd166>[场地]</color> 当前没有进行中的预览。手持场地信标扔出或输入 <color=#7bf1a8>/site preview <预设名></color> 开始。",
                 ["PreviewCancelled"] = "<color=#ffd166>[场地]</color> 已取消本次预览。",
@@ -252,6 +267,10 @@ namespace Carbon.Plugins
                 ["AllSitesKilled"] = "<color=#7bf1a8>[场地]</color> 已清空全部 {0} 座场地（移除 {1} 个实体）。",
                 ["BeaconGiven"] = "<color=#7bf1a8>[场地]</color> 已向 <color=#ffd166>{0}</color> 发放 {1} 个 <color=#90e0ef>{2}</color> 信标。",
                 ["BeaconReceived"] = "<color=#7bf1a8>[场地信标]</color> 你获得了 <color=#ffd166>{0}</color> 信标！扔出或输入 <color=#90e0ef>/site preview {1}</color> 即可预览并召唤场地。",
+                ["GiveSiteUsage"] = "<color=#ffd166>用法:</color> /givesite <预设名> [玩家名/SteamID] [数量]",
+                ["TargetNotFound"] = "<color=#ff6b6b>[场地]</color> 未找到目标玩家。",
+                ["SitesRespawned"] = "<color=#7bf1a8>[场地]</color> 自动刷新完成，新增 {0} 座场地。",
+                ["SitePresetsReloaded"] = "<color=#7bf1a8>[场地]</color> 已重新加载 {0} 套预设。",
                 ["NoSiteInSight"] = "<color=#ffd166>[场地]</color> 准星未对准任何自定义场地实体。",
                 ["SkyAccessDisabled"] = "<color=#ff6b6b>[场地]</color> 本服未开启快捷登岛命令，请使用飞行器前往空中场地。",
                 ["SkyAccessCooldown"] = "<color=#ffd166>[场地]</color> 快捷登岛冷却中，请等待 {0:F0} 秒。",
@@ -262,16 +281,55 @@ namespace Carbon.Plugins
                 ["ErrBuilding"] = "附近已有其他玩家的建筑或领地柜（需至少 {0:F0}m）。",
                 ["ErrNeedWater"] = "海上场地必须选在水域上方（当前位置不是深水/海面）。",
                 ["ErrNeedLand"] = "陆地场地不能建在水里，请选在陆地平缓区域。",
-                ["ErrSkyHeight"] = "空中高度必须在 {0:F0}m ~ {1:F0}m 之间。"
-            }, this, "zh-CN");
+                ["ErrSkyHeight"] = "空中高度必须在 {0:F0}m ~ {1:F0}m 之间。",
+                ["ErrSurfaceHeight"] = "相对地表/水面高度偏移必须在 {0:F0}m ~ {1:F0}m 之间。",
+                ["ListHeader"] = "<color=#7bf1a8>=== 可用自定义场地预设 ===</color>",
+                ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} 部件)",
+                ["ListFooter"] = "用法: <color=#90e0ef>/site preview <预设名></color> 或直接扔出场地信标。",
+                ["HelpHeader"] = "<color=#7bf1a8>=== CatBuildSites 自定义场地 ===</color>",
+                ["HelpList"] = "• <color=#ffd166>/site list</color> — 查看所有可用场地预设",
+                ["HelpPreview"] = "• <color=#ffd166>/site preview <预设名></color> — 预览落点与朝向（或直接扔出信标）",
+                ["HelpAdjust"] = "• <color=#ffd166>/site rot <角度></color> / <color=#ffd166>/site height <±米></color> / <color=#ffd166>/site move</color> — 微调预览",
+                ["HelpConfirm"] = "• <color=#ffd166>/site confirm</color> / <color=#ffd166>/site cancel</color> — 确认落地 / 取消预览",
+                ["HelpReclaim"] = "• <color=#ffd166>/site reclaim</color> — 空场地一键收回并退还信标",
+                ["HelpUp"] = "• <color=#ffd166>/site up</color> — 快捷传送到你的空中场地",
+                ["HelpAdmin"] = "<color=#90e0ef>[管理员]</color> /spawnsite <预设> | /killsite | /killallsites | /givesite <预设> [玩家]",
+                ["HelpEditor"] = "<color=#90e0ef>[编辑器]</color> /site add <零件> | pick | nudge x y z | spin rx ry rz | clone [x y z] | del | editclear | export <新预设名>",
+                ["EditorAvailableParts"] = "<color=#ffd166>[编辑器]</color> 可用零件: <color=#90e0ef>{0}</color>\n用法: /site add <零件名>",
+                ["EditorCleared"] = "<color=#7bf1a8>[编辑器]</color> 已清空本次编辑摆放的临时零件。",
+                ["EditorExportUsage"] = "<color=#ffd166>用法:</color> /site export <预设ID> [radius=30] [sky|sea|ground]",
+                ["ExportNoParts"] = "<color=#ff6b6b>[蓝图导出]</color> 半径 {0:F0}m 内未检测到可导出的场地零件。",
+                ["ExportSaved"] = "<color=#7bf1a8>[蓝图导出]</color> 已保存预设 <color=#ffd166>{0}</color>（共 {1} 个零件）-> <color=#90e0ef>{0}.json</color>！",
+                ["EditorSpawnFailed"] = "<color=#ff6b6b>[编辑器]</color> 生成零件失败。",
+                ["EditorPartSpawned"] = "<color=#7bf1a8>[编辑器]</color> 已生成并选中 <color=#ffd166>{0}</color> @ {1}。可用 /site nudge / spin / clone / del 微调。",
+                ["EditorNoHit"] = "<color=#ffd166>[编辑器]</color> 准星未命中任何零件。",
+                ["EditorPicked"] = "<color=#7bf1a8>[编辑器]</color> 已选中 <color=#ffd166>{0}</color> @ {1} | Rot {2:F0}。",
+                ["EditorNeedPick"] = "<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。",
+                ["EditorMoved"] = "<color=#7bf1a8>[编辑器]</color> 已移动 <color=#ffd166>{0}</color> -> {1}",
+                ["EditorRotated"] = "<color=#7bf1a8>[编辑器]</color> 已旋转 <color=#ffd166>{0}</color> -> {1:F0}",
+                ["EditorCloneFailed"] = "<color=#ff6b6b>[编辑器]</color> 复制失败。",
+                ["EditorCloned"] = "<color=#7bf1a8>[编辑器]</color> 已复制 <color=#ffd166>{0}</color> -> {1}。",
+                ["EditorNoSelection"] = "<color=#ffd166>[编辑器]</color> 未选中任何零件。",
+                ["EditorDeleted"] = "<color=#7bf1a8>[编辑器]</color> 已删除零件 <color=#ffd166>{0}</color>。"
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
+                ["DataLoadFailed"] = "<color=#ff6b6b>[BuildSites]</color> Save file failed to load; plugin paused to protect data. Contact an admin.",
                 ["NoPermission"] = "<color=#ff6b6b>[BuildSites]</color> You don't have permission for this command.",
+                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[BuildSites]</color> Build site components cannot be removed with RemoverTool. Use /site reclaim on an empty site.",
+                ["CannotModifyBeacon"] = "<color=#ff6b6b>[BuildSites]</color> Site beacons cannot be recycled or reskinned.",
+                ["InvalidNumber"] = "<color=#ff6b6b>[BuildSites]</color> Invalid numeric value.",
+                ["BeaconItemName"] = "[Site Beacon] {0}",
                 ["PresetNotFound"] = "<color=#ff6b6b>[BuildSites]</color> Preset <color=#ffd166>{0}</color> not found. Use <color=#7bf1a8>/site list</color>.",
                 ["MaxSitesReached"] = "<color=#ff6b6b>[BuildSites]</color> You reached the personal limit ({0} site(s)). Reclaim an empty site with <color=#ffd166>/site reclaim</color> first.",
                 ["NoBeaconItem"] = "<color=#ff6b6b>[BuildSites]</color> You do not have a <color=#ffd166>{0}</color> site beacon in your inventory.",
                 ["PreviewStarted"] = "<color=#7bf1a8>[Site Preview]</color> <color=#ffd166>{0}</color> | Pos {1} | Yaw {2:F0}°\nAdjust: <color=#90e0ef>/site rot <deg></color> / <color=#90e0ef>/site height <±m></color> / <color=#90e0ef>/site move</color>\nConfirm: <color=#7bf1a8>/site confirm</color> | Cancel: <color=#ff6b6b>/site cancel</color>",
+                ["PreviewRotated"] = "<color=#7bf1a8>[Preview]</color> Yaw adjusted to <color=#ffd166>{0:F0}°</color>. Type <color=#7bf1a8>/site confirm</color> to place.",
+                ["PreviewHeightAdjusted"] = "<color=#7bf1a8>[Preview]</color> Altitude adjusted to <color=#ffd166>Y={0:F1}m</color>.",
+                ["PreviewMoved"] = "<color=#7bf1a8>[Preview]</color> Target moved to {0}.",
                 ["PreviewInvalid"] = "<color=#ff6b6b>[Invalid Spot]</color> {0}",
                 ["PreviewNone"] = "<color=#ffd166>[BuildSites]</color> No active preview. Throw a site beacon or run <color=#7bf1a8>/site preview <preset></color>.",
                 ["PreviewCancelled"] = "<color=#ffd166>[BuildSites]</color> Preview cancelled.",
@@ -284,6 +342,10 @@ namespace Carbon.Plugins
                 ["AllSitesKilled"] = "<color=#7bf1a8>[BuildSites]</color> Removed all {0} sites ({1} entities).",
                 ["BeaconGiven"] = "<color=#7bf1a8>[BuildSites]</color> Gave {1}x <color=#90e0ef>{2}</color> beacon to <color=#ffd166>{0}</color>.",
                 ["BeaconReceived"] = "<color=#7bf1a8>[Site Beacon]</color> Received <color=#ffd166>{0}</color> beacon! Throw it or use <color=#90e0ef>/site preview {1}</color> to preview and place.",
+                ["GiveSiteUsage"] = "<color=#ffd166>Usage:</color> /givesite <preset> [player/SteamID] [amount]",
+                ["TargetNotFound"] = "<color=#ff6b6b>[BuildSites]</color> Target player not found.",
+                ["SitesRespawned"] = "<color=#7bf1a8>[BuildSites]</color> Auto-spawn complete: added {0} site(s).",
+                ["SitePresetsReloaded"] = "<color=#7bf1a8>[BuildSites]</color> Reloaded {0} preset(s).",
                 ["NoSiteInSight"] = "<color=#ffd166>[BuildSites]</color> No build site entity in crosshair.",
                 ["SkyAccessDisabled"] = "<color=#ff6b6b>[BuildSites]</color> Quick sky teleport is disabled on this server.",
                 ["SkyAccessCooldown"] = "<color=#ffd166>[BuildSites]</color> Cooldown active: {0:F0}s remaining.",
@@ -294,13 +356,126 @@ namespace Carbon.Plugins
                 ["ErrBuilding"] = "Too close to another player's base (min {0:F0}m).",
                 ["ErrNeedWater"] = "Sea sites must be placed over open water.",
                 ["ErrNeedLand"] = "Ground sites must be placed on dry land.",
-                ["ErrSkyHeight"] = "Sky altitude must be between {0:F0}m and {1:F0}m."
+                ["ErrSkyHeight"] = "Sky altitude must be between {0:F0}m and {1:F0}m.",
+                ["ErrSurfaceHeight"] = "Height offset relative to terrain/water must be between {0:F0}m and {1:F0}m.",
+                ["ListHeader"] = "<color=#7bf1a8>=== Available Build Site Presets ===</color>",
+                ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} parts)",
+                ["ListFooter"] = "Usage: <color=#90e0ef>/site preview <preset></color> or throw a site beacon.",
+                ["HelpHeader"] = "<color=#7bf1a8>=== CatBuildSites Custom Sites ===</color>",
+                ["HelpList"] = "• <color=#ffd166>/site list</color> — List available site presets",
+                ["HelpPreview"] = "• <color=#ffd166>/site preview <preset></color> — Preview placement (or throw beacon)",
+                ["HelpAdjust"] = "• <color=#ffd166>/site rot <deg></color> / <color=#ffd166>/site height <±m></color> / <color=#ffd166>/site move</color> — Adjust preview",
+                ["HelpConfirm"] = "• <color=#ffd166>/site confirm</color> / <color=#ffd166>/site cancel</color> — Confirm or cancel placement",
+                ["HelpReclaim"] = "• <color=#ffd166>/site reclaim</color> — Reclaim an empty site and refund beacon",
+                ["HelpUp"] = "• <color=#ffd166>/site up</color> — Teleport to your sky site",
+                ["HelpAdmin"] = "<color=#90e0ef>[Admin]</color> /spawnsite <preset> | /killsite | /killallsites | /givesite <preset> [player]",
+                ["HelpEditor"] = "<color=#90e0ef>[Editor]</color> /site add <part> | pick | nudge x y z | spin rx ry rz | clone [x y z] | del | editclear | export <id>",
+                ["EditorAvailableParts"] = "<color=#ffd166>[Editor]</color> Available parts: <color=#90e0ef>{0}</color>\nUsage: /site add <part>",
+                ["EditorCleared"] = "<color=#7bf1a8>[Editor]</color> Cleared temporary editor parts.",
+                ["EditorExportUsage"] = "<color=#ffd166>Usage:</color> /site export <presetId> [radius=30] [sky|sea|ground]",
+                ["ExportNoParts"] = "<color=#ff6b6b>[Export]</color> No exportable site parts found within {0:F0}m.",
+                ["ExportSaved"] = "<color=#7bf1a8>[Export]</color> Saved preset <color=#ffd166>{0}</color> ({1} parts) -> <color=#90e0ef>{0}.json</color>!",
+                ["EditorSpawnFailed"] = "<color=#ff6b6b>[Editor]</color> Failed to spawn part.",
+                ["EditorPartSpawned"] = "<color=#7bf1a8>[Editor]</color> Spawned and selected <color=#ffd166>{0}</color> @ {1}. Adjust with /site nudge / spin / clone / del.",
+                ["EditorNoHit"] = "<color=#ffd166>[Editor]</color> No part in crosshair.",
+                ["EditorPicked"] = "<color=#7bf1a8>[Editor]</color> Selected <color=#ffd166>{0}</color> @ {1} | Rot {2:F0}.",
+                ["EditorNeedPick"] = "<color=#ffd166>[Editor]</color> Aim at a part or run /site pick first.",
+                ["EditorMoved"] = "<color=#7bf1a8>[Editor]</color> Moved <color=#ffd166>{0}</color> -> {1}",
+                ["EditorRotated"] = "<color=#7bf1a8>[Editor]</color> Rotated <color=#ffd166>{0}</color> -> {1:F0}",
+                ["EditorCloneFailed"] = "<color=#ff6b6b>[Editor]</color> Clone failed.",
+                ["EditorCloned"] = "<color=#7bf1a8>[Editor]</color> Cloned <color=#ffd166>{0}</color> -> {1}.",
+                ["EditorNoSelection"] = "<color=#ffd166>[Editor]</color> No part selected.",
+                ["EditorDeleted"] = "<color=#7bf1a8>[Editor]</color> Deleted part <color=#ffd166>{0}</color>."
             }, this, "en");
+
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["DataLoadFailed"] = "<color=#ff6b6b>[Площадки]</color> Ошибка загрузки сохранения; плагин приостановлен для защиты данных. Обратитесь к администратору.",
+                ["NoPermission"] = "<color=#ff6b6b>[Площадки]</color> У вас нет прав для этой команды.",
+                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[Площадки]</color> Компоненты площадки нельзя удалить через RemoverTool. Для пустой площадки используйте /site reclaim.",
+                ["CannotModifyBeacon"] = "<color=#ff6b6b>[Площадки]</color> Маяк площадки нельзя переработать или перекрасить.",
+                ["InvalidNumber"] = "<color=#ff6b6b>[Площадки]</color> Некорректное число.",
+                ["BeaconItemName"] = "[Маяк площадки] {0}",
+                ["PresetNotFound"] = "<color=#ff6b6b>[Площадки]</color> Пресет <color=#ffd166>{0}</color> не найден. Список: <color=#7bf1a8>/site list</color>.",
+                ["MaxSitesReached"] = "<color=#ff6b6b>[Площадки]</color> Достигнут лимит площадок ({0}). Сначала верните пустую площадку через <color=#ffd166>/site reclaim</color>.",
+                ["NoBeaconItem"] = "<color=#ff6b6b>[Площадки]</color> В инвентаре нет маяка <color=#ffd166>{0}</color>.",
+                ["PreviewStarted"] = "<color=#7bf1a8>[Предпросмотр]</color> <color=#ffd166>{0}</color> | Коорд. {1} | Угол {2:F0}°\nНастройка: <color=#90e0ef>/site rot <угол></color> / <color=#90e0ef>/site height <±м></color> / <color=#90e0ef>/site move</color>\nПодтвердить: <color=#7bf1a8>/site confirm</color> | Отмена: <color=#ff6b6b>/site cancel</color>",
+                ["PreviewRotated"] = "<color=#7bf1a8>[Предпросмотр]</color> Поворот: <color=#ffd166>{0:F0}°</color>. Подтвердить: <color=#7bf1a8>/site confirm</color>.",
+                ["PreviewHeightAdjusted"] = "<color=#7bf1a8>[Предпросмотр]</color> Высота изменена: <color=#ffd166>Y={0:F1}m</color>.",
+                ["PreviewMoved"] = "<color=#7bf1a8>[Предпросмотр]</color> Точка перенесена в {0}.",
+                ["PreviewInvalid"] = "<color=#ff6b6b>[Недоступное место]</color> {0}",
+                ["PreviewNone"] = "<color=#ffd166>[Площадки]</color> Нет активного предпросмотра. Бросьте маяк или введите <color=#7bf1a8>/site preview <пресет></color>.",
+                ["PreviewCancelled"] = "<color=#ffd166>[Площадки]</color> Предпросмотр отменён.",
+                ["SiteSpawned"] = "<color=#7bf1a8>[Площадки]</color> <color=#ffd166>{0}</color> создана в {1}! Можно строить.",
+                ["SiteReclaimed"] = "<color=#7bf1a8>[Площадки]</color> Площадка <color=#ffd166>{0}</color> убрана, маяк возвращён в инвентарь.",
+                ["ReclaimNotEmpty"] = "<color=#ff6b6b>[Площадки]</color> Нельзя убрать: на площадке остались постройки или предметы ({0} шт.).",
+                ["ReclaimDisabled"] = "<color=#ff6b6b>[Площадки]</color> Самостоятельный возврат площадок отключён.",
+                ["ReclaimNoSite"] = "<color=#ffd166>[Площадки]</color> Не найдено вашей площадки для возврата.",
+                ["SiteKilled"] = "<color=#7bf1a8>[Площадки]</color> Площадка <color=#ffd166>{0}</color> удалена ({1} объектов).",
+                ["AllSitesKilled"] = "<color=#7bf1a8>[Площадки]</color> Удалены все площадки: {0} ({1} объектов).",
+                ["BeaconGiven"] = "<color=#7bf1a8>[Площадки]</color> Выдано {1}x <color=#90e0ef>{2}</color> игроку <color=#ffd166>{0}</color>.",
+                ["BeaconReceived"] = "<color=#7bf1a8>[Маяк площадки]</color> Получен маяк <color=#ffd166>{0}</color>! Бросьте его или введите <color=#90e0ef>/site preview {1}</color>.",
+                ["GiveSiteUsage"] = "<color=#ffd166>Использование:</color> /givesite <пресет> [игрок/SteamID] [кол-во]",
+                ["TargetNotFound"] = "<color=#ff6b6b>[Площадки]</color> Игрок не найден.",
+                ["SitesRespawned"] = "<color=#7bf1a8>[Площадки]</color> Автогенерация завершена: добавлено {0} площадок.",
+                ["SitePresetsReloaded"] = "<color=#7bf1a8>[Площадки]</color> Перезагружено пресетов: {0}.",
+                ["NoSiteInSight"] = "<color=#ffd166>[Площадки]</color> В прицеле нет объекта площадки.",
+                ["SkyAccessDisabled"] = "<color=#ff6b6b>[Площадки]</color> Быстрый телепорт на небесный остров отключён.",
+                ["SkyAccessCooldown"] = "<color=#ffd166>[Площадки]</color> Перезарядка: подождите {0:F0} сек.",
+                ["SkyAccessDone"] = "<color=#7bf1a8>[Площадки]</color> Вы перемещены на небесную площадку <color=#ffd166>{0}</color>.",
+                ["SkyAccessNone"] = "<color=#ffd166>[Площадки]</color> У вас нет небесной площадки.",
+                ["ErrMonument"] = "Слишком близко к РТ или мирной зоне (мин. {0:F0}м).",
+                ["ErrOtherSite"] = "Слишком близко к другой площадке (мин. {0:F0}м).",
+                ["ErrBuilding"] = "Слишком близко к чужой постройке или шкафу (мин. {0:F0}м).",
+                ["ErrNeedWater"] = "Морская площадка должна располагаться над открытой водой.",
+                ["ErrNeedLand"] = "Наземная площадка должна располагаться на суше.",
+                ["ErrSkyHeight"] = "Высота небесной площадки должна быть от {0:F0}м до {1:F0}м.",
+                ["ErrSurfaceHeight"] = "Смещение по высоте относительно земли/воды должно быть от {0:F0}м до {1:F0}м.",
+                ["ListHeader"] = "<color=#7bf1a8>=== Доступные пресеты площадок ===</color>",
+                ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} дет.)",
+                ["ListFooter"] = "Используйте: <color=#90e0ef>/site preview <пресет></color> или бросьте маяк.",
+                ["HelpHeader"] = "<color=#7bf1a8>=== CatBuildSites Строительные площадки ===</color>",
+                ["HelpList"] = "• <color=#ffd166>/site list</color> — Список доступных пресетов",
+                ["HelpPreview"] = "• <color=#ffd166>/site preview <пресет></color> — Предпросмотр (или бросьте маяк)",
+                ["HelpAdjust"] = "• <color=#ffd166>/site rot <угол></color> / <color=#ffd166>/site height <±м></color> / <color=#ffd166>/site move</color> — Настройка",
+                ["HelpConfirm"] = "• <color=#ffd166>/site confirm</color> / <color=#ffd166>/site cancel</color> — Подтвердить / отменить",
+                ["HelpReclaim"] = "• <color=#ffd166>/site reclaim</color> — Убрать пустую площадку и вернуть маяк",
+                ["HelpUp"] = "• <color=#ffd166>/site up</color> — Телепорт на вашу небесную площадку",
+                ["HelpAdmin"] = "<color=#90e0ef>[Админ]</color> /spawnsite <пресет> | /killsite | /killallsites | /givesite <пресет> [игрок]",
+                ["HelpEditor"] = "<color=#90e0ef>[Редактор]</color> /site add <деталь> | pick | nudge x y z | spin rx ry rz | clone [x y z] | del | editclear | export <id>",
+                ["EditorAvailableParts"] = "<color=#ffd166>[Редактор]</color> Доступные детали: <color=#90e0ef>{0}</color>\nИспользование: /site add <деталь>",
+                ["EditorCleared"] = "<color=#7bf1a8>[Редактор]</color> Временные детали редактора очищены.",
+                ["EditorExportUsage"] = "<color=#ffd166>Использование:</color> /site export <id> [radius=30] [sky|sea|ground]",
+                ["ExportNoParts"] = "<color=#ff6b6b>[Экспорт]</color> В радиусе {0:F0}м не найдено деталей для экспорта.",
+                ["ExportSaved"] = "<color=#7bf1a8>[Экспорт]</color> Сохранён пресет <color=#ffd166>{0}</color> ({1} дет.) -> <color=#90e0ef>{0}.json</color>!",
+                ["EditorSpawnFailed"] = "<color=#ff6b6b>[Редактор]</color> Не удалось создать деталь.",
+                ["EditorPartSpawned"] = "<color=#7bf1a8>[Редактор]</color> Создано и выбрано <color=#ffd166>{0}</color> @ {1}. Используйте /site nudge / spin / clone / del.",
+                ["EditorNoHit"] = "<color=#ffd166>[Редактор]</color> В прицеле нет детали.",
+                ["EditorPicked"] = "<color=#7bf1a8>[Редактор]</color> Выбрано <color=#ffd166>{0}</color> @ {1} | Rot {2:F0}.",
+                ["EditorNeedPick"] = "<color=#ffd166>[Редактор]</color> Сначала наведите прицел или введите /site pick.",
+                ["EditorMoved"] = "<color=#7bf1a8>[Редактор]</color> Перемещено <color=#ffd166>{0}</color> -> {1}",
+                ["EditorRotated"] = "<color=#7bf1a8>[Редактор]</color> Повёрнуто <color=#ffd166>{0}</color> -> {1:F0}",
+                ["EditorCloneFailed"] = "<color=#ff6b6b>[Редактор]</color> Не удалось клонировать.",
+                ["EditorCloned"] = "<color=#7bf1a8>[Редактор]</color> Клонировано <color=#ffd166>{0}</color> -> {1}.",
+                ["EditorNoSelection"] = "<color=#ffd166>[Редактор]</color> Ничего не выбрано.",
+                ["EditorDeleted"] = "<color=#7bf1a8>[Редактор]</color> Удалена деталь <color=#ffd166>{0}</color>."
+            }, this, "ru");
+        }
+
+        private string ResolveLang(string userId)
+        {
+            if (string.IsNullOrEmpty(userId)) return "en";
+            string code = lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+            return "en";
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
             string raw = lang.GetMessage(key, this, player != null ? player.UserIDString : null);
+            if (string.IsNullOrEmpty(raw) || raw == key)
+                raw = lang.GetMessage(key, this, null);
             return args != null && args.Length > 0 ? string.Format(raw, args) : raw;
         }
 
@@ -358,24 +533,40 @@ namespace Carbon.Plugins
             if (player == null) return;
             CancelPreview(player.userID);
             ClearEditorSession(player.userID);
+            _skyAccessCooldowns.Remove(player.userID);
         }
 
         private void Unload()
         {
-            _saveTimer?.Destroy();
-            _saveTimer = null;
+            try
+            {
+                _saveTimer?.Destroy();
+                _saveTimer = null;
 
-            foreach (var kv in _previews.Values.ToArray())
-                kv.DrawTimer?.Destroy();
-            _previews.Clear();
+                foreach (var kv in _previews.Values.ToArray())
+                    kv.DrawTimer?.Destroy();
+                _previews.Clear();
 
-            foreach (var uid in _editors.Keys.ToArray())
-                ClearEditorSession(uid);
-            _editors.Clear();
+                foreach (var uid in _editors.Keys.ToArray())
+                    ClearEditorSession(uid);
+                _editors.Clear();
+            }
+            finally
+            {
+                try
+                {
+                    if (_dataDirty) SaveDatabase();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Failed saving CatBuildSites database on Unload: " + ex.Message);
+                }
 
-            if (_dataDirty) SaveDatabase();
-            _siteEntityIds.Clear();
-            _entityToSiteId.Clear();
+                _siteEntityIds.Clear();
+                _entityToSiteId.Clear();
+                _skyAccessCooldowns.Clear();
+                _queuedBeaconEntities.Clear();
+            }
         }
 
         #endregion
@@ -433,21 +624,143 @@ namespace Carbon.Plugins
             }
         }
 
+        private bool IsProtectedSiteOrEditorEntity(BaseEntity entity)
+        {
+            if (entity == null || entity.net == null) return false;
+            ulong id = entity.net.ID.Value;
+            if (_entityToSiteId.ContainsKey(id) || _siteEntityIds.Contains(id))
+                return true;
+
+            if (_editors.Count > 0)
+            {
+                foreach (var ed in _editors.Values)
+                {
+                    if (ed.Entities.Contains(entity))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private object canRemove(BasePlayer player, BaseEntity entity)
+        {
+            if (_entityToSiteId.Count == 0 && _siteEntityIds.Count == 0 && _editors.Count == 0) return null;
+            if (!IsProtectedSiteOrEditorEntity(entity)) return null;
+            return Msg(player, "CannotRemoveSiteEntity");
+        }
+
+        private object CanAdminRemove(BasePlayer player, BaseEntity entity)
+        {
+            if (_entityToSiteId.Count == 0 && _siteEntityIds.Count == 0 && _editors.Count == 0) return null;
+            if (!IsProtectedSiteOrEditorEntity(entity)) return null;
+            return Msg(player, "CannotRemoveSiteEntity");
+        }
+
+        private bool IsBeaconItem(Item item)
+        {
+            if (item == null || item.skin == 0UL || item.info == null) return false;
+            if (item.info.shortname != _config.BeaconItemShortname) return false;
+            if (FindPresetBySkin(item.skin) != null) return true;
+            return _config.BeaconSkinBase > 0UL
+                && item.skin >= _config.BeaconSkinBase
+                && item.skin < _config.BeaconSkinBase + 10000UL;
+        }
+
+        private object CanRecycle(Recycler recycler, Item item)
+        {
+            return IsBeaconItem(item) ? (object)false : null;
+        }
+
+        private object CanBeRecycled(Item item, Recycler recycler)
+        {
+            return IsBeaconItem(item) ? (object)false : null;
+        }
+
+        private object OnItemRecycle(Item item, Recycler recycler)
+        {
+            return IsBeaconItem(item) ? (object)false : null;
+        }
+
+        private object OnItemSkinChange(int skinId, Item item, RepairBench bench, BasePlayer player)
+        {
+            if (IsBeaconItem(item) || (skinId != 0 && FindPresetBySkin((ulong)(uint)skinId) != null))
+            {
+                if (player != null)
+                    player.ChatMessage(Msg(player, "CannotModifyBeacon"));
+                return false;
+            }
+            return null;
+        }
+
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity, ThrownWeapon item)
         {
-            if (_dataLoadFailed || player == null || item == null) return;
-            var active = item.GetItem();
-            if (active == null || active.skin == 0) return;
+            HandleBeaconThrowOrDrop(player, entity, item);
+        }
 
-            var preset = FindPresetBySkin(active.skin);
+        private void OnExplosiveDropped(BasePlayer player, BaseEntity entity)
+        {
+            HandleBeaconThrowOrDrop(player, entity, player?.GetHeldEntity() as ThrownWeapon);
+        }
+
+        private void HandleBeaconThrowOrDrop(BasePlayer player, BaseEntity entity, ThrownWeapon weapon)
+        {
+            if (player == null) return;
+
+            ulong skin = entity != null && entity.skinID != 0UL
+                ? entity.skinID
+                : (weapon?.GetItem()?.skin ?? player.GetActiveItem()?.skin ?? 0UL);
+            if (skin == 0UL) return;
+
+            SitePreset preset = FindPresetBySkin(skin);
             if (preset == null) return;
 
-            // Cancel the thrown flare entity cleanly and refund the beacon item so the player can preview first
-            if (entity != null && !entity.IsDestroyed)
-                entity.Kill();
+            ulong netId = entity?.net != null ? entity.net.ID.Value : 0UL;
+            if (netId != 0UL && !_queuedBeaconEntities.Add(netId))
+                return;
 
-            GiveBeaconItem(player, preset, 1, silent: true);
-            StartPreviewForPlayer(player, preset, requiresBeacon: true);
+            if (entity != null)
+            {
+                entity.CancelInvoke();
+                if (!entity.IsDestroyed)
+                    entity.Kill();
+            }
+
+            ulong userId = player.userID;
+            NextTick(() =>
+            {
+                if (netId != 0UL)
+                    _queuedBeaconEntities.Remove(netId);
+
+                if (entity != null && !entity.IsDestroyed)
+                {
+                    entity.CancelInvoke();
+                    entity.Kill();
+                }
+
+                BasePlayer target = player != null && player.IsConnected
+                    ? player
+                    : (BasePlayer.FindByID(userId) ?? BasePlayer.FindSleeping(userId));
+                if (target != null)
+                    GiveBeaconItem(target, preset, 1, silent: true);
+
+                if (target == null || !target.IsConnected)
+                    return;
+
+                if (_dataLoadFailed)
+                {
+                    target.ChatMessage(Msg(target, "DataLoadFailed"));
+                    return;
+                }
+
+                if (!CanUse(target))
+                {
+                    target.ChatMessage(Msg(target, "NoPermission"));
+                    return;
+                }
+
+                StartPreviewForPlayer(target, preset, requiresBeacon: true);
+            });
         }
 
         #endregion
@@ -829,6 +1142,7 @@ namespace Carbon.Plugins
                         continue;
                     }
 
+                    ent.OwnerID = 0UL;
                     StabilizeEntity(ent, rec.ForceRepaired, rec.FreezeBalloon, rec.PoweredLight);
                     _siteEntityIds.Add(rec.NetId);
                     _entityToSiteId[rec.NetId] = site.SiteId;
@@ -938,9 +1252,36 @@ namespace Carbon.Plugins
 
         #region Placement Validation & Spawning
 
+        private static bool IsSameOrTeammate(ulong userA, ulong userB)
+        {
+            if (userA == 0UL || userB == 0UL) return false;
+            if (userA == userB) return true;
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(userA);
+            return team?.members != null && team.members.Contains(userB);
+        }
+
+        private static bool IsFriendlyBuildingEntity(BasePlayer player, BaseEntity entity)
+        {
+            if (player == null || entity == null) return false;
+            if (entity is BuildingPrivlidge tc)
+                return tc.IsAuthed(player) || IsSameOrTeammate(player.userID, tc.OwnerID);
+
+            BuildingPrivlidge blockTc = entity.GetBuildingPrivilege();
+            if (blockTc != null)
+                return blockTc.IsAuthed(player) || IsSameOrTeammate(player.userID, blockTc.OwnerID);
+
+            return entity.OwnerID != 0UL && IsSameOrTeammate(player.userID, entity.OwnerID);
+        }
+
         private bool ValidateSitePlacement(BasePlayer player, SitePreset preset, Vector3 origin, bool isAdmin, out string errorMsg)
         {
             errorMsg = null;
+
+            if (!IsFiniteVector(origin))
+            {
+                errorMsg = Msg(player, "InvalidNumber");
+                return false;
+            }
 
             float terrainY = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(origin) : 0f;
             float waterY = TerrainMeta.WaterMap != null ? TerrainMeta.WaterMap.GetHeight(origin) : 0f;
@@ -962,6 +1303,13 @@ namespace Carbon.Plugins
                     errorMsg = Msg(player, "ErrNeedWater");
                     return false;
                 }
+
+                float relWaterY = origin.y - waterY;
+                if (!isAdmin && (relWaterY < _config.MinSurfaceAltitudeOffset || relWaterY > _config.MaxSurfaceAltitudeOffset))
+                {
+                    errorMsg = Msg(player, "ErrSurfaceHeight", _config.MinSurfaceAltitudeOffset, _config.MaxSurfaceAltitudeOffset);
+                    return false;
+                }
             }
             else
             {
@@ -970,11 +1318,18 @@ namespace Carbon.Plugins
                     errorMsg = Msg(player, "ErrNeedLand");
                     return false;
                 }
+
+                float relTerrainY = origin.y - terrainY;
+                if (!isAdmin && (relTerrainY < _config.MinSurfaceAltitudeOffset || relTerrainY > _config.MaxSurfaceAltitudeOffset))
+                {
+                    errorMsg = Msg(player, "ErrSurfaceHeight", _config.MinSurfaceAltitudeOffset, _config.MaxSurfaceAltitudeOffset);
+                    return false;
+                }
             }
 
             if (isAdmin) return true;
 
-            // Check monuments
+            // Check monuments (2D XZ)
             if (_config.MinDistanceFromMonuments > 0f && _monumentPositions.Count > 0)
             {
                 float minSq = _config.MinDistanceFromMonuments * _config.MinDistanceFromMonuments;
@@ -990,7 +1345,7 @@ namespace Carbon.Plugins
                 }
             }
 
-            // Check other build sites
+            // Check other build sites (2D XZ)
             if (_config.MinDistanceFromOtherSites > 0f)
             {
                 float minSq = _config.MinDistanceFromOtherSites * _config.MinDistanceFromOtherSites;
@@ -1005,27 +1360,39 @@ namespace Carbon.Plugins
                 }
             }
 
-            // Check existing player buildings / TCs
+            // Check existing player buildings / TCs using 2D XZ horizontal distance across the full vertical column
             if (_config.MinDistanceFromPlayerBuildings > 0f)
             {
-                var hits = Facepunch.Pool.Get<List<BaseEntity>>();
-                try
+                float min2D = _config.MinDistanceFromPlayerBuildings;
+                float minOwn3D = Mathf.Max(12f, preset.FootprintRadius + 4f);
+                Vector2 originXZ = new Vector2(origin.x, origin.z);
+                Vector3 colBottom = new Vector3(origin.x, Mathf.Min(terrainY, waterY) - 40f, origin.z);
+                Vector3 colTop = new Vector3(origin.x, Mathf.Max(_config.MaxSkyAltitude, origin.y) + 100f, origin.z);
+                Collider[] cols = Physics.OverlapCapsule(
+                    colBottom,
+                    colTop,
+                    min2D + 4f,
+                    LayerMask.GetMask("Construction", "Deployed"),
+                    QueryTriggerInteraction.Ignore);
+
+                for (int i = 0; i < cols.Length; i++)
                 {
-                    Vis.Entities(origin, _config.MinDistanceFromPlayerBuildings, hits, LayerMask.GetMask("Construction", "Deployed"));
-                    foreach (var h in hits)
+                    Collider col = cols[i];
+                    if (col == null) continue;
+                    BaseEntity h = col.ToBaseEntity();
+                    if (h == null || h.IsDestroyed || h.net == null) continue;
+                    if (_siteEntityIds.Contains(h.net.ID.Value)) continue;
+                    if (!(h is BuildingBlock) && !(h is BuildingPrivlidge)) continue;
+
+                    Vector3 hp = h.transform.position;
+                    float dist2D = Vector2.Distance(originXZ, new Vector2(hp.x, hp.z));
+                    if (dist2D >= min2D) continue;
+
+                    if (!IsFriendlyBuildingEntity(player, h) || Vector3.Distance(origin, hp) < minOwn3D)
                     {
-                        if (h == null || h.IsDestroyed || h.net == null) continue;
-                        if (_siteEntityIds.Contains(h.net.ID.Value)) continue;
-                        if (h is BuildingBlock || h is BuildingPrivlidge)
-                        {
-                            errorMsg = Msg(player, "ErrBuilding", _config.MinDistanceFromPlayerBuildings);
-                            return false;
-                        }
+                        errorMsg = Msg(player, "ErrBuilding", _config.MinDistanceFromPlayerBuildings);
+                        return false;
                     }
-                }
-                finally
-                {
-                    Facepunch.Pool.FreeUnmanaged(ref hits);
                 }
             }
 
@@ -1062,7 +1429,7 @@ namespace Carbon.Plugins
                 }
 
                 ent.enableSaving = true;
-                ent.OwnerID = ownerId;
+                ent.OwnerID = 0UL;
                 if (part.Skin != 0) ent.skinID = part.Skin;
 
                 if (ent is BuildingBlock bb)
@@ -1289,19 +1656,24 @@ namespace Carbon.Plugins
             return FindBeaconItem(player, skinId) != null;
         }
 
+        private Item FindBeaconInContainer(ItemContainer container, ulong skinId)
+        {
+            if (container?.itemList == null) return null;
+            for (int i = 0; i < container.itemList.Count; i++)
+            {
+                Item it = container.itemList[i];
+                if (it != null && it.info != null && it.info.shortname == _config.BeaconItemShortname && it.skin == skinId)
+                    return it;
+            }
+            return null;
+        }
+
         private Item FindBeaconItem(BasePlayer player, ulong skinId)
         {
             if (player?.inventory == null) return null;
-            foreach (var container in new[] { player.inventory.containerBelt, player.inventory.containerMain })
-            {
-                if (container == null) continue;
-                foreach (var it in container.itemList)
-                {
-                    if (it != null && it.info.shortname == _config.BeaconItemShortname && it.skin == skinId)
-                        return it;
-                }
-            }
-            return null;
+            return FindBeaconInContainer(player.inventory.containerBelt, skinId)
+                ?? FindBeaconInContainer(player.inventory.containerMain, skinId)
+                ?? FindBeaconInContainer(player.inventory.GetBackpackWithInventory()?.contents, skinId);
         }
 
         private bool ConsumeBeaconItem(BasePlayer player, ulong skinId)
@@ -1314,6 +1686,7 @@ namespace Carbon.Plugins
 
         private bool GiveBeaconItem(BasePlayer player, SitePreset preset, int amount, bool silent = false)
         {
+            if (player == null) return false;
             var def = ItemManager.FindItemDefinition(_config.BeaconItemShortname);
             if (def == null)
             {
@@ -1322,10 +1695,16 @@ namespace Carbon.Plugins
             }
             var item = ItemManager.Create(def, amount, preset.BeaconSkinId);
             if (item == null) return false;
-            item.name = $"[场地信标] {preset.DisplayName}";
-            if (!player.inventory.GiveItem(item))
+            item.name = Msg(player, "BeaconItemName", preset.DisplayName);
+
+            ItemContainer wearBackpack = player.inventory?.GetBackpackWithInventory()?.contents;
+            bool given = player.inventory != null && (
+                player.inventory.GiveItem(item) ||
+                (wearBackpack != null && item.MoveToContainer(wearBackpack)));
+            if (!given)
                 item.Drop(player.GetDropPosition(), player.GetDropVelocity());
-            if (!silent)
+
+            if (!silent && player.IsConnected)
                 player.ChatMessage(Msg(player, "BeaconReceived", preset.DisplayName, preset.Id));
             return true;
         }
@@ -1347,9 +1726,10 @@ namespace Carbon.Plugins
         [ChatCommand("site")]
         private void CmdSite(BasePlayer player, string command, string[] args)
         {
+            if (player == null) return;
             if (_dataLoadFailed)
             {
-                player.ChatMessage("<color=#ff6b6b>[场地]</color> 存档读取失败，插件已暂停以保护原存档，请联系管理员检查日志。");
+                player.ChatMessage(Msg(player, "DataLoadFailed"));
                 return;
             }
             if (args == null || args.Length == 0)
@@ -1363,10 +1743,10 @@ namespace Carbon.Plugins
             {
                 case "list":
                 {
-                    var lines = new List<string> { "<color=#7bf1a8>=== 可用自定义场地预设 ===</color>" };
+                    var lines = new List<string> { Msg(player, "ListHeader") };
                     foreach (var p in _presets.Values)
-                        lines.Add($"• <color=#ffd166>{p.Id}</color> — {p.DisplayName} [{p.Category}] ({p.Parts.Count} 部件)");
-                    lines.Add("用法: <color=#90e0ef>/site preview <预设名></color> 或直接扔出场地信标。");
+                        lines.Add(Msg(player, "ListRow", p.Id, p.DisplayName, p.Category, p.Parts.Count));
+                    lines.Add(Msg(player, "ListFooter"));
                     player.ChatMessage(string.Join("\n", lines));
                     return;
                 }
@@ -1387,14 +1767,19 @@ namespace Carbon.Plugins
                 case "rot":
                 {
                     if (!_previews.TryGetValue(player.userID, out var s)) { player.ChatMessage(Msg(player, "PreviewNone")); return; }
-                    float delta = args.Length > 1 && float.TryParse(args[1], out float d) ? d : 45f;
+                    float delta = 45f;
+                    if (args.Length > 1 && (!TryParseFiniteFloat(args[1], out delta)))
+                    {
+                        player.ChatMessage(Msg(player, "InvalidNumber"));
+                        return;
+                    }
                     s.Yaw = (s.Yaw + delta) % 360f;
                     if (s.Yaw < 0f) s.Yaw += 360f;
                     s.ExpireTime = Time.realtimeSinceStartup + _config.PreviewDurationSeconds;
                     if (_presets.TryGetValue(s.PresetId, out var pr))
                     {
                         DrawPreviewVisual(player, s, pr);
-                        player.ChatMessage($"<color=#7bf1a8>[预览]</color> 朝向已调整为 <color=#ffd166>{s.Yaw:F0}°</color>。确认请输 <color=#7bf1a8>/site confirm</color>。");
+                        player.ChatMessage(Msg(player, "PreviewRotated", s.Yaw));
                     }
                     return;
                 }
@@ -1402,13 +1787,24 @@ namespace Carbon.Plugins
                 case "height":
                 {
                     if (!_previews.TryGetValue(player.userID, out var s)) { player.ChatMessage(Msg(player, "PreviewNone")); return; }
-                    float delta = args.Length > 1 && float.TryParse(args[1], out float d) ? d : 5f;
-                    s.Origin.y += delta;
+                    float delta = 5f;
+                    if (args.Length > 1 && (!TryParseFiniteFloat(args[1], out delta)))
+                    {
+                        player.ChatMessage(Msg(player, "InvalidNumber"));
+                        return;
+                    }
+                    float nextY = s.Origin.y + delta;
+                    if (float.IsNaN(nextY) || float.IsInfinity(nextY))
+                    {
+                        player.ChatMessage(Msg(player, "InvalidNumber"));
+                        return;
+                    }
+                    s.Origin.y = nextY;
                     s.ExpireTime = Time.realtimeSinceStartup + _config.PreviewDurationSeconds;
                     if (_presets.TryGetValue(s.PresetId, out var pr))
                     {
                         DrawPreviewVisual(player, s, pr);
-                        player.ChatMessage($"<color=#7bf1a8>[预览]</color> 高度已调整为 <color=#ffd166>Y={s.Origin.y:F1}m</color>。");
+                        player.ChatMessage(Msg(player, "PreviewHeightAdjusted", s.Origin.y));
                         if (!ValidateSitePlacement(player, pr, s.Origin, IsAdmin(player), out string err))
                             player.ChatMessage(Msg(player, "PreviewInvalid", err));
                     }
@@ -1423,7 +1819,7 @@ namespace Carbon.Plugins
                         s.Origin = GetAimPoint(player, pr);
                         s.ExpireTime = Time.realtimeSinceStartup + _config.PreviewDurationSeconds;
                         DrawPreviewVisual(player, s, pr);
-                        player.ChatMessage($"<color=#7bf1a8>[预览]</color> 落点已移至 {FormatPos(s.Origin)}。");
+                        player.ChatMessage(Msg(player, "PreviewMoved", FormatPos(s.Origin)));
                         if (!ValidateSitePlacement(player, pr, s.Origin, IsAdmin(player), out string err))
                             player.ChatMessage(Msg(player, "PreviewInvalid", err));
                     }
@@ -1440,10 +1836,27 @@ namespace Carbon.Plugins
 
                 case "confirm":
                 {
+                    if (!CanUse(player))
+                    {
+                        CancelPreview(player.userID);
+                        player.ChatMessage(Msg(player, "NoPermission"));
+                        return;
+                    }
                     if (!_previews.TryGetValue(player.userID, out var s)) { player.ChatMessage(Msg(player, "PreviewNone")); return; }
                     if (!_presets.TryGetValue(s.PresetId, out var pr)) { CancelPreview(player.userID); return; }
 
                     bool isAdmin = IsAdmin(player);
+                    if (!isAdmin && _config.MaxSitesPerPlayer > 0)
+                    {
+                        int owned = _db.Sites.Count(x => x.OwnerId == player.userID);
+                        if (owned >= _config.MaxSitesPerPlayer)
+                        {
+                            CancelPreview(player.userID);
+                            player.ChatMessage(Msg(player, "MaxSitesReached", _config.MaxSitesPerPlayer));
+                            return;
+                        }
+                    }
+
                     if (!ValidateSitePlacement(player, pr, s.Origin, isAdmin, out string err))
                     {
                         player.ChatMessage(Msg(player, "PreviewInvalid", err));
@@ -1531,7 +1944,7 @@ namespace Carbon.Plugins
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
                     if (args.Length < 2 || !EditorAliases.TryGetValue(args[1], out string prefabPath))
                     {
-                        player.ChatMessage($"<color=#ffd166>[编辑器]</color> 可用零件: <color=#90e0ef>{string.Join(", ", EditorAliases.Keys)}</color>\n用法: /site add <零件名>");
+                        player.ChatMessage(Msg(player, "EditorAvailableParts", string.Join(", ", EditorAliases.Keys)));
                         return;
                     }
                     EditorAddPart(player, prefabPath);
@@ -1548,9 +1961,9 @@ namespace Carbon.Plugins
                 case "nudge":
                 {
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
-                    float dx = args.Length > 1 && float.TryParse(args[1], out float vx) ? vx : 0f;
-                    float dy = args.Length > 2 && float.TryParse(args[2], out float vy) ? vy : 0f;
-                    float dz = args.Length > 3 && float.TryParse(args[3], out float vz) ? vz : 0f;
+                    float dx = args.Length > 1 && TryParseFiniteFloat(args[1], out float vx) ? vx : 0f;
+                    float dy = args.Length > 2 && TryParseFiniteFloat(args[2], out float vy) ? vy : 0f;
+                    float dz = args.Length > 3 && TryParseFiniteFloat(args[3], out float vz) ? vz : 0f;
                     EditorNudge(player, new Vector3(dx, dy, dz));
                     return;
                 }
@@ -1558,9 +1971,9 @@ namespace Carbon.Plugins
                 case "spin":
                 {
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
-                    float rx = args.Length > 1 && float.TryParse(args[1], out float vx) ? vx : 0f;
-                    float ry = args.Length > 2 && float.TryParse(args[2], out float vy) ? vy : 0f;
-                    float rz = args.Length > 3 && float.TryParse(args[3], out float vz) ? vz : 0f;
+                    float rx = args.Length > 1 && TryParseFiniteFloat(args[1], out float vx) ? vx : 0f;
+                    float ry = args.Length > 2 && TryParseFiniteFloat(args[2], out float vy) ? vy : 0f;
+                    float rz = args.Length > 3 && TryParseFiniteFloat(args[3], out float vz) ? vz : 0f;
                     EditorSpin(player, new Vector3(rx, ry, rz));
                     return;
                 }
@@ -1568,9 +1981,9 @@ namespace Carbon.Plugins
                 case "clone":
                 {
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
-                    float dx = args.Length > 1 && float.TryParse(args[1], out float vx) ? vx : 0f;
-                    float dy = args.Length > 2 && float.TryParse(args[2], out float vy) ? vy : 0f;
-                    float dz = args.Length > 3 && float.TryParse(args[3], out float vz) ? vz : 0f;
+                    float dx = args.Length > 1 && TryParseFiniteFloat(args[1], out float vx) ? vx : 0f;
+                    float dy = args.Length > 2 && TryParseFiniteFloat(args[2], out float vy) ? vy : 0f;
+                    float dz = args.Length > 3 && TryParseFiniteFloat(args[3], out float vz) ? vz : 0f;
                     EditorClone(player, new Vector3(dx, dy, dz));
                     return;
                 }
@@ -1586,7 +1999,7 @@ namespace Carbon.Plugins
                 {
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
                     ClearEditorSession(player.userID);
-                    player.ChatMessage("<color=#7bf1a8>[编辑器]</color> 已清空本次编辑摆放的临时零件。");
+                    player.ChatMessage(Msg(player, "EditorCleared"));
                     return;
                 }
 
@@ -1595,11 +2008,11 @@ namespace Carbon.Plugins
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
                     if (args.Length < 2)
                     {
-                        player.ChatMessage("<color=#ffd166>用法:</color> /site export <预设ID> [radius=30] [sky|sea|ground]");
+                        player.ChatMessage(Msg(player, "EditorExportUsage"));
                         return;
                     }
                     string newId = args[1].Trim().ToLowerInvariant();
-                    float radius = args.Length > 2 && float.TryParse(args[2], out float r) ? Mathf.Clamp(r, 5f, 80f) : 30f;
+                    float radius = args.Length > 2 && TryParseFiniteFloat(args[2], out float r) ? Mathf.Clamp(r, 5f, 80f) : 30f;
                     string category = args.Length > 3 ? args[3].ToLowerInvariant() : "sky";
                     ExportPresetAroundPlayer(player, newId, radius, category);
                     return;
@@ -1609,7 +2022,7 @@ namespace Carbon.Plugins
                 {
                     if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
                     LoadOrSeedPresets();
-                    player.ChatMessage($"<color=#7bf1a8>[场地]</color> 已重新加载 {_presets.Count} 套预设。");
+                    player.ChatMessage(Msg(player, "SitePresetsReloaded", _presets.Count));
                     return;
                 }
 
@@ -1622,7 +2035,8 @@ namespace Carbon.Plugins
         [ChatCommand("spawnsite")]
         private void CmdSpawnSite(BasePlayer player, string command, string[] args)
         {
-            if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+            if (_dataLoadFailed) { player?.ChatMessage(Msg(player, "DataLoadFailed")); return; }
+            if (!IsAdmin(player)) { player?.ChatMessage(Msg(player, "NoPermission")); return; }
             if (args == null || args.Length == 0 || !_presets.TryGetValue(args[0], out var preset))
             {
                 player.ChatMessage(Msg(player, "PresetNotFound", args != null && args.Length > 0 ? args[0] : ""));
@@ -1630,8 +2044,15 @@ namespace Carbon.Plugins
             }
 
             Vector3 origin = ComputeDefaultOriginForPreset(preset, player.transform.position);
-            if (args.Length > 1 && float.TryParse(args[1], out float customY))
+            if (args.Length > 1)
+            {
+                if (!TryParseFiniteFloat(args[1], out float customY))
+                {
+                    player.ChatMessage(Msg(player, "InvalidNumber"));
+                    return;
+                }
                 origin.y = customY;
+            }
             float yaw = Mathf.Round(player.eyes.rotation.eulerAngles.y / 15f) * 15f;
 
             var inst = SpawnSite(preset, origin, yaw, player.userID, player.displayName);
@@ -1641,7 +2062,8 @@ namespace Carbon.Plugins
         [ChatCommand("killsite")]
         private void CmdKillSite(BasePlayer player, string command, string[] args)
         {
-            if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+            if (_dataLoadFailed) { player?.ChatMessage(Msg(player, "DataLoadFailed")); return; }
+            if (!IsAdmin(player)) { player?.ChatMessage(Msg(player, "NoPermission")); return; }
 
             SiteInstance target = null;
             if (args != null && args.Length > 0)
@@ -1679,7 +2101,8 @@ namespace Carbon.Plugins
         [ChatCommand("killallsites")]
         private void CmdKillAllSites(BasePlayer player, string command, string[] args)
         {
-            if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+            if (_dataLoadFailed) { player?.ChatMessage(Msg(player, "DataLoadFailed")); return; }
+            if (!IsAdmin(player)) { player?.ChatMessage(Msg(player, "NoPermission")); return; }
             int siteCount = _db.Sites.Count;
             int entCount = 0;
             foreach (var s in _db.Sites.ToArray())
@@ -1690,10 +2113,10 @@ namespace Carbon.Plugins
         [ChatCommand("givesite")]
         private void CmdGiveSite(BasePlayer player, string command, string[] args)
         {
-            if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+            if (!IsAdmin(player)) { player?.ChatMessage(Msg(player, "NoPermission")); return; }
             if (args == null || args.Length < 1)
             {
-                player.ChatMessage("<color=#ffd166>用法:</color> /givesite <预设名> [玩家名/SteamID] [数量]");
+                player.ChatMessage(Msg(player, "GiveSiteUsage"));
                 return;
             }
             if (!_presets.TryGetValue(args[0], out var preset))
@@ -1704,7 +2127,7 @@ namespace Carbon.Plugins
             BasePlayer target = args.Length >= 2 ? FindPlayer(args[1]) : player;
             if (target == null)
             {
-                player.ChatMessage("<color=#ff6b6b>[场地]</color> 未找到目标玩家。");
+                player.ChatMessage(Msg(player, "TargetNotFound"));
                 return;
             }
             int amount = args.Length >= 3 && int.TryParse(args[2], out int a) ? Mathf.Clamp(a, 1, 20) : 1;
@@ -1715,9 +2138,10 @@ namespace Carbon.Plugins
         [ChatCommand("respawnsites")]
         private void CmdRespawnSites(BasePlayer player, string command, string[] args)
         {
-            if (!IsAdmin(player)) { player.ChatMessage(Msg(player, "NoPermission")); return; }
+            if (_dataLoadFailed) { player?.ChatMessage(Msg(player, "DataLoadFailed")); return; }
+            if (!IsAdmin(player)) { player?.ChatMessage(Msg(player, "NoPermission")); return; }
             int n = AutoSpawnConfiguredSites();
-            player.ChatMessage($"<color=#7bf1a8>[场地]</color> 自动刷新完成，新增 {n} 座场地（按配置 AutoSpawnCounts）。");
+            player.ChatMessage(Msg(player, "SitesRespawned", n));
         }
 
         // Console / RCON commands
@@ -1738,6 +2162,7 @@ namespace Carbon.Plugins
         [ConsoleCommand("catbuildsites.spawn")]
         private void ConsoleSpawn(ConsoleSystem.Arg arg)
         {
+            if (_dataLoadFailed) { arg.ReplyWith("CatBuildSites data load failed; writes are locked."); return; }
             if (arg.Player() != null && !IsAdmin(arg.Player())) return;
             string presetId = arg.GetString(0, "");
             if (!_presets.TryGetValue(presetId, out var preset)) { arg.ReplyWith($"Preset not found: {presetId}"); return; }
@@ -1745,6 +2170,11 @@ namespace Carbon.Plugins
             float y = arg.GetFloat(2, 180f);
             float z = arg.GetFloat(3, 0f);
             float yaw = arg.GetFloat(4, 0f);
+            if (!IsFiniteVector(new Vector3(x, y, z)) || float.IsNaN(yaw) || float.IsInfinity(yaw))
+            {
+                arg.ReplyWith("Invalid coordinates or yaw.");
+                return;
+            }
             ulong ownerId = arg.GetULong(5, 0UL);
             var inst = SpawnSite(preset, new Vector3(x, y, z), yaw, ownerId, ownerId == 0 ? "Server" : ownerId.ToString());
             arg.ReplyWith($"Spawned {preset.Id} (#{inst.SiteId}) at ({x:F1},{y:F1},{z:F1}) with {inst.Entities.Count} entities.");
@@ -1753,6 +2183,7 @@ namespace Carbon.Plugins
         [ConsoleCommand("catbuildsites.killall")]
         private void ConsoleKillAll(ConsoleSystem.Arg arg)
         {
+            if (_dataLoadFailed) { arg.ReplyWith("CatBuildSites data load failed; writes are locked."); return; }
             if (arg.Player() != null && !IsAdmin(arg.Player())) return;
             int sc = _db.Sites.Count, ec = 0;
             foreach (var s in _db.Sites.ToArray()) ec += KillSiteInstance(s);
@@ -1814,7 +2245,7 @@ namespace Carbon.Plugins
 
             if (parts.Count == 0)
             {
-                player.ChatMessage($"<color=#ff6b6b>[蓝图导出]</color> 半径 {radius:F0}m 内未检测到可导出的场地零件。");
+                player.ChatMessage(Msg(player, "ExportNoParts", radius));
                 return;
             }
 
@@ -1831,7 +2262,7 @@ namespace Carbon.Plugins
             string file = Path.Combine(GetPresetsDir(), $"{presetId}.json");
             File.WriteAllText(file, JsonConvert.SerializeObject(preset, Formatting.Indented));
             _presets[presetId] = preset;
-            player.ChatMessage($"<color=#7bf1a8>[蓝图导出]</color> 已保存预设 <color=#ffd166>{presetId}</color>（共 {parts.Count} 个零件）-> <color=#90e0ef>{presetId}.json</color>！");
+            player.ChatMessage(Msg(player, "ExportSaved", presetId, parts.Count));
         }
 
         private EditorSession GetOrCreateEditor(BasePlayer player)
@@ -1863,54 +2294,56 @@ namespace Carbon.Plugins
             if (Physics.Raycast(player.eyes.HeadRay(), out RaycastHit hit, 40f))
                 pos = hit.point;
             var ent = GameManager.server.CreateEntity(prefabPath, pos, Quaternion.Euler(0f, Mathf.Round(player.eyes.rotation.eulerAngles.y / 15f) * 15f, 0f));
-            if (ent == null) { player.ChatMessage("<color=#ff6b6b>[编辑器]</color> 生成零件失败。"); return; }
+            if (ent == null) { player.ChatMessage(Msg(player, "EditorSpawnFailed")); return; }
             ent.enableSaving = false;
+            ent.OwnerID = 0UL;
             ent.Spawn();
             bool powered = ent is SearchLight || prefabPath.Contains("sirenlight");
             StabilizeEntity(ent, forceRepaired: true, freezeBalloon: true, poweredLight: powered);
             var ed = GetOrCreateEditor(player);
             ed.Entities.Add(ent);
             ed.Selected = ent;
-            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已生成并选中 <color=#ffd166>{ent.ShortPrefabName}</color> @ {FormatPos(pos)}。可用 /site nudge / spin / clone / del 微调。");
+            player.ChatMessage(Msg(player, "EditorPartSpawned", ent.ShortPrefabName, FormatPos(pos)));
         }
 
         private void EditorPickTarget(BasePlayer player)
         {
             var target = ResolveEditorTarget(player);
-            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 准星未命中任何零件。"); return; }
+            if (target == null) { player.ChatMessage(Msg(player, "EditorNoHit")); return; }
             var ed = GetOrCreateEditor(player);
             ed.Selected = target;
-            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已选中 <color=#ffd166>{target.ShortPrefabName}</color> @ {FormatPos(target.transform.position)} | Rot {target.transform.rotation.eulerAngles:F0}。");
+            player.ChatMessage(Msg(player, "EditorPicked", target.ShortPrefabName, FormatPos(target.transform.position), target.transform.rotation.eulerAngles));
         }
 
         private void EditorNudge(BasePlayer player, Vector3 delta)
         {
             var target = ResolveEditorTarget(player);
-            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。"); return; }
+            if (target == null) { player.ChatMessage(Msg(player, "EditorNeedPick")); return; }
             target.transform.position += delta;
             target.SendNetworkUpdateImmediate();
             GetOrCreateEditor(player).Selected = target;
-            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已移动 <color=#ffd166>{target.ShortPrefabName}</color> -> {FormatPos(target.transform.position)}");
+            player.ChatMessage(Msg(player, "EditorMoved", target.ShortPrefabName, FormatPos(target.transform.position)));
         }
 
         private void EditorSpin(BasePlayer player, Vector3 deltaEuler)
         {
             var target = ResolveEditorTarget(player);
-            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。"); return; }
+            if (target == null) { player.ChatMessage(Msg(player, "EditorNeedPick")); return; }
             target.transform.rotation = Quaternion.Euler(target.transform.rotation.eulerAngles + deltaEuler);
             target.SendNetworkUpdateImmediate();
             GetOrCreateEditor(player).Selected = target;
-            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已旋转 <color=#ffd166>{target.ShortPrefabName}</color> -> {target.transform.rotation.eulerAngles:F0}");
+            player.ChatMessage(Msg(player, "EditorRotated", target.ShortPrefabName, target.transform.rotation.eulerAngles));
         }
 
         private void EditorClone(BasePlayer player, Vector3 offset)
         {
             var target = ResolveEditorTarget(player);
-            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 请先 /site pick 或准星对准零件。"); return; }
+            if (target == null) { player.ChatMessage(Msg(player, "EditorNeedPick")); return; }
             Vector3 pos = target.transform.position + (offset == Vector3.zero ? new Vector3(4f, 0f, 0f) : offset);
             var clone = GameManager.server.CreateEntity(target.PrefabName, pos, target.transform.rotation);
-            if (clone == null) { player.ChatMessage("<color=#ff6b6b>[编辑器]</color> 复制失败。"); return; }
+            if (clone == null) { player.ChatMessage(Msg(player, "EditorCloneFailed")); return; }
             clone.enableSaving = false;
+            clone.OwnerID = 0UL;
             clone.skinID = target.skinID;
             if (clone is BuildingBlock bb && target is BuildingBlock srcBb)
             {
@@ -1927,13 +2360,13 @@ namespace Carbon.Plugins
             var ed = GetOrCreateEditor(player);
             ed.Entities.Add(clone);
             ed.Selected = clone;
-            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已复制 <color=#ffd166>{clone.ShortPrefabName}</color> -> {FormatPos(pos)}。");
+            player.ChatMessage(Msg(player, "EditorCloned", clone.ShortPrefabName, FormatPos(pos)));
         }
 
         private void EditorDelete(BasePlayer player)
         {
             var target = ResolveEditorTarget(player);
-            if (target == null) { player.ChatMessage("<color=#ffd166>[编辑器]</color> 未选中任何零件。"); return; }
+            if (target == null) { player.ChatMessage(Msg(player, "EditorNoSelection")); return; }
             string name = target.ShortPrefabName;
             if (_editors.TryGetValue(player.userID, out var ed))
             {
@@ -1941,7 +2374,7 @@ namespace Carbon.Plugins
                 if (ed.Selected == target) ed.Selected = null;
             }
             target.Kill();
-            player.ChatMessage($"<color=#7bf1a8>[编辑器]</color> 已删除零件 <color=#ffd166>{name}</color>。");
+            player.ChatMessage(Msg(player, "EditorDeleted", name));
         }
 
         private void ClearEditorSession(ulong uid)
@@ -1960,21 +2393,36 @@ namespace Carbon.Plugins
         {
             var sb = new List<string>
             {
-                "<color=#7bf1a8>=== CatBuildSites 自定义场地 ===</color>",
-                "• <color=#ffd166>/site list</color> — 查看所有可用场地预设",
-                "• <color=#ffd166>/site preview <预设名></color> — 预览落点与朝向（或直接扔出信标）",
-                "• <color=#ffd166>/site rot <角度></color> / <color=#ffd166>/site height <±米></color> / <color=#ffd166>/site move</color> — 微调预览",
-                "• <color=#ffd166>/site confirm</color> / <color=#ffd166>/site cancel</color> — 确认落地 / 取消预览",
-                "• <color=#ffd166>/site reclaim</color> — 空场地一键收回并退还信标"
+                Msg(player, "HelpHeader"),
+                Msg(player, "HelpList"),
+                Msg(player, "HelpPreview"),
+                Msg(player, "HelpAdjust"),
+                Msg(player, "HelpConfirm"),
+                Msg(player, "HelpReclaim")
             };
             if (_config.AllowSkyAccessCommand || IsAdmin(player))
-                sb.Add("• <color=#ffd166>/site up</color> — 快捷传送到你的空中场地");
+                sb.Add(Msg(player, "HelpUp"));
             if (IsAdmin(player))
             {
-                sb.Add("<color=#90e0ef>[管理员]</color> /spawnsite <预设> | /killsite | /killallsites | /givesite <预设> [玩家]");
-                sb.Add("<color=#90e0ef>[编辑器]</color> /site add <零件> | pick | nudge x y z | spin rx ry rz | clone [x y z] | del | editclear | export <新预设名>");
+                sb.Add(Msg(player, "HelpAdmin"));
+                sb.Add(Msg(player, "HelpEditor"));
             }
             player.ChatMessage(string.Join("\n", sb));
+        }
+
+        private static bool TryParseFiniteFloat(string input, out float value)
+        {
+            if (float.TryParse(input, out value) && !float.IsNaN(value) && !float.IsInfinity(value))
+                return true;
+            value = 0f;
+            return false;
+        }
+
+        private static bool IsFiniteVector(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+                && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+                && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
         }
 
         private static BasePlayer FindPlayer(string query)

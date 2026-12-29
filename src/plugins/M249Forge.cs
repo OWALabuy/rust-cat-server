@@ -38,7 +38,6 @@ namespace Oxide.Plugins
         private long scaledHits;
         private long damageCalls;
         private long m249WeaponHits;
-        private string lastHitDebug = "none";
         private bool unloading;
 
         // Current-wipe legacy v1 gunId -> 1-based tier level (migrated lazily on first touch)
@@ -268,7 +267,6 @@ namespace Oxide.Plugins
             InstallTechTreePatch();
 
             cmd.AddChatCommand(settings.ChatCommand, this, nameof(CmdForge));
-            viewCheckTimer = timer.Every(1.0f, CheckOpenSessions);
 
             // Re-attach to any player already standing in a Tier 3 workbench UI on hot reload
             foreach (BasePlayer p in BasePlayer.activePlayerList)
@@ -276,6 +274,7 @@ namespace Oxide.Plugins
                 if (p?.inventory?.loot?.entitySource is Workbench wb && IsEligibleBench(p, wb))
                     AttachBench(p, wb, "Overlay");
             }
+            SyncViewCheckTimer();
 
             Puts($"M249Forge v2.0.0 ready: enabled={settings.Enabled}, tiers={settings.Tiers.Count}, legacyGuns={legacyGunLevels.Count}");
         }
@@ -286,22 +285,55 @@ namespace Oxide.Plugins
             viewCheckTimer?.Destroy();
             viewCheckTimer = null;
 
-            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            try
             {
-                if (p == null) continue;
-                CuiHelper.DestroyUi(p, EntryUi);
-                CuiHelper.DestroyUi(p, PanelUi);
+                foreach (BasePlayer p in BasePlayer.activePlayerList)
+                {
+                    if (p == null) continue;
+                    try
+                    {
+                        CuiHelper.DestroyUi(p, EntryUi);
+                        CuiHelper.DestroyUi(p, PanelUi);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintWarning("M249Forge UI cleanup warning: " + ex.Message);
+                    }
+                }
             }
+            finally
+            {
+                sessions.Clear();
+                views.Clear();
+                pendingEntries.Clear();
+                legacyGunLevels.Clear();
 
-            sessions.Clear();
-            views.Clear();
-            pendingEntries.Clear();
-            legacyGunLevels.Clear();
+                try
+                {
+                    harmony?.UnpatchAll(PatchId);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("M249Forge unpatch error: " + ex.Message);
+                }
+                harmony = null;
+                if (ReferenceEquals(instance, this))
+                    instance = null;
+            }
+        }
 
-            harmony?.UnpatchAll(PatchId);
-            harmony = null;
-            if (ReferenceEquals(instance, this))
-                instance = null;
+        private void SyncViewCheckTimer()
+        {
+            if (unloading || sessions.Count == 0)
+            {
+                viewCheckTimer?.Destroy();
+                viewCheckTimer = null;
+                return;
+            }
+            if (viewCheckTimer == null || viewCheckTimer.Destroyed)
+            {
+                viewCheckTimer = timer.Every(1.0f, CheckOpenSessions);
+            }
         }
 
         // Single, ultra-low-frequency Harmony postfix strictly for Rust's TechTree open RPC
@@ -479,7 +511,6 @@ namespace Oxide.Plugins
 
             m249WeaponHits++;
             int mult = GetWeaponMultiplier(weaponItem);
-            lastHitDebug = $"victim={victim.ShortPrefabName} uid={weaponItem.uid.Value} mult={mult} bullet={info.damageTypes.Get(DamageType.Bullet):F1} heat={info.damageTypes.Get(DamageType.Heat):F1} exp={info.damageTypes.Get(DamageType.Explosion):F1} text={(string.IsNullOrEmpty(weaponItem.text) ? "EMPTY" : weaponItem.text.Substring(0, Math.Min(28, weaponItem.text.Length)))}";
             if (mult <= 1) return;
 
             // Scale only Bullet and Heat (never amplify Explosion splash or Bleeding)
@@ -499,25 +530,24 @@ namespace Oxide.Plugins
 
         private Item ResolveM249WeaponItem(HitInfo info)
         {
-            Item held = info.Weapon?.GetItem();
-            if (held != null)
-                return held.info?.itemid == m249ItemId ? held : null;
+            if (info.Weapon != null)
+            {
+                Item held = info.Weapon.GetItem();
+                return held?.info != null && held.info.itemid == m249ItemId ? held : null;
+            }
 
-            if (info.InitiatorPlayer != null && !info.InitiatorPlayer.IsNpc)
+            if (info.WeaponPrefab != null && info.WeaponPrefab.ShortPrefabName == "m249.entity"
+                && info.InitiatorPlayer != null && !info.InitiatorPlayer.IsNpc)
             {
                 Item active = info.InitiatorPlayer.GetActiveItem();
-                if (active != null && active.info?.itemid == m249ItemId)
-                {
-                    // Guard against unrelated grenades/C4/rockets when holding M249
-                    if (info.WeaponPrefab == null || info.WeaponPrefab.ShortPrefabName == "m249.entity")
-                        return active;
-                }
+                if (active?.info != null && active.info.itemid == m249ItemId)
+                    return active;
             }
 
             if (settings.EnableTurretMultiplier && info.Initiator is AutoTurret turret)
             {
                 Item attached = turret.GetAttachedWeapon()?.GetItem();
-                if (attached != null && attached.info?.itemid == m249ItemId)
+                if (attached?.info != null && attached.info.itemid == m249ItemId)
                     return attached;
             }
 
@@ -527,6 +557,11 @@ namespace Oxide.Plugins
         #endregion
 
         #region Protection & Skin Preservation Hooks
+
+        private object CanRecycle(Recycler recycler, Item item)
+        {
+            return IsForgedM249(item) ? (object)false : null;
+        }
 
         private object CanBeRecycled(Item item, Recycler recycler)
         {
@@ -624,6 +659,7 @@ namespace Oxide.Plugins
                 Bench = wb,
                 Layer = layer
             };
+            SyncViewCheckTimer();
 
             if (pendingEntries.Add(player.userID))
             {
@@ -670,7 +706,11 @@ namespace Oxide.Plugins
 
         private void CheckOpenSessions()
         {
-            if (sessions.Count == 0 && views.Count == 0) return;
+            if (sessions.Count == 0)
+            {
+                SyncViewCheckTimer();
+                return;
+            }
 
             var stale = new List<ulong>();
             foreach (var kv in sessions)
@@ -686,6 +726,7 @@ namespace Oxide.Plugins
                 BasePlayer p = sessions.TryGetValue(uid, out BenchSession s) ? s.Player : BasePlayer.FindByID(uid);
                 ClosePlayerUi(p, closeEntry: true, fallbackUid: uid);
             }
+            SyncViewCheckTimer();
         }
 
         private void ClosePlayerUi(BasePlayer player, bool closeEntry, ulong fallbackUid = 0UL)
@@ -694,7 +735,11 @@ namespace Oxide.Plugins
             if (uid != 0UL)
             {
                 views.Remove(uid);
-                if (closeEntry) sessions.Remove(uid);
+                if (closeEntry)
+                {
+                    sessions.Remove(uid);
+                    SyncViewCheckTimer();
+                }
             }
             if (player != null && player.IsConnected)
             {
@@ -718,6 +763,7 @@ namespace Oxide.Plugins
             }
 
             sessions[player.userID] = new BenchSession { Player = player, Bench = wb, Layer = "Overlay" };
+            SyncViewCheckTimer();
             OpenForgePanel(player);
         }
 
@@ -743,6 +789,7 @@ namespace Oxide.Plugins
                     return;
                 }
                 sessions[player.userID] = new BenchSession { Player = player, Bench = nearby, Layer = "Overlay" };
+                SyncViewCheckTimer();
             }
 
             if (action == "open")
@@ -788,7 +835,7 @@ namespace Oxide.Plugins
                 $"M249Forge v2.0.0 enabled={settings.Enabled} tiers={settings.Tiers.Count} " +
                 $"legacyGuns={legacyGunLevels.Count} sessions={sessions.Count} views={views.Count} " +
                 $"damageCalls={damageCalls} m249Hits={m249WeaponHits} scaledHits={scaledHits} " +
-                $"techTreePatch={(harmony != null)} lastHit=[{lastHitDebug}]");
+                $"techTreePatch={(harmony != null)}");
         }
 
         [ConsoleCommand("m249forge.weapons")]
@@ -904,7 +951,9 @@ namespace Oxide.Plugins
             }
 
             // Verify economy balance & charge atomically before mutating items
-            if (nextTier.CatCoins > 0)
+            int cost = nextTier.CatCoins;
+            bool paidCoins = false;
+            if (cost > 0)
             {
                 if (Economics == null || !Economics.IsLoaded)
                 {
@@ -913,43 +962,57 @@ namespace Oxide.Plugins
                 }
 
                 double balance = GetBalance(player.userID);
-                if (balance < nextTier.CatCoins)
+                if (balance < cost)
                 {
-                    view.Notice = L(player, "NotEnoughCoins", nextTier.CatCoins.ToString("N0", CultureInfo.InvariantCulture));
+                    view.Notice = L(player, "NotEnoughCoins", cost.ToString("N0", CultureInfo.InvariantCulture));
                     return;
                 }
 
-                bool paid = Economics.Call("Withdraw", player.userID, (double)nextTier.CatCoins) is bool ok && ok;
+                bool paid = Economics.Call("Withdraw", player.userID, (double)cost) is bool ok && ok;
                 if (!paid)
                 {
                     view.Notice = L(player, "PaymentFailed");
                     return;
                 }
+                paidCoins = true;
             }
 
-            // Extract attachments & loaded ammo from donors, then consume donors
-            var returnedItems = new List<Item>();
-            for (int i = 0; i < selectedDonors.Count; i++)
+            try
             {
-                Item donor = selectedDonors[i];
-                ExtractDonorExtras(donor, returnedItems);
-                donor.RemoveFromContainer();
-                donor.Remove();
-            }
+                // Extract attachments & loaded ammo from donors, then consume donors
+                var returnedItems = new List<Item>();
+                for (int i = 0; i < selectedDonors.Count; i++)
+                {
+                    Item donor = selectedDonors[i];
+                    ExtractDonorExtras(donor, returnedItems);
+                    donor.RemoveFromContainer();
+                    donor.Remove();
+                }
 
-            // Deliver returned attachments & ammo safely (drop at feet only as last-resort overflow)
-            for (int i = 0; i < returnedItems.Count; i++)
+                // Deliver returned attachments & ammo safely (drop at feet only as last-resort overflow)
+                for (int i = 0; i < returnedItems.Count; i++)
+                {
+                    Item extra = returnedItems[i];
+                    if (extra == null || !extra.IsValid()) continue;
+                    if (!player.inventory.GiveItem(extra))
+                        extra.Drop(player.GetDropPosition(), player.GetDropVelocity());
+                }
+
+                // Upgrade main gun in-place: full repair + clear permanent red condition loss
+                mainGun.maxCondition = mainGun.info.condition.max;
+                mainGun.condition = mainGun.maxCondition;
+                ApplyForgedIdentity(mainGun, nextTier.Level);
+            }
+            catch (Exception ex)
             {
-                Item extra = returnedItems[i];
-                if (extra == null || !extra.IsValid()) continue;
-                if (!player.inventory.GiveItem(extra))
-                    extra.Drop(player.GetDropPosition(), player.GetDropVelocity());
+                if (paidCoins && cost > 0 && Economics != null && Economics.IsLoaded)
+                {
+                    Economics.Call("Deposit", player.userID, (double)cost);
+                }
+                PrintError("M249Forge upgrade failed after payment; refunded coins: " + ex);
+                view.Notice = L(player, "PaymentFailed");
+                return;
             }
-
-            // Upgrade main gun in-place: full repair + clear permanent red condition loss
-            mainGun.maxCondition = mainGun.info.condition.max;
-            mainGun.condition = mainGun.maxCondition;
-            ApplyForgedIdentity(mainGun, nextTier.Level);
 
             Effect.server.Run(ForgeFxPrefab, s.Bench.transform.position + Vector3.up * 0.9f);
             view.Notice = L(player, "Success", nextTier.Multiplier);

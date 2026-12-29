@@ -1,9 +1,16 @@
-# Extended Recycler 本服适配
+# Extended Recycler 本服适配说明
 
-上游 The Friendly Chap / Orange，1.2.8，MIT（完整声明保留于源码）。官方来源 https://umod.org/plugins/extended-recycler ，下载 https://umod.org/plugins/ExtendedRecycler.cs 。原下载 SHA-256：`fd47cfb4d881dd0d69afaf3489976270aa3c6d2fe345eaf8fc587618ff613c65`。
+- **上游信息**：The Friendly Chap / Orange，版本 `1.2.8`，MIT 许可证（完整版权与许可声明保留于源码顶部）。
+  - 项目页：https://umod.org/plugins/extended-recycler
+  - 原始下载：https://umod.org/plugins/ExtendedRecycler.cs
+  - 原始 SHA-256：`fd47cfb4d881dd0d69afaf3489976270aa3c6d2fe345eaf8fc587618ff613c65`
 
-2026-09-22 根据服主要求增加 `4. Allow owner teammates to pickup` 配置：在仅主人回收规则上允许回收者所在原生队伍包含放置者；默认 false，本服显式 true。保留建造权限检查，不授权陌生人。不改变制作额度、物品掉落或分解收益。上游版本标签保留，以哈希区分本地代码。
+## 本服修改摘要
 
-2026-10-09 商店接入：增加 `CreateShopItem` 与 `IsShopItem` API，仅生成待交易物品和核验专用短名/皮肤/规范名称（兼容旧英文名称）。API不发放给玩家，不消耗制作额度；关闭制作使用原有配置开关。原有个人机器、原生队友锤击回收和分解收益规则保留。新增仅管理员/服务器可用的 `recycler.status`，只读核查当前制作与收回开关。
-
-本服语言适配将俄语与中文地区码归一。默认文案在 `LoadDefaultMessages` 注册，英文与模板同步。提示区分仅限本人和允许队友两种回收设置。制作材料和无限额度按请求玩家语言提示。语言包见 [ru/ExtendedRecycler.json](../../../config-templates/pve-essentials/lang/ru/ExtendedRecycler.json)。物品识别继续使用原规范名称。
+- **队友锤击回收**：新增 `4. Allow owner teammates to pickup` 配置开关，在保留领地柜建造权限与物主校验的前提下，允许放置者所在原生 Rust 队伍成员锤击收回个人分解机。
+- **商店物品提供者接口**：新增 `CreateShopItem`、`IsShopItem`、`GetShopDisplayName` 与管理员只读状态命令 `recycler.status`，供 `GUIShop` 购买与核验个人分解机物品（不消耗制作额度，不改变分解产出）。
+- **多语言归一**：将 `ru*` 与 `zh*` 地区码归一，按请求者语言返回回收限制、制作材料与额度提示；俄语词条见 [ExtendedRecycler.json](../../../config-templates/pve-essentials/lang/ru/ExtendedRecycler.json)。
+- **生命周期与存档保护**：
+  - `Unload()` 使用 `try/finally` 无条件销毁所有存活 `ExtendedRecyclerComponent`（停止 `CheckGround` 定时调用，防止热重载组件叠层），仅在 `originalRecyclerProtection` 非空时恢复保护属性并始终执行存档。
+  - `LoadData()` / `SaveData()` 实现 `ExistsDatafile` 三态校验与 `_dataLoadFailed` 硬写锁，防止反序列化失败覆盖原存档；`LoadConfig()` 解析异常时置位 `_configLoadFailed`，不覆盖损坏配置文件。
+  - `CanCraft()` 对 `ItemManager.FindItemDefinition` 做空值保护，防止无效配方短名触发空引用异常。

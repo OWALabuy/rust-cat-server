@@ -44,19 +44,22 @@ namespace Oxide.Plugins
 
         // Cached reflection handles (resolved once per type load, never on hot paths)
         private static readonly FieldInfo MainGunTargetField = AccessTools.Field(typeof(BradleyAPC), "mainGunTarget");
+        private static readonly FieldInfo TurretAimVectorField = AccessTools.Field(typeof(BradleyAPC), "turretAimVector");
         private static readonly FieldInfo HeliSpawnTimeField = AccessTools.Field(typeof(PatrolHelicopterAI), "spawnTime");
         private static readonly FieldInfo HeliLastPosField = AccessTools.Field(typeof(PatrolHelicopterAI), "_lastPos");
         private static readonly FieldInfo HeliLastDirField = AccessTools.Field(typeof(PatrolHelicopterAI), "_lastMoveDir");
         private static readonly FieldInfo HeliPushField = AccessTools.Field(typeof(PatrolHelicopterAI), "pushVec");
+        private static readonly FieldInfo HeliTargetSetField = AccessTools.Field(typeof(PatrolHelicopterAI), "_targetSet");
         private static readonly MethodInfo HeliClearTargetsMethod = AccessTools.Method(typeof(PatrolHelicopterAI), "ClearTargets");
-        private static readonly MethodInfo HeliRemoveTargetMethod = AccessTools.Method(typeof(PatrolHelicopterAI), "RemoveTargetAt");
         private static readonly FieldInfo ModularCarSpawnSettingsField = AccessTools.Field(typeof(ModularCar), "spawnSettings");
         private static readonly FieldInfo CrateMapMarkerField = AccessTools.Field(typeof(HackableLockedCrate), "mapMarkerInstance");
         private static readonly FieldInfo BrainDisabledField = AccessTools.Field(typeof(BaseAIBrain), "disabled");
         private static readonly FieldInfo TerrainMainRoadsField = AccessTools.Field(typeof(TerrainPath), "MainRoads");
         private static readonly FieldInfo TerrainRoadsField = AccessTools.Field(typeof(TerrainPath), "Roads");
         private static readonly FieldInfo SenseListenRangeField = AccessTools.Field(typeof(AIBrainSenses), "listenRange");
+        private static readonly FieldInfo EntityTriggersField = AccessTools.Field(typeof(BaseEntity), "triggers");
         private static readonly MethodInfo TriggerEnterMethod = AccessTools.Method(typeof(TriggerBase), "OnEntityEnter", new[] { typeof(BaseEntity) });
+        private static readonly MethodInfo TriggerLeaveMethod = AccessTools.Method(typeof(TriggerBase), "OnEntityLeave", new[] { typeof(BaseEntity) });
 
         private static readonly string[] VendorCancelInvokes = { "UpdateObstacles", "UpdateMarker", "BuildingCheck", "NightCheck", "CheckForSplineStart" };
         private static readonly FieldInfo VendorMarkerField = AccessTools.Field(typeof(TravellingVendor), "mapMarkerInstance");
@@ -79,6 +82,7 @@ namespace Oxide.Plugins
         private PluginConfig settings;
         private StoreData store;
         private Harmony harmony;
+        private bool dataLoadFailed;
         private bool dirty;
         private bool ready;
         private bool unloading;
@@ -88,6 +92,7 @@ namespace Oxide.Plugins
         private Timer saveTimer;
 
         private GameObject driveObject;
+        private ConvoyPhysicsDriver physicsDriver;
         private int projectileContactMask;
 
         // Active encounter runtime state
@@ -250,6 +255,9 @@ namespace Oxide.Plugins
             public bool DriveArmed;
             public string DriveFault;
             public string MarkerId;
+            public Vector3 LastMarkerPos;
+            public string LastMarkerLabel;
+            public bool HasMarkerState;
             public bool RewardsGranted;
 
             public readonly List<CarrierInfo> Cars = new List<CarrierInfo>();
@@ -311,6 +319,9 @@ namespace Oxide.Plugins
         {
             public ulong NetId;
             public BradleyAPC Tank;
+            public float MaxAllowedHp;
+            public Vector3 LastSentAim;
+            public float LastAimSyncAt;
             public bool Dead;
         }
 
@@ -330,6 +341,7 @@ namespace Oxide.Plugins
             public float OrigWindForce;
             public bool EscortControlled;
             public bool Downed;
+            public float DownedAt;
             public bool Dead;
             public ulong LastValidAttacker;
         }
@@ -367,10 +379,10 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
-                ["normal"] = 50,
-                ["elite"] = 30,
-                ["heavy"] = 15,
-                ["hell"] = 5
+                ["normal"] = 3,
+                ["elite"] = 3,
+                ["heavy"] = 2,
+                ["hell"] = 1
             };
         }
 
@@ -401,7 +413,7 @@ namespace Oxide.Plugins
                     MainCrates = 3,
                     MilitaryCrates = 3,
                     Helis = 0,
-                    CardDropChance = 0.25f,
+                    CardDropChance = 0.20f,
                     SignalDropChance = 0.08f
                 },
                 ["heavy"] = new TierConfig
@@ -414,7 +426,7 @@ namespace Oxide.Plugins
                     MainCrates = 4,
                     MilitaryCrates = 4,
                     Helis = 1,
-                    CardDropChance = 0.30f,
+                    CardDropChance = 0.25f,
                     SignalDropChance = 0.10f
                 },
                 ["hell"] = new TierConfig
@@ -427,7 +439,7 @@ namespace Oxide.Plugins
                     MainCrates = 6,
                     MilitaryCrates = 6,
                     Helis = 2,
-                    CardDropChance = 0.35f,
+                    CardDropChance = 0.25f,
                     SignalDropChance = 0.12f
                 }
             };
@@ -620,6 +632,7 @@ namespace Oxide.Plugins
         }
 
         private bool activeHooksSubscribed = true;
+        private bool entityKillHookSubscribed = true;
 
         private static readonly string[] ActiveHookNames =
         {
@@ -639,18 +652,31 @@ namespace Oxide.Plugins
             nameof(OnHelicopterTarget),
             nameof(CanHackCrate),
             nameof(CanMountEntity),
-            nameof(CanPickupEntity)
+            nameof(CanPickupEntity),
+            nameof(OnVendingShopOpen)
         };
 
         private void SetActiveHooks(bool enabled)
         {
-            if (activeHooksSubscribed == enabled) return;
-            activeHooksSubscribed = enabled;
-            for (int i = 0; i < ActiveHookNames.Length; i++)
+            if (activeHooksSubscribed != enabled)
             {
-                if (enabled) Subscribe(ActiveHookNames[i]);
-                else Unsubscribe(ActiveHookNames[i]);
+                activeHooksSubscribed = enabled;
+                for (int i = 0; i < ActiveHookNames.Length; i++)
+                {
+                    if (enabled) Subscribe(ActiveHookNames[i]);
+                    else Unsubscribe(ActiveHookNames[i]);
+                }
             }
+            SyncEntityKillHook();
+        }
+
+        private void SyncEntityKillHook()
+        {
+            bool shouldSubscribe = !unloading && (active != null || ownedEntities.Count > 0 || historicalCorpseClaims.Count > 0);
+            if (entityKillHookSubscribed == shouldSubscribe) return;
+            entityKillHookSubscribed = shouldSubscribe;
+            if (shouldSubscribe) Subscribe(nameof(OnEntityKill));
+            else Unsubscribe(nameof(OnEntityKill));
         }
 
         private void Init()
@@ -679,6 +705,11 @@ namespace Oxide.Plugins
         private void OnNewSave(string filename)
         {
             EndActiveConvoy("EndWipe", true);
+            if (dataLoadFailed)
+            {
+                PrintError("ConvoyEvent dataLoadFailed write-lock active; skipping OnNewSave reset to protect disk file.");
+                return;
+            }
             store = CreateFreshStore();
             dirty = true;
             SaveStore(true);
@@ -694,44 +725,66 @@ namespace Oxide.Plugins
             unloading = true;
             ready = false;
 
-            mainTimer?.Destroy();
-            mainTimer = null;
-            bossTimer?.Destroy();
-            bossTimer = null;
-            saveTimer?.Destroy();
-            saveTimer = null;
-
-            EndActiveConvoy("EndUnload", true);
-            CleanupHistoricalCorpses();
-            RestoreAllContacts();
-            ClearCombatZone();
-
-            if (driveObject != null)
+            try
             {
-                UnityEngine.Object.Destroy(driveObject);
-                driveObject = null;
-            }
+                mainTimer?.Destroy();
+                mainTimer = null;
+                bossTimer?.Destroy();
+                bossTimer = null;
+                saveTimer?.Destroy();
+                saveTimer = null;
 
-            if (harmony != null)
+                try
+                {
+                    EndActiveConvoy("EndUnload", true);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("ConvoyEvent EndActiveConvoy failed during Unload: " + ex.Message);
+                }
+
+                try
+                {
+                    CleanupHistoricalCorpses();
+                    RestoreAllContacts();
+                    ClearCombatZone();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("ConvoyEvent cleanup failed during Unload: " + ex.Message);
+                }
+
+                SaveStore(false);
+            }
+            finally
             {
-                harmony.UnpatchAll(PatchId);
-                harmony = null;
+                if (driveObject != null)
+                {
+                    UnityEngine.Object.Destroy(driveObject);
+                    driveObject = null;
+                }
+                physicsDriver = null;
+
+                if (harmony != null)
+                {
+                    harmony.UnpatchAll(PatchId);
+                    harmony = null;
+                }
+
+                EventCore?.Call("CleanupEvent", EventTag, true);
+
+                ownedEntities.Clear();
+                vendorIds.Clear();
+                boardedNpcIds.Clear();
+                dismountedNpcIds.Clear();
+                activeTanks.Clear();
+                activeHelis.Clear();
+                bossDeathWindows.Clear();
+                activeCrates.Clear();
+                historicalCorpseClaims.Clear();
+                currentBossDeath = null;
+                instance = null;
             }
-
-            EventCore?.Call("CleanupEvent", EventTag, true);
-            SaveStore(false);
-
-            ownedEntities.Clear();
-            vendorIds.Clear();
-            boardedNpcIds.Clear();
-            dismountedNpcIds.Clear();
-            activeTanks.Clear();
-            activeHelis.Clear();
-            bossDeathWindows.Clear();
-            activeCrates.Clear();
-            historicalCorpseClaims.Clear();
-            currentBossDeath = null;
-            instance = null;
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -744,19 +797,32 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             StoreData loaded = null;
+            bool fileExists = Interface.Oxide.DataFileSystem.ExistsDatafile(Name);
 
-            try
+            if (fileExists)
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load ConvoyEvent schedule data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed to read existing ConvoyEvent data file; activating write-lock to prevent overwriting disk file: " + ex.Message);
+                    store = CreateFreshStore();
+                    return;
+                }
+
+                if (loaded == null)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Existing ConvoyEvent data file deserialized to null; activating write-lock to prevent overwriting disk file.");
+                    store = CreateFreshStore();
+                    return;
+                }
             }
 
             bool sameWipe = loaded != null
@@ -795,7 +861,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -855,20 +921,12 @@ namespace Oxide.Plugins
             harmony = new Harmony(PatchId);
 
             PatchMethod(
-                AccessTools.Method(typeof(TravellingVendor), "SV_OpenMenu", new[] { typeof(BaseEntity.RPCMessage) }),
-                nameof(VendorOpenMenuPrefix));
-
-            PatchMethod(
                 AccessTools.Method(typeof(TravellingVendor), "OnAttacked", new[] { typeof(HitInfo) }),
                 nameof(VendorOnAttackedPrefix));
 
             PatchMethod(
                 AccessTools.Method(typeof(NPCPlayer), "ApplyInheritedVelocity", new[] { typeof(Vector3) }),
                 nameof(BoardedInheritedVelocityPrefix));
-
-            PatchMethod(
-                AccessTools.Method(typeof(BaseNavigator), "SetDestination", new[] { typeof(Vector3), typeof(BaseNavigator.NavigationSpeed), typeof(float), typeof(float) }),
-                nameof(NavigatorSetDestinationPrefix));
         }
 
         private void PatchMethod(MethodInfo target, string prefixName)
@@ -879,13 +937,6 @@ namespace Oxide.Plugins
                 return;
             }
             harmony.Patch(target, prefix: new HarmonyMethod(AccessTools.Method(typeof(ConvoyEvent), prefixName)));
-        }
-
-        private static bool VendorOpenMenuPrefix(TravellingVendor __instance)
-        {
-            ConvoyEvent plugin = instance;
-            if (plugin == null || plugin.vendorIds.Count == 0 || __instance?.net == null) return true;
-            return !plugin.vendorIds.Contains(__instance.net.ID.Value);
         }
 
         private static bool VendorOnAttackedPrefix(TravellingVendor __instance, HitInfo info)
@@ -906,26 +957,6 @@ namespace Oxide.Plugins
             ConvoyEvent plugin = instance;
             if (plugin == null || plugin.boardedNpcIds.Count == 0 || __instance?.net == null) return true;
             return !plugin.boardedNpcIds.Contains(__instance.net.ID.Value);
-        }
-
-        private static bool NavigatorSetDestinationPrefix(BaseNavigator __instance, ref Vector3 pos)
-        {
-            ConvoyEvent plugin = instance;
-            if (plugin == null || plugin.active == null || plugin.dismountedNpcIds.Count == 0) return true;
-
-            BaseEntity entity = __instance?.BaseEntity;
-            if (entity?.net == null || !plugin.dismountedNpcIds.Contains(entity.net.ID.Value)) return true;
-
-            if (plugin.active.Phase == EventPhase.Battle)
-            {
-                float maxRadius = Mathf.Max(20f, plugin.settings.Combat.CombatZoneRadius - 10f);
-                Vector3 offset = pos - plugin.active.BattleCenter;
-                if (offset.magnitude > maxRadius)
-                {
-                    pos = plugin.active.BattleCenter + offset.normalized * maxRadius;
-                }
-            }
-            return true;
         }
 
         #endregion
@@ -1392,12 +1423,18 @@ namespace Oxide.Plugins
             vendor.DoAI = false;
             foreach (string methodName in VendorCancelInvokes)
             {
-                MethodInfo m = AccessTools.Method(typeof(TravellingVendor), methodName, Type.EmptyTypes);
-                if (m != null)
-                {
-                    vendor.CancelInvoke((Action)Delegate.CreateDelegate(typeof(Action), vendor, m));
-                }
+                vendor.CancelInvoke(methodName);
+                CancelFacepunchInvokeByName(vendor, methodName);
             }
+            NextTick(() =>
+            {
+                if (vendor == null || vendor.IsDestroyed) return;
+                foreach (string methodName in VendorCancelInvokes)
+                {
+                    vendor.CancelInvoke(methodName);
+                    CancelFacepunchInvokeByName(vendor, methodName);
+                }
+            });
 
             KillFieldEntity(vendor, VendorMarkerField);
             KillFieldEntity(vendor, VendorPreventBuildingField);
@@ -1405,8 +1442,27 @@ namespace Oxide.Plugins
             foreach (NPCVendingMachine vm in vendor.GetComponentsInChildren<NPCVendingMachine>())
             {
                 if (vm == null || vm.IsDestroyed) continue;
+                vm.CancelInvoke();
+                CancelAllFacepunchInvokes(vm);
+                vm.sellOrders?.sellOrders?.Clear();
                 vm.inventory?.Clear();
-                vm.Kill();
+                vm.SetFlag(BaseEntity.Flags.Reserved4, false);
+                vm.UpdateMapMarker(false);
+                if (vm.net != null)
+                {
+                    vendorIds.Add(vm.net.ID.Value);
+                }
+                NPCVendingMachine capturedVm = vm;
+                NextTick(() =>
+                {
+                    if (capturedVm == null || capturedVm.IsDestroyed) return;
+                    capturedVm.CancelInvoke();
+                    CancelAllFacepunchInvokes(capturedVm);
+                    capturedVm.sellOrders?.sellOrders?.Clear();
+                    capturedVm.inventory?.Clear();
+                    capturedVm.SetFlag(BaseEntity.Flags.Reserved4, false);
+                    capturedVm.UpdateMapMarker(false);
+                });
             }
 
             foreach (TriggerPlayerForce t in vendor.GetComponentsInChildren<TriggerPlayerForce>())
@@ -1416,6 +1472,50 @@ namespace Oxide.Plugins
             foreach (TriggerVehiclePush t in vendor.GetComponentsInChildren<TriggerVehiclePush>())
             {
                 if (t != null && t.gameObject != vendor.gameObject) t.gameObject.SetActive(false);
+            }
+        }
+
+        private static void CancelFacepunchInvokeByName(Behaviour sender, string methodName)
+        {
+            if (sender == null || string.IsNullOrEmpty(methodName)) return;
+            var invokes = Facepunch.Pool.Get<List<InvokeAction>>();
+            try
+            {
+                InvokeHandler.FindInvokes(sender, invokes);
+                for (int i = 0; i < invokes.Count; i++)
+                {
+                    Action action = invokes[i].action;
+                    if (action != null && string.Equals(action.Method.Name, methodName, StringComparison.Ordinal))
+                    {
+                        InvokeHandler.CancelInvoke(sender, action);
+                    }
+                }
+            }
+            finally
+            {
+                Facepunch.Pool.FreeUnmanaged(ref invokes);
+            }
+        }
+
+        private static void CancelAllFacepunchInvokes(Behaviour sender)
+        {
+            if (sender == null) return;
+            var invokes = Facepunch.Pool.Get<List<InvokeAction>>();
+            try
+            {
+                InvokeHandler.FindInvokes(sender, invokes);
+                for (int i = 0; i < invokes.Count; i++)
+                {
+                    Action action = invokes[i].action;
+                    if (action != null)
+                    {
+                        InvokeHandler.CancelInvoke(sender, action);
+                    }
+                }
+            }
+            finally
+            {
+                Facepunch.Pool.FreeUnmanaged(ref invokes);
             }
         }
 
@@ -1473,7 +1573,12 @@ namespace Oxide.Plugins
 
             ulong id = tank.net.ID.Value;
             run.BossIds.Add(id);
-            activeTanks[id] = new TankState { NetId = id, Tank = tank };
+            activeTanks[id] = new TankState
+            {
+                NetId = id,
+                Tank = tank,
+                MaxAllowedHp = settings.Combat.TankHealth
+            };
             return tank;
         }
 
@@ -1959,7 +2064,19 @@ namespace Oxide.Plugins
         {
             if (driveObject != null) return;
             driveObject = new GameObject("ConvoyEvent_PhysicsDriver");
-            driveObject.AddComponent<ConvoyPhysicsDriver>().Owner = this;
+            physicsDriver = driveObject.AddComponent<ConvoyPhysicsDriver>();
+            physicsDriver.Owner = this;
+            physicsDriver.enabled = false;
+        }
+
+        private void SyncPhysicsDriver()
+        {
+            if (physicsDriver == null) return;
+            bool shouldEnable = active != null && active.DriveArmed && active.Phase == EventPhase.Patrol;
+            if (physicsDriver.enabled != shouldEnable)
+            {
+                physicsDriver.enabled = shouldEnable;
+            }
         }
 
         private void BuildProjectileContactMask()
@@ -2077,7 +2194,11 @@ namespace Oxide.Plugins
         private void DrivePatrol(float fixedDelta)
         {
             ActiveConvoy run = active;
-            if (run == null || !run.DriveArmed || run.Phase != EventPhase.Patrol || run.Road == null) return;
+            if (run == null || !run.DriveArmed || run.Phase != EventPhase.Patrol || run.Road == null)
+            {
+                SyncPhysicsDriver();
+                return;
+            }
 
             try
             {
@@ -2091,6 +2212,7 @@ namespace Oxide.Plugins
                     {
                         run.DriveFault = "EndRoadEnd";
                         run.DriveArmed = false;
+                        SyncPhysicsDriver();
                         return;
                     }
                 }
@@ -2133,6 +2255,7 @@ namespace Oxide.Plugins
             {
                 run.DriveFault = ex.Message;
                 run.DriveArmed = false;
+                SyncPhysicsDriver();
             }
         }
 
@@ -2180,6 +2303,7 @@ namespace Oxide.Plugins
         private bool BoardSurvivingGuards(ActiveConvoy run)
         {
             run.DriveArmed = false;
+            SyncPhysicsDriver();
             boardedNpcIds.Clear();
             dismountedNpcIds.Clear();
 
@@ -2640,6 +2764,7 @@ namespace Oxide.Plugins
                     BoardSurvivingGuards(run);
                     run.Phase = EventPhase.Patrol;
                     run.DriveArmed = true;
+                    SyncPhysicsDriver();
                     UpdateMapMarker(true);
                 }
             }
@@ -2727,6 +2852,7 @@ namespace Oxide.Plugins
                     BoardSurvivingGuards(run);
                     run.Phase = EventPhase.Patrol;
                     run.DriveArmed = true;
+                    SyncPhysicsDriver();
                     UpdateMapMarker(true);
                     BroadcastKey("PatrolStarted", p => new object[] { TierLabel(p, run.TierKey), run.Tier.MainCrates, run.MilitaryCrates.Count });
                 }
@@ -2759,6 +2885,7 @@ namespace Oxide.Plugins
                 }
 
                 if (!run.DriveArmed) run.DriveArmed = true;
+                SyncPhysicsDriver();
             }
             else if (run.Phase == EventPhase.Battle)
             {
@@ -2852,7 +2979,18 @@ namespace Oxide.Plugins
 
                 if (ai.IsDead)
                 {
-                    DetonateEscortHeli(run, hs, null);
+                    if (!hs.Downed)
+                    {
+                        hs.Downed = true;
+                        hs.DownedAt = rtNow;
+                        HeliClearTargetsMethod?.Invoke(ai, null);
+                        ai.leftGun?.ClearTarget();
+                        ai.rightGun?.ClearTarget();
+                    }
+                    else if (rtNow - hs.DownedAt >= settings.Schedule.BossCrashTimeoutSeconds)
+                    {
+                        DetonateEscortHeli(run, hs, null);
+                    }
                     continue;
                 }
 
@@ -2862,14 +3000,16 @@ namespace Oxide.Plugins
                     EventCore?.Call("SetHeliEscortMode", hs.Heli, false);
 
                     // Prune non-fighters from native target list
-                    if (ai._targetList != null && HeliRemoveTargetMethod != null)
+                    if (ai._targetList != null)
                     {
+                        HashSet<BasePlayer> targetSet = HeliTargetSetField?.GetValue(ai) as HashSet<BasePlayer>;
                         for (int i = ai._targetList.Count - 1; i >= 0; i--)
                         {
                             BasePlayer target = ai._targetList[i]?.ply;
                             if (!IsFighter(run, target))
                             {
-                                HeliRemoveTargetMethod.Invoke(ai, new object[] { i });
+                                ai._targetList.RemoveAt(i);
+                                if (target != null) targetSet?.Remove(target);
                             }
                         }
                     }
@@ -2980,6 +3120,7 @@ namespace Oxide.Plugins
             }
 
             run.DriveArmed = false;
+            SyncPhysicsDriver();
             run.BattleCenter = run.Center;
             run.Members.Clear();
             HashSet<ulong> team = GetCurrentTeam(player.userID);
@@ -2989,11 +3130,13 @@ namespace Oxide.Plugins
             {
                 run.Members.Clear();
                 run.DriveArmed = true;
+                SyncPhysicsDriver();
                 SendReply(player, Msg(player, "ClaimDeployFailed"));
                 return false;
             }
 
             run.Phase = EventPhase.Battle;
+            SyncPhysicsDriver();
             run.AbsentSeconds = 0f;
 
             RefreshNearbyTeamTurrets(run);
@@ -3020,12 +3163,14 @@ namespace Oxide.Plugins
                 BoardSurvivingGuards(run);
                 run.Phase = EventPhase.Patrol;
                 run.DriveArmed = true;
+                SyncPhysicsDriver();
                 UpdateMapMarker(true);
                 BroadcastKey("Released", p => new object[] { TierLabel(p, run.TierKey) });
                 return;
             }
 
             run.Phase = EventPhase.Returning;
+            SyncPhysicsDriver();
             run.ReturnStartedAt = rtNow;
             UpdateMapMarker(true);
             BroadcastKey("AbandonReboarding", p => new object[] { TierLabel(p, run.TierKey) });
@@ -3077,6 +3222,7 @@ namespace Oxide.Plugins
             }
 
             run.Phase = EventPhase.Looting;
+            SyncPhysicsDriver();
             run.LootUntilRealtime = Time.realtimeSinceStartup + settings.Schedule.LootDurationSeconds;
             UpdateMapMarker(true);
 
@@ -3139,6 +3285,7 @@ namespace Oxide.Plugins
 
             active = null;
             run.DriveArmed = false;
+            SyncPhysicsDriver();
             lastEndSummary = reason;
 
             ClearCombatZone();
@@ -3257,6 +3404,7 @@ namespace Oxide.Plugins
                 SafeDestroyLoot(ent);
             }
             historicalCorpseClaims.Clear();
+            SyncEntityKillHook();
         }
 
         private static void DetachNonNpcPlayers(BaseEntity root)
@@ -3278,12 +3426,40 @@ namespace Oxide.Plugins
             if (activeTanks.Count == 0 || apc?.net == null) return null;
             if (!activeTanks.TryGetValue(apc.net.ID.Value, out TankState ts)) return null;
 
+            if (!ts.Dead)
+            {
+                if (ts.MaxAllowedHp <= 0f) ts.MaxAllowedHp = apc.MaxHealth();
+                if (apc.health < ts.MaxAllowedHp)
+                {
+                    ts.MaxAllowedHp = apc.health;
+                }
+                else if (apc.health > ts.MaxAllowedHp + 0.01f)
+                {
+                    apc.SetHealth(ts.MaxAllowedHp);
+                    apc.SendNetworkUpdate();
+                }
+
+                if (ts.MaxAllowedHp < apc.MaxHealth())
+                {
+                    apc.lastAttackedTime = Time.time;
+                }
+            }
+
             if (active != null && active.Phase == EventPhase.Battle && !ts.Dead)
             {
                 BaseCombatEntity target = apc.targetList.Count > 0 ? apc.targetList[0].entity as BaseCombatEntity : null;
                 MainGunTargetField?.SetValue(apc, target);
                 apc.DoWeaponAiming();
-                apc.DoWeapons();
+                if (TurretAimVectorField?.GetValue(apc) is Vector3 aim)
+                {
+                    float now = Time.realtimeSinceStartup;
+                    if (now - ts.LastAimSyncAt >= 0.2f && (aim - ts.LastSentAim).sqrMagnitude > 0.001f)
+                    {
+                        ts.LastSentAim = aim;
+                        ts.LastAimSyncAt = now;
+                        apc.SendNetworkUpdate();
+                    }
+                }
             }
             else
             {
@@ -3327,6 +3503,8 @@ namespace Oxide.Plugins
             if (run == null) return null;
 
             bool victimOwned = IsOurEntity(victim);
+            if (run.Phase == EventPhase.Looting) return victimOwned ? (bool?)false : null;
+
             if (victimOwned)
             {
                 // Claim on direct player hit during Patrol
@@ -3452,8 +3630,8 @@ namespace Oxide.Plugins
 
             if (hs.Dead || active.Phase != EventPhase.Battle) return true;
 
-            bool validKill = false;
-            if (info != null)
+            bool validKill = hs.Downed;
+            if (!validKill && info != null)
             {
                 BasePlayer attacker = info.InitiatorPlayer;
                 if (attacker != null && !attacker.IsNpc)
@@ -3478,7 +3656,7 @@ namespace Oxide.Plugins
         {
             if (run == null || hs == null || hs.Dead) return;
             hs.Dead = true;
-            hs.Downed = true;
+            hs.Downed = false;
 
             PatrolHelicopter heli = hs.Heli;
             if (heli == null || heli.IsDestroyed)
@@ -3541,6 +3719,7 @@ namespace Oxide.Plugins
             if (!activeHelis.TryGetValue(id, out HeliState hs) || hs.Dead) return;
 
             hs.Dead = true;
+            hs.Downed = false;
             BeginBossDeathWindow(active, id, heli.transform.position, settings.Combat.HeliCrateCount);
         }
 
@@ -3642,11 +3821,13 @@ namespace Oxide.Plugins
             HashSet<ulong> members = guard.DeathMembers ?? new HashSet<ulong>(active.Members);
             corpse.OwnerID = 0UL;
             historicalCorpseClaims[corpse.net.ID.Value] = members;
+            SyncEntityKillHook();
             EventCore?.Call("ProtectLoot", corpse, members, settings.Schedule.LootDurationSeconds, EventTag, active.Id, 0UL, false);
         }
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (ownedEntities.Count == 0 && historicalCorpseClaims.Count == 0) return;
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
             ownedEntities.Remove(id);
@@ -3654,7 +3835,10 @@ namespace Oxide.Plugins
             boardedNpcIds.Remove(id);
             dismountedNpcIds.Remove(id);
             activeCrates.Remove(id);
-            historicalCorpseClaims.Remove(id);
+            if (historicalCorpseClaims.Remove(id) && active == null && ownedEntities.Count == 0 && historicalCorpseClaims.Count == 0)
+            {
+                SyncEntityKillHook();
+            }
         }
 
         private object OnNpcTarget(BaseEntity npc, BaseEntity target)
@@ -3726,6 +3910,12 @@ namespace Oxide.Plugins
             return IsOurEntity(entity) ? (object)false : null;
         }
 
+        private object OnVendingShopOpen(NPCVendingMachine machine, BasePlayer player)
+        {
+            if (vendorIds.Count == 0 || machine?.net == null) return null;
+            return vendorIds.Contains(machine.net.ID.Value) ? (object)false : null;
+        }
+
         private object ShouldBLPopulate_Container(ulong id)
         {
             return activeCrates.Contains(id) ? (object)false : null;
@@ -3749,23 +3939,43 @@ namespace Oxide.Plugins
                     turret.SetTarget(null);
                 }
 
+                var visitedNpcs = new HashSet<ulong>();
                 foreach (GameObject obj in new List<GameObject>(trigger.contents))
                 {
                     if (obj == null) continue;
                     ScientistNPC npc = obj.ToBaseEntity() as ScientistNPC;
-                    if (npc?.net == null || !run.Guards.ContainsKey(npc.net.ID.Value)) continue;
+                    if (npc?.net == null) continue;
+                    ulong npcId = npc.net.ID.Value;
+                    if (!run.Guards.ContainsKey(npcId) || !visitedNpcs.Add(npcId)) continue;
 
+                    List<TriggerBase> npcTriggers = EntityTriggersField?.GetValue(npc) as List<TriggerBase>;
                     bool registered = trigger.entityContents != null && trigger.entityContents.Contains(npc);
                     bool allowed = teamOwned && run.Phase == EventPhase.Battle && !npc.IsDead();
 
                     if (registered && !allowed)
                     {
-                        trigger.entityContents.Remove(npc);
-                        trigger.OnEntityLeaveTrigger?.Invoke(npc);
+                        if (TriggerLeaveMethod != null)
+                        {
+                            TriggerLeaveMethod.Invoke(trigger, new object[] { npc });
+                        }
+                        else
+                        {
+                            trigger.entityContents.Remove(npc);
+                            npc.LeaveTrigger(trigger);
+                            trigger.OnEntityLeaveTrigger?.Invoke(npc);
+                        }
+                        while (npcTriggers != null && npcTriggers.Contains(trigger))
+                        {
+                            npc.LeaveTrigger(trigger);
+                        }
                         if (turret.target == npc) turret.SetTarget(null);
                     }
                     else if (!registered && allowed)
                     {
+                        while (npcTriggers != null && npcTriggers.Contains(trigger))
+                        {
+                            npc.LeaveTrigger(trigger);
+                        }
                         TriggerEnterMethod.Invoke(trigger, new object[] { npc });
                     }
                 }
@@ -3785,19 +3995,33 @@ namespace Oxide.Plugins
             Vector3 pos = run.Phase == EventPhase.Battle || run.Phase == EventPhase.Looting ? run.BattleCenter : run.Center;
             string label = BuildMarkerLabel(run);
 
+            if (!forceRecreate
+                && !string.IsNullOrEmpty(run.MarkerId)
+                && run.HasMarkerState
+                && run.LastMarkerLabel == label
+                && (pos - run.LastMarkerPos).sqrMagnitude <= 1f)
+            {
+                return;
+            }
+
             if (forceRecreate && !string.IsNullOrEmpty(run.MarkerId))
             {
                 EventCore?.Call("RemoveMarker", run.MarkerId);
                 run.MarkerId = null;
+                run.HasMarkerState = false;
             }
 
             if (!string.IsNullOrEmpty(run.MarkerId))
             {
                 if (EventCore?.Call("UpdateMarker", run.MarkerId, pos, label) is bool ok && ok)
                 {
+                    run.LastMarkerPos = pos;
+                    run.LastMarkerLabel = label;
+                    run.HasMarkerState = true;
                     return;
                 }
                 run.MarkerId = null;
+                run.HasMarkerState = false;
             }
 
             run.MarkerId = EventCore?.Call(
@@ -3809,6 +4033,13 @@ namespace Oxide.Plugins
                 settings.Marker.ColorHex,
                 settings.Marker.Alpha,
                 settings.Marker.OutlineHex) as string;
+
+            if (!string.IsNullOrEmpty(run.MarkerId))
+            {
+                run.LastMarkerPos = pos;
+                run.LastMarkerLabel = label;
+                run.HasMarkerState = true;
+            }
         }
 
         private string BuildMarkerLabel(ActiveConvoy run)
@@ -3860,11 +4091,7 @@ namespace Oxide.Plugins
         private bool IsOurDamageSource(HitInfo hit)
         {
             if (hit == null) return false;
-            if (IsOurEntityChain(hit.Initiator) || IsOurEntityChain(hit.WeaponPrefab) || IsOurEntityChain(hit.Weapon))
-            {
-                return true;
-            }
-            return EventCore?.Call("GetDamageEventTag", hit) as string == EventTag;
+            return IsOurEntityChain(hit.Initiator) || IsOurEntityChain(hit.WeaponPrefab) || IsOurEntityChain(hit.Weapon);
         }
 
         private bool IsOurEntityChain(BaseEntity entity)

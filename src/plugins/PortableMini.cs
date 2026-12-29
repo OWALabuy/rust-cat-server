@@ -28,6 +28,9 @@ namespace Oxide.Plugins
         private static readonly FieldInfo StartupField =
             typeof(VehicleEngineController<PlayerHelicopter>).GetField("engineStartupTime", AllInstance);
 
+        [PluginReference]
+        private Plugin RaidableBases;
+
         private sealed class Settings
         {
             [JsonProperty("Allow players to use /mini")]
@@ -38,6 +41,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("Seconds after the last rider exits before stowing")]
             public float StowSeconds = 30f;
+
+            [JsonProperty("Summon and recall cooldown seconds")]
+            public float ActionCooldownSeconds = 3f;
 
             [JsonProperty("Personal minicopter thrust multiplier (1.0 = vanilla)")]
             public float ThrustMultiplier = 1.25f;
@@ -95,8 +101,11 @@ namespace Oxide.Plugins
         private float vanillaThrust;
 
         private readonly Dictionary<ulong, Minicopter> live = new Dictionary<ulong, Minicopter>();
+        private readonly Dictionary<ulong, ulong> miniOwners = new Dictionary<ulong, ulong>();
         private readonly Dictionary<ulong, ulong> fuelTankOwners = new Dictionary<ulong, ulong>();
         private readonly Dictionary<ulong, float> emptySince = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> actionCooldowns = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> deniedNoticeAt = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> intentionalKills = new HashSet<ulong>();
         private readonly HashSet<ulong> ambiguousOwners = new HashSet<ulong>();
         private readonly List<ulong> ownerBuffer = new List<ulong>();
@@ -120,13 +129,15 @@ namespace Oxide.Plugins
                 settings = Config.ReadObject<Settings>() ?? new Settings();
                 if (settings.FirstSummonFuel < 0 ||
                     !ValidStowSeconds(settings.StowSeconds) ||
+                    float.IsNaN(settings.ActionCooldownSeconds) || float.IsInfinity(settings.ActionCooldownSeconds) ||
+                    settings.ActionCooldownSeconds < 0f || settings.ActionCooldownSeconds > 300f ||
                     float.IsNaN(settings.ThrustMultiplier) || float.IsInfinity(settings.ThrustMultiplier) ||
                     settings.ThrustMultiplier < 1f || settings.ThrustMultiplier > 1.5f ||
                     float.IsNaN(settings.EngineStartupSeconds) || float.IsInfinity(settings.EngineStartupSeconds) ||
                     settings.EngineStartupSeconds < 0f || settings.EngineStartupSeconds > 5f)
                 {
                     throw new InvalidOperationException(
-                        "Fuel must be nonnegative, stow delay 1-3600 seconds, thrust multiplier 1.0-1.5 and engine startup 0-5 seconds.");
+                        "Fuel must be nonnegative, stow delay 1-3600s, cooldown 0-300s, thrust multiplier 1.0-1.5 and engine startup 0-5s.");
                 }
             }
             catch (Exception ex)
@@ -150,7 +161,14 @@ namespace Oxide.Plugins
                 ["RestoreFailed"] = "Couldn't safely restore your mini (contents kept). Contact staff.",
                 ["FuelFailed"] = "Couldn't fuel the minicopter. Summon cancelled.",
                 ["Ready"] = "Minicopter ready. Recall anytime with /mini (passenger landing form not guaranteed).",
-                ["Recalled"] = "Minicopter recalled. Former passengers have entered immediate free fall."
+                ["Recalled"] = "Minicopter recalled. Former passengers have entered immediate free fall.",
+                ["BlockedState"] = "Stand on solid ground (unmounted, unwounded, dry) before using /mini.",
+                ["Cooldown"] = "Wait {0:0.#}s before using /mini again.",
+                ["BlockedTC"] = "Cannot summon or recall inside another team's building privilege.",
+                ["BlockedRaid"] = "Cannot summon or recall inside an active raid base zone.",
+                ["BlockedObstacle"] = "Not enough clear space in front of you (blocked by obstacle, wall, or water).",
+                ["DriverLocked"] = "Driver seat is locked to the owner and teammates. Passenger seat is open.",
+                ["PushDenied"] = "Only the owner or teammates can push this minicopter."
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -163,7 +181,14 @@ namespace Oxide.Plugins
                 ["RestoreFailed"] = "飞机恢复异常（机内物品已保住），请联系管理员。",
                 ["FuelFailed"] = "加注燃油失败，已取消召唤。",
                 ["Ready"] = "小飞机已停好，随时 /mini 召回（空中召回不保乘客落地姿势）。",
-                ["Recalled"] = "飞机已收回。原机乘客已就地自由落体。"
+                ["Recalled"] = "飞机已收回。原机乘客已就地自由落体。",
+                ["BlockedState"] = "请站在稳固陆地上且未乘骑、未倒地、未游泳时再使用 /mini。",
+                ["Cooldown"] = "操作过快，请等 {0:0.#} 秒后再试。",
+                ["BlockedTC"] = "他人领地柜范围内无法召唤或召回小飞机。",
+                ["BlockedRaid"] = "突袭基地战区内无法召唤或召回小飞机。",
+                ["BlockedObstacle"] = "前方空间不足、有墙体遮挡或水深过深，换个空旷位置再试。",
+                ["DriverLocked"] = "驾驶座仅限机主与队友使用，副驾驶可免费搭顺风车。",
+                ["PushDenied"] = "仅机主或队友可以推动这架小飞机。"
             };
             lang.RegisterMessages(zh, this, "zh");
             lang.RegisterMessages(zh, this, "zh-CN");
@@ -178,7 +203,14 @@ namespace Oxide.Plugins
                 ["RestoreFailed"] = "Не удалось безопасно восстановить миникоптер (вещи сохранены). Обратитесь к администрации.",
                 ["FuelFailed"] = "Не удалось заправить бак. Вызов отменён.",
                 ["Ready"] = "Миникоптер припаркован. Убрать — /mini. При отзыве в воздухе мягкая посадка пассажирам не гарантируется.",
-                ["Recalled"] = "Миникоптер убран. Бывшие пассажиры отправлены в свободное падение."
+                ["Recalled"] = "Миникоптер убран. Бывшие пассажиры отправлены в свободное падение.",
+                ["BlockedState"] = "Встаньте на твёрдую поверхность (не в транспорте, не в воде и не раненым), чтобы использовать /mini.",
+                ["Cooldown"] = "Подождите {0:0.#} с перед повторным вызовом /mini.",
+                ["BlockedTC"] = "Нельзя вызывать или возвращать миникоптер в зоне чужого шкафа.",
+                ["BlockedRaid"] = "Нельзя вызывать или возвращать миникоптер в зоне рейдовой базы.",
+                ["BlockedObstacle"] = "Впереди недостаточно свободного места (препятствие, стена или глубокая вода).",
+                ["DriverLocked"] = "Место пилота доступно только владельцу и его команде. Пассажирское место открыто.",
+                ["PushDenied"] = "Толкать этот миникоптер может только владелец или его команда."
             };
             lang.RegisterMessages(ru, this, "ru");
         }
@@ -227,6 +259,17 @@ namespace Oxide.Plugins
             FlushIfDirty();
         }
 
+        private void OnPlayerDisconnected(BasePlayer player)
+        {
+            if (player == null)
+            {
+                return;
+            }
+
+            actionCooldowns.Remove(player.userID);
+            deniedNoticeAt.Remove(player.userID);
+        }
+
         private void Unload()
         {
             serverReady = false;
@@ -235,10 +278,26 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            // Leave active aircraft in the world on plugin reload; snapshot their contents first.
-            CaptureLiveAircraft();
-            FlushIfDirty();
-            ClearTracking();
+            try
+            {
+                // Leave active aircraft in the world on plugin reload; snapshot their contents first.
+                CaptureLiveAircraft();
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed capturing live aircraft on unload: " + ex.Message);
+            }
+            finally
+            {
+                try
+                {
+                    FlushIfDirty();
+                }
+                finally
+                {
+                    ClearTracking();
+                }
+            }
         }
 
         private void LoadData()
@@ -427,10 +486,22 @@ namespace Oxide.Plugins
             UntrackMini(owner);
             live[owner] = mini;
 
-            StorageContainer tank = GetFuelTank(mini);
-            if (tank != null && tank.net != null)
+            if (mini != null && mini.net != null)
             {
-                fuelTankOwners[tank.net.ID.Value] = owner;
+                miniOwners[mini.net.ID.Value] = owner;
+            }
+
+            if (mini != null)
+            {
+                List<StorageContainer> containers = GetContainers(mini);
+                for (int i = 0; i < containers.Count; i++)
+                {
+                    StorageContainer storage = containers[i];
+                    if (storage != null && storage.net != null)
+                    {
+                        fuelTankOwners[storage.net.ID.Value] = owner;
+                    }
+                }
             }
         }
 
@@ -442,21 +513,65 @@ namespace Oxide.Plugins
                 live.Remove(owner);
                 if (existing != null)
                 {
-                    StorageContainer tank = GetFuelTank(existing);
-                    if (tank != null && tank.net != null)
+                    if (existing.net != null)
                     {
-                        fuelTankOwners.Remove(tank.net.ID.Value);
+                        miniOwners.Remove(existing.net.ID.Value);
+                    }
+
+                    List<StorageContainer> containers = GetContainers(existing);
+                    for (int i = 0; i < containers.Count; i++)
+                    {
+                        StorageContainer storage = containers[i];
+                        if (storage != null && storage.net != null)
+                        {
+                            fuelTankOwners.Remove(storage.net.ID.Value);
+                        }
                     }
                 }
             }
+
+            RemoveMappedOwner(miniOwners, owner);
+            RemoveMappedOwner(fuelTankOwners, owner);
             emptySince.Remove(owner);
+        }
+
+        private static void RemoveMappedOwner(Dictionary<ulong, ulong> map, ulong owner)
+        {
+            if (map.Count == 0)
+            {
+                return;
+            }
+
+            List<ulong> stale = null;
+            foreach (KeyValuePair<ulong, ulong> kv in map)
+            {
+                if (kv.Value == owner)
+                {
+                    if (stale == null)
+                    {
+                        stale = new List<ulong>();
+                    }
+                    stale.Add(kv.Key);
+                }
+            }
+
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                {
+                    map.Remove(stale[i]);
+                }
+            }
         }
 
         private void ClearTracking()
         {
             live.Clear();
+            miniOwners.Clear();
             fuelTankOwners.Clear();
             emptySince.Clear();
+            actionCooldowns.Clear();
+            deniedNoticeAt.Clear();
             intentionalKills.Clear();
             ambiguousOwners.Clear();
         }
@@ -491,6 +606,23 @@ namespace Oxide.Plugins
                 return;
             }
 
+            if (player.IsDead() || player.IsWounded() || player.IsSleeping() ||
+                player.IsSwimming() || player.HasParent() || player.isMounted)
+            {
+                Say(player, "BlockedState");
+                return;
+            }
+
+            float now = Time.realtimeSinceStartup;
+            float nextAllowed;
+            if (settings.ActionCooldownSeconds > 0f &&
+                actionCooldowns.TryGetValue(player.userID, out nextAllowed) &&
+                now < nextAllowed)
+            {
+                Say(player, "Cooldown", nextAllowed - now);
+                return;
+            }
+
             Minicopter current;
             live.TryGetValue(player.userID, out current);
             if (current != null && current.IsDestroyed)
@@ -501,7 +633,17 @@ namespace Oxide.Plugins
 
             Vector3 position;
             Quaternion rotation;
-            GetPlacement(player, out position, out rotation);
+            string denyKey;
+            if (!TryGetValidatedPlacement(player, current, out position, out rotation, out denyKey))
+            {
+                Say(player, denyKey);
+                return;
+            }
+
+            if (settings.ActionCooldownSeconds > 0f)
+            {
+                actionCooldowns[player.userID] = now + settings.ActionCooldownSeconds;
+            }
 
             if (current != null)
             {
@@ -791,6 +933,92 @@ namespace Oxide.Plugins
             }
         }
 
+        private object CanMountEntity(BasePlayer player, BaseMountable mountable)
+        {
+            return CheckDriverMountAccess(player, mountable);
+        }
+
+        private object CanSwapToSeat(BasePlayer player, BaseMountable mountable)
+        {
+            return CheckDriverMountAccess(player, mountable);
+        }
+
+        private object CheckDriverMountAccess(BasePlayer player, BaseMountable mountable)
+        {
+            if (live.Count == 0 || player == null || mountable == null)
+            {
+                return null;
+            }
+
+            Minicopter mini = mountable.VehicleParent() as Minicopter;
+            if (mini == null || mini.net == null)
+            {
+                return null;
+            }
+
+            ulong ownerId;
+            if (!miniOwners.TryGetValue(mini.net.ID.Value, out ownerId))
+            {
+                return null;
+            }
+
+            bool isDriverSeat = mini.mountPoints != null
+                && mini.mountPoints.Count > 0
+                && mini.mountPoints[0].mountable == mountable;
+            if (!isDriverSeat)
+            {
+                return null;
+            }
+
+            if (player.userID != ownerId && !SameTeam(ownerId, player.userID) && !player.IsAdmin)
+            {
+                NotifyThrottled(player, "DriverLocked");
+                return false;
+            }
+
+            return null;
+        }
+
+        private object OnVehiclePush(BaseVehicle vehicle, BasePlayer player)
+        {
+            if (live.Count == 0 || vehicle == null || vehicle.net == null || player == null)
+            {
+                return null;
+            }
+
+            ulong ownerId;
+            if (!miniOwners.TryGetValue(vehicle.net.ID.Value, out ownerId))
+            {
+                return null;
+            }
+
+            if (player.userID != ownerId && !SameTeam(ownerId, player.userID) && !player.IsAdmin)
+            {
+                NotifyThrottled(player, "PushDenied");
+                return false;
+            }
+
+            return null;
+        }
+
+        private void NotifyThrottled(BasePlayer player, string key)
+        {
+            if (player == null || !player.IsConnected)
+            {
+                return;
+            }
+
+            float now = Time.realtimeSinceStartup;
+            float lastAt;
+            if (deniedNoticeAt.TryGetValue(player.userID, out lastAt) && now - lastAt < 2.5f)
+            {
+                return;
+            }
+
+            deniedNoticeAt[player.userID] = now;
+            Say(player, key);
+        }
+
         private object CanLootEntity(BasePlayer player, StorageContainer container)
         {
             if (fuelTankOwners.Count == 0 || container == null || container.net == null)
@@ -891,16 +1119,208 @@ namespace Oxide.Plugins
             return fuel == null ? null : fuel.GetFuelContainer();
         }
 
-        private static void GetPlacement(BasePlayer player, out Vector3 position, out Quaternion rotation)
+        private static bool SameTeam(ulong userA, ulong userB)
+        {
+            if (userA == 0UL || userB == 0UL)
+            {
+                return false;
+            }
+
+            if (userA == userB)
+            {
+                return true;
+            }
+
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(userA);
+            return team?.members != null && team.members.Contains(userB);
+        }
+
+        private static bool IsEnemyCupboard(BasePlayer player, BuildingPrivlidge tc)
+        {
+            return tc != null && !tc.IsAuthed(player) && !SameTeam(tc.OwnerID, player.userID);
+        }
+
+        private bool IsInRaidTerritory(Vector3 pos)
+        {
+            if (RaidableBases == null || !RaidableBases.IsLoaded)
+            {
+                return false;
+            }
+
+            try
+            {
+                return Convert.ToBoolean(RaidableBases.Call("EventTerritory", pos) ?? false);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsSameOrChildOf(BaseEntity entity, BaseEntity root)
+        {
+            if (entity == null || root == null)
+            {
+                return false;
+            }
+
+            BaseEntity cur = entity;
+            for (int depth = 0; cur != null && depth < 8; depth++)
+            {
+                if (cur == root)
+                {
+                    return true;
+                }
+                cur = cur.GetParentEntity();
+            }
+
+            return false;
+        }
+
+        private static void GetPlacement(BasePlayer player, Minicopter ignoredMini, out Vector3 position, out Quaternion rotation, out Vector3 groundCheckPos)
         {
             Vector3 forward = player.eyes.BodyForward();
             forward.y = 0f;
             if (forward.sqrMagnitude < 0.01f)
             {
                 forward = player.transform.forward;
+                forward.y = 0f;
             }
-            position = player.transform.position + forward.normalized * 3f + Vector3.up;
+            if (forward.sqrMagnitude < 0.01f)
+            {
+                forward = Vector3.forward;
+            }
+            forward.Normalize();
+
             rotation = Quaternion.Euler(0f, player.eyes.rotation.eulerAngles.y - 90f, 0f);
+            Vector3 targetXZ = player.transform.position + forward * 3f;
+
+            int surfaceMask = Rust.Layers.Mask.Construction
+                | Rust.Layers.Mask.Deployed
+                | Rust.Layers.Mask.World
+                | Rust.Layers.Mask.Terrain;
+            float baseGroundY = SampleSurfaceY(player, ignoredMini, targetXZ, surfaceMask);
+            float maxFootprintY = baseGroundY;
+
+            // Sample skid corners so moderate hillsides lift spawnPos smoothly without false-colliding on sloped terrain
+            Vector3 rightOffset = rotation * new Vector3(0.9f, 0f, 0f);
+            Vector3 fwdOffset = rotation * new Vector3(0f, 0f, 1.5f);
+            Vector3[] corners =
+            {
+                targetXZ + rightOffset + fwdOffset,
+                targetXZ + rightOffset - fwdOffset,
+                targetXZ - rightOffset + fwdOffset,
+                targetXZ - rightOffset - fwdOffset
+            };
+            for (int i = 0; i < corners.Length; i++)
+            {
+                float cornerY = SampleSurfaceY(player, ignoredMini, corners[i], surfaceMask);
+                if (cornerY > maxFootprintY && cornerY - baseGroundY <= 1.1f)
+                {
+                    maxFootprintY = cornerY;
+                }
+            }
+
+            groundCheckPos = new Vector3(targetXZ.x, baseGroundY, targetXZ.z);
+            position = new Vector3(targetXZ.x, maxFootprintY + 0.2f, targetXZ.z);
+        }
+
+        private static float SampleSurfaceY(BasePlayer player, Minicopter ignoredMini, Vector3 xz, int surfaceMask)
+        {
+            float maxClimbY = player.transform.position.y + 1.1f;
+            Vector3 rayOrigin = new Vector3(xz.x, maxClimbY + 0.6f, xz.z);
+            RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 4.2f, surfaceMask, QueryTriggerInteraction.Ignore);
+            float bestY = float.MinValue;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                BaseEntity ent = col.ToBaseEntity();
+                if (ent != null && (IsSameOrChildOf(ent, player) || IsSameOrChildOf(ent, ignoredMini)))
+                {
+                    continue;
+                }
+
+                if (hits[i].point.y <= maxClimbY && hits[i].point.y > bestY)
+                {
+                    bestY = hits[i].point.y;
+                }
+            }
+
+            return bestY > float.MinValue ? bestY : player.transform.position.y;
+        }
+
+        private bool TryGetValidatedPlacement(BasePlayer player, Minicopter currentMini, out Vector3 spawnPos, out Quaternion rotation, out string denyKey)
+        {
+            Vector3 groundCheckPos;
+            GetPlacement(player, currentMini, out spawnPos, out rotation, out groundCheckPos);
+
+            // Rule A: Allow monuments (never call IsBuildingBlocked), block only enemy TCs and RaidableBases territory
+            BuildingPrivlidge playerTc = player.GetBuildingPrivilege();
+            BuildingPrivlidge spawnTc = player.GetBuildingPrivilege(
+                new OBB(spawnPos, Quaternion.identity, new Bounds(Vector3.zero, new Vector3(3f, 3f, 4f))));
+            if (IsEnemyCupboard(player, playerTc) || IsEnemyCupboard(player, spawnTc))
+            {
+                denyKey = "BlockedTC";
+                return false;
+            }
+
+            if (IsInRaidTerritory(player.transform.position) || IsInRaidTerritory(spawnPos))
+            {
+                denyKey = "BlockedRaid";
+                return false;
+            }
+
+            // Rule B: Shallow water, clear line of sight, and obstacle-free OverlapBox
+            if (WaterLevel.GetWaterDepth(groundCheckPos, true, true) > 0.35f ||
+                WaterLevel.GetWaterDepth(spawnPos, true, true) > 0.35f)
+            {
+                denyKey = "BlockedObstacle";
+                return false;
+            }
+
+            int losMask = Rust.Layers.Mask.Construction
+                | Rust.Layers.Mask.Deployed
+                | Rust.Layers.Mask.World
+                | Rust.Layers.Mask.Terrain;
+            if (!GamePhysics.LineOfSight(player.eyes.position, spawnPos + Vector3.up * 0.5f, losMask))
+            {
+                denyKey = "BlockedObstacle";
+                return false;
+            }
+
+            int overlapMask = losMask | Rust.Layers.Mask.Vehicle_Large;
+            Collider[] overlaps = Physics.OverlapBox(
+                spawnPos + Vector3.up * 0.9f,
+                new Vector3(1.1f, 0.8f, 1.8f),
+                rotation,
+                overlapMask,
+                QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < overlaps.Length; i++)
+            {
+                Collider col = overlaps[i];
+                if (col == null)
+                {
+                    continue;
+                }
+
+                BaseEntity hitEntity = col.ToBaseEntity();
+                if (hitEntity != null &&
+                    (IsSameOrChildOf(hitEntity, player) || IsSameOrChildOf(hitEntity, currentMini)))
+                {
+                    continue;
+                }
+
+                denyKey = "BlockedObstacle";
+                return false;
+            }
+
+            denyKey = null;
+            return true;
         }
 
         private static void SendNetworkUpdateTree(BaseEntity entity)

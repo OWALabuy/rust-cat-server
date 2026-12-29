@@ -695,7 +695,7 @@ namespace Oxide.Plugins
                 delta.y = 0f;
                 if (delta.sqrMagnitude > maxDistSq) continue;
 
-                if (!CanUsePlanter(player, planter, false)) continue;
+                if (!CanUsePlanter(player, planter, true)) continue;
 
                 result.Add(planter);
             }
@@ -991,7 +991,8 @@ namespace Oxide.Plugins
                     taken++;
                     globalBudget--;
 
-                    if (work.Planter == null || work.Planter.IsDestroyed || work.Planter.buildingID != batch.BuildingId)
+                    if (work.Planter == null || work.Planter.IsDestroyed || work.Planter.buildingID != batch.BuildingId
+                        || !CanUsePlanter(player, work.Planter, true))
                     {
                         batch.SkippedCount++;
                         continue;
@@ -1332,12 +1333,12 @@ namespace Oxide.Plugins
         private static bool HasStackRoom(ItemContainer container, ItemDefinition def, int geneInt)
         {
             if (container?.itemList == null || def == null) return false;
-            int maxStack = Math.Max(1, def.stackable);
             for (int i = 0; i < container.itemList.Count; i++)
             {
                 Item item = container.itemList[i];
                 if (item == null || item.info != def || item.skin != 0) continue;
                 if (geneInt != 0 && (item.instanceData == null || item.instanceData.dataInt != geneInt)) continue;
+                int maxStack = Math.Max(1, item.MaxStackable());
                 if (item.amount <= maxStack - 25) return true;
             }
             return false;

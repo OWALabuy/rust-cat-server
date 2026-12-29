@@ -47,10 +47,10 @@ namespace Oxide.Plugins
             try
             {
                 settings = Config.ReadObject<GatherConfig>() ?? new GatherConfig();
-                if (settings.NightMultiplier < 1 || settings.NightMultiplier > 10 ||
+                if (settings.NightMultiplier < 1 || settings.NightMultiplier > 50 ||
                     settings.Shortnames == null || settings.Shortnames.Count == 0)
                 {
-                    throw new InvalidOperationException("Night multiplier must be 1-10 and the item list must not be empty.");
+                    throw new InvalidOperationException("Night multiplier must be 1-50 and the item list must not be empty.");
                 }
 
                 var items = new HashSet<string>(StringComparer.Ordinal);
@@ -80,9 +80,9 @@ namespace Oxide.Plugins
                     {
                         if (string.IsNullOrWhiteSpace(kv.Key)) continue;
                         int mult = kv.Value;
-                        if (mult < 1 || mult > 10)
+                        if (mult < 1 || mult > 50)
                         {
-                            throw new InvalidOperationException($"All-day pickup multiplier for '{kv.Key}' must be 1-10.");
+                            throw new InvalidOperationException($"All-day pickup multiplier for '{kv.Key}' must be 1-50.");
                         }
                         pickupMap[kv.Key.Trim()] = mult;
                     }
@@ -101,8 +101,24 @@ namespace Oxide.Plugins
 
         protected override void SaveConfig() => Config.WriteObject(settings, true);
 
+        private void Init()
+        {
+            if (settings == null || !settings.Enabled)
+            {
+                Unsubscribe(nameof(OnDispenserGather));
+                Unsubscribe(nameof(OnDispenserBonus));
+                Unsubscribe(nameof(OnCollectiblePickedup));
+            }
+        }
+
+        private int GetNightMultiplier() => settings != null && settings.Enabled ? settings.NightMultiplier : 1;
+
         private void OnServerInitialized()
         {
+            if (settings == null || !settings.Enabled)
+            {
+                return;
+            }
             if (TOD_Sky.Instance != null)
             {
                 lastNight = TOD_Sky.Instance.IsNight;
@@ -178,7 +194,13 @@ namespace Oxide.Plugins
                     case "stones": names.Add(chinese ? "石头" : (russian ? "камень" : "stone")); break;
                     case "metal.ore": names.Add(chinese ? "铁矿" : (russian ? "металлическая руда" : "metal")); break;
                     case "sulfur.ore": names.Add(chinese ? "硫磺矿" : (russian ? "серная руда" : "sulfur")); break;
-                    default: names.Add(sn); break;
+                    default:
+                        ItemDefinition def = ItemManager.FindItemDefinition(sn);
+                        string token = def?.displayName?.token;
+                        string rustLang = chinese ? "zh-CN" : (russian ? "ru" : "en");
+                        string translated = !string.IsNullOrEmpty(token) ? Translate.GetServerTranslation(token, rustLang) : null;
+                        names.Add(!string.IsNullOrWhiteSpace(translated) ? translated : (def?.displayName?.english ?? sn));
+                        break;
                 }
             }
             return string.Join(chinese ? "/" : ", ", names);

@@ -1,6 +1,6 @@
 # 吃枣药丸（`ZaoPills` v2.3.0）
 
-自研特色制药插件，界面名“化学极乐”，配置表源位于 `config-templates/zao-pills/tables/`（通过 `python3 tools/zao_pills_config.py export` 导出），统一使用 `native_shortname + skin_id`（`9100000000000000001` 起）标识，所有自定义物品默认全中文命名。
+自研特色制药插件，界面名“化学极乐”，完整配置模板位于 [ZaoPills.json](../../config-templates/zao-pills/ZaoPills.json)，统一使用 `native_shortname + skin_id`（`9100000000000000001` 起）标识，支持中英俄三语客户端本地化。
 
 ---
 

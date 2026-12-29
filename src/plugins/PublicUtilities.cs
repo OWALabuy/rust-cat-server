@@ -47,8 +47,22 @@ namespace Oxide.Plugins
         }
         protected override void SaveConfig() { Config.WriteObject(settings, true); }
 
+        private void Init()
+        {
+            if (settings == null || !settings.Enabled)
+            {
+                Unsubscribe(nameof(OnEntitySpawned));
+                Unsubscribe(nameof(OnEntityKill));
+            }
+        }
+
         private void OnServerInitialized()
         {
+            if (settings == null || !settings.Enabled)
+            {
+                Puts("Enabled=False; entity hooks and maintenance timer skipped. Use publicutilities.status for diagnostics.");
+                return;
+            }
             foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
             {
                 var tank = entity as WaterTreatmentWaterTank;
@@ -57,7 +71,7 @@ namespace Oxide.Plugins
             Maintain();
             maintainTimer = timer.Every(settings.Interval, Maintain);
             Puts($"Enabled={settings.Enabled}, power={settings.Power}, water={settings.Water}, tanks={tanks.Count}. Use publicutilities.status for diagnostics.");
-            if (settings.Enabled && settings.Water && tanks.Count == 0)
+            if (settings.Water && tanks.Count == 0)
                 PrintWarning("No native water treatment tanks found; water maintenance will wait for spawned tanks.");
         }
 

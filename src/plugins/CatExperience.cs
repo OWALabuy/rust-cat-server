@@ -69,7 +69,6 @@ namespace Oxide.Plugins
 
         private readonly Dictionary<ulong, NodePoolState> nodePools = new Dictionary<ulong, NodePoolState>();
         private readonly Dictionary<ulong, Dictionary<ulong, float>> npcDamage = new Dictionary<ulong, Dictionary<ulong, float>>();
-        private readonly HashSet<ulong> eventNpcIds = new HashSet<ulong>();
         private readonly HashSet<ulong> settledBarrels = new HashSet<ulong>();
         private readonly HashSet<ulong> settledCollectibles = new HashSet<ulong>();
         private readonly Dictionary<ulong, List<double>> paidChallengeHistory = new Dictionary<ulong, List<double>>();
@@ -82,6 +81,7 @@ namespace Oxide.Plugins
         private readonly List<ulong> flushBuffer = new List<ulong>();
 
         private Timer saveTimer;
+        private Timer debounceSaveTimer;
         private Timer hudFlushTimer;
 
         #region Config & Data Models
@@ -259,7 +259,11 @@ namespace Oxide.Plugins
                     ["raid.easy"] = new EventXpRule { SoloXp = 120, TeamPoolScale = 1.5f, MinPerPlayer = 75, MaxPerPlayer = 130 },
                     ["raid.normal"] = new EventXpRule { SoloXp = 220, TeamPoolScale = 1.5f, MinPerPlayer = 135, MaxPerPlayer = 240 },
                     ["raid.hard"] = new EventXpRule { SoloXp = 350, TeamPoolScale = 1.5f, MinPerPlayer = 210, MaxPerPlayer = 380 },
-                    ["raid.nightmare"] = new EventXpRule { SoloXp = 500, TeamPoolScale = 1.5f, MinPerPlayer = 300, MaxPerPlayer = 520 }
+                    ["raid.nightmare"] = new EventXpRule { SoloXp = 750, TeamPoolScale = 1.6f, MinPerPlayer = 460, MaxPerPlayer = 820 },
+                    ["raid.public.expert"] = new EventXpRule { SoloXp = 400, TeamPoolScale = 1.5f, MinPerPlayer = 240, MaxPerPlayer = 430 },
+                    ["raid.public.nightmare"] = new EventXpRule { SoloXp = 680, TeamPoolScale = 1.6f, MinPerPlayer = 420, MaxPerPlayer = 740 },
+                    ["raid.expert"] = new EventXpRule { SoloXp = 440, TeamPoolScale = 1.5f, MinPerPlayer = 270, MaxPerPlayer = 480 },
+                    ["roaming_boss_kun"] = new EventXpRule { SoloXp = 600, TeamPoolScale = 1.6f, MinPerPlayer = 250, MaxPerPlayer = 600 }
                 };
             }
         }
@@ -431,10 +435,10 @@ namespace Oxide.Plugins
                 }
             }
 
-            oreXpMap = CopyPositiveMap(settings.OreXpByShortPrefab);
-            barrelXpMap = CopyPositiveMap(settings.BarrelXpByShortPrefab);
-            crateXpMap = CopyPositiveMap(settings.NaturalCrateXpByShortPrefab);
-            npcXpMap = CopyPositiveMap(settings.HuntingAndNpcXpByShortPrefab);
+            oreXpMap = CopyConfiguredXpMap(settings.OreXpByShortPrefab);
+            barrelXpMap = CopyConfiguredXpMap(settings.BarrelXpByShortPrefab);
+            crateXpMap = CopyConfiguredXpMap(settings.NaturalCrateXpByShortPrefab);
+            npcXpMap = CopyConfiguredXpMap(settings.HuntingAndNpcXpByShortPrefab);
 
             eventXpMap = new Dictionary<string, EventXpRule>(StringComparer.OrdinalIgnoreCase);
             if (settings.EventXpRules != null)
@@ -449,15 +453,15 @@ namespace Oxide.Plugins
             }
         }
 
-        private static Dictionary<string, double> CopyPositiveMap(Dictionary<string, double> src)
+        private static Dictionary<string, double> CopyConfiguredXpMap(Dictionary<string, double> src)
         {
             var dst = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             if (src == null) return dst;
             foreach (KeyValuePair<string, double> kv in src)
             {
-                if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value > 0.0 && !double.IsNaN(kv.Value) && !double.IsInfinity(kv.Value))
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !double.IsNaN(kv.Value) && !double.IsInfinity(kv.Value))
                 {
-                    dst[kv.Key.Trim()] = kv.Value;
+                    dst[kv.Key.Trim()] = kv.Value > 0.0 ? kv.Value : 0.0;
                 }
             }
             return dst;
@@ -678,29 +682,36 @@ namespace Oxide.Plugins
             ready = false;
             saveTimer?.Destroy();
             saveTimer = null;
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
             hudFlushTimer?.Destroy();
             hudFlushTimer = null;
 
-            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            try
             {
-                if (player == null || player.IsNpc || !player.IsConnected) continue;
-                CuiHelper.DestroyUi(player, PanelName);
-                CuiHelper.DestroyUi(player, HudName);
+                SaveStore(false);
             }
+            finally
+            {
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    if (player == null || player.IsNpc || !player.IsConnected) continue;
+                    CuiHelper.DestroyUi(player, PanelName);
+                    CuiHelper.DestroyUi(player, HudName);
+                }
 
-            SaveStore(false);
-            nodePools.Clear();
-            npcDamage.Clear();
-            eventNpcIds.Clear();
-            settledBarrels.Clear();
-            settledCollectibles.Clear();
-            paidChallengeHistory.Clear();
-            lastNonSuicidePenaltyAt.Clear();
-            pendingRespawnNotices.Clear();
-            panelNotices.Clear();
-            uiThrottle.Clear();
-            openPanels.Clear();
-            dirtyHudPlayers.Clear();
+                nodePools.Clear();
+                npcDamage.Clear();
+                settledBarrels.Clear();
+                settledCollectibles.Clear();
+                paidChallengeHistory.Clear();
+                lastNonSuicidePenaltyAt.Clear();
+                pendingRespawnNotices.Clear();
+                panelNotices.Clear();
+                uiThrottle.Clear();
+                openPanels.Clear();
+                dirtyHudPlayers.Clear();
+            }
         }
 
         private void LoadStore()
@@ -757,6 +768,17 @@ namespace Oxide.Plugins
                 dirty = true;
                 SaveStore(true);
             }
+        }
+
+        private void ScheduleDebouncedSave()
+        {
+            dirty = true;
+            if (storeLoadFailed || debounceSaveTimer != null) return;
+            debounceSaveTimer = timer.Once(2f, () =>
+            {
+                debounceSaveTimer = null;
+                SaveStore(false);
+            });
         }
 
         private void SaveStore(bool force)
@@ -1137,8 +1159,6 @@ namespace Oxide.Plugins
             if (!ready || !settings.Enabled || entity?.net == null || info == null) return;
             if (entity is BasePlayer victimPlayer && victimPlayer.userID.IsSteamId()) return;
 
-            if (!TryGetCombatXpPool(entity, out _)) return;
-
             BasePlayer attacker = info.InitiatorPlayer;
             if (attacker == null || attacker.IsNpc || !attacker.userID.IsSteamId()) return;
 
@@ -1153,15 +1173,12 @@ namespace Oxide.Plugins
                 return;
             }
 
+            if (!TryGetCombatXpPool(entity, out _)) return;
+
             float hpBefore = entity.Health();
             if (hpBefore <= 0f) return;
 
             ulong netId = entity.net.ID.Value;
-            if (!eventNpcIds.Contains(netId) && IsEventOwnedEntity(entity))
-            {
-                if (eventNpcIds.Count > 4096) eventNpcIds.Clear();
-                eventNpcIds.Add(netId);
-            }
             ulong attackerId = attacker.userID;
             NextTick(() =>
             {
@@ -1208,27 +1225,29 @@ namespace Oxide.Plugins
             // 1. Roadside Barrels
             if (entity is LootContainer barrel && barrel.OwnerID == 0 && barrelXpMap.TryGetValue(barrel.ShortPrefabName, out double barrelXp))
             {
-                BasePlayer smasher = info?.InitiatorPlayer;
-                if (smasher != null && !smasher.IsNpc && smasher.userID.IsSteamId() && !IsEventOwnedEntity(barrel))
+                if (barrelXp > 0.0)
                 {
-                    if (settledBarrels.Count > 16384) settledBarrels.Clear();
-                    if (settledBarrels.Add(netId))
+                    BasePlayer smasher = info?.InitiatorPlayer;
+                    if (smasher != null && !smasher.IsNpc && smasher.userID.IsSteamId() && !IsEventOwnedEntity(barrel))
                     {
-                        GrantXpInternal(smasher.userID, barrelXp, "barrel");
+                        if (settledBarrels.Count > 16384) settledBarrels.Clear();
+                        if (settledBarrels.Add(netId))
+                        {
+                            GrantXpInternal(smasher.userID, barrelXp, "barrel");
+                        }
                     }
                 }
                 return;
             }
 
             // 3. Wild Animals & Hostile NPCs
-            bool isEventNpc = eventNpcIds.Remove(netId) || IsEventOwnedEntity(entity);
             if (!TryGetCombatXpPool(entity, out double xpPool) || xpPool <= 0.0)
             {
                 npcDamage.Remove(netId);
                 return;
             }
 
-            if (isEventNpc)
+            if (IsEventOwnedEntity(entity))
             {
                 double mult = Math.Max(0.0, Math.Min(1.0, settings.EventNpcXpMultiplier));
                 xpPool *= mult;
@@ -1287,7 +1306,6 @@ namespace Oxide.Plugins
             ulong id = entity.net.ID.Value;
             nodePools.Remove(id);
             npcDamage.Remove(id);
-            eventNpcIds.Remove(id);
         }
 
         private bool TryGetCombatXpPool(BaseCombatEntity entity, out double xpPool)
@@ -1610,6 +1628,10 @@ namespace Oxide.Plugins
                 ulong uid = valid[i].Key;
                 float share = valid.Count == 1 ? 1f : valid[i].Value / totalWeight;
                 int baseXp = Math.Max(1, Mathf.RoundToInt(pool * share));
+                if (rule.MaxPerPlayer > 0 && baseXp > rule.MaxPerPlayer)
+                {
+                    baseXp = rule.MaxPerPlayer;
+                }
 
                 float mult = 1f;
                 if (isPaidChallenge && windowSeconds > 0.0)
@@ -1765,7 +1787,7 @@ namespace Oxide.Plugins
             acc.ExchangedToday += targetXp;
             dirty = true;
             int granted = GrantXpInternal(player.userID, targetXp, "coin_exchange");
-            SaveStore(false);
+            ScheduleDebouncedSave();
 
             panelNotices[player.userID] = Msg(player, "NoticeExchanged", CoinText(player, cost), granted);
         }

@@ -118,11 +118,19 @@ namespace Oxide.Plugins
         private void Init()
         {
             instance = this;
+            if (settings?.Bindings == null || settings.Bindings.Count == 0)
+            {
+                Unsubscribe(nameof(OnItemAddedToContainer));
+                Unsubscribe(nameof(OnItemStacked));
+                Unsubscribe(nameof(OnItemCreated));
+                Unsubscribe(nameof(OnPlayerConnected));
+                Unsubscribe(nameof(OnLootEntity));
+            }
         }
 
         private void OnServerInitialized()
         {
-            if (settings == null)
+            if (settings?.Bindings == null || settings.Bindings.Count == 0)
             {
                 return;
             }

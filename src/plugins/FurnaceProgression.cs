@@ -31,7 +31,7 @@ namespace Oxide.Plugins
         private static readonly string[] Routes = { "Speed", "Output", "Charcoal" };
         private static readonly HashSet<string> FurnaceInputs = new HashSet<string>(StringComparer.Ordinal)
         {
-            "metal.ore", "sulfur.ore", "hq.metal.ore"
+            "metal.ore", "sulfur.ore", "hq.metal.ore", "can.beans.empty", "can.tuna.empty"
         };
         private static readonly HashSet<string> RefineryInputs = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -53,6 +53,7 @@ namespace Oxide.Plugins
         private Timer saveTimer;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
 
         private readonly Dictionary<ulong, FacilityState> ovens = new Dictionary<ulong, FacilityState>();
         private readonly Dictionary<ulong, UiView> views = new Dictionary<ulong, UiView>();
@@ -73,11 +74,17 @@ namespace Oxide.Plugins
             public decimal Multiplier = 0m;
             public decimal Coins = 0m;
             public List<MaterialCost> Materials = new List<MaterialCost>();
+
+            [JsonIgnore]
+            public string CachedQuote;
         }
 
         private sealed class FacilityConfig
         {
             public Dictionary<string, List<LevelConfig>> Tracks = new Dictionary<string, List<LevelConfig>>(StringComparer.Ordinal);
+
+            [JsonIgnore]
+            public string CachedQuote;
         }
 
         private sealed class PluginConfig
@@ -151,6 +158,7 @@ namespace Oxide.Plugins
                 MaximumQueuedCommands = 32,
                 Facilities = new Dictionary<string, FacilityConfig>(StringComparer.Ordinal)
             };
+            BuildConfigQuoteCache(settings);
             SaveConfig();
         }
 
@@ -170,6 +178,29 @@ namespace Oxide.Plugins
             {
                 PrintError("Failed to read FurnaceProgression config; plugin disabled: " + ex.Message);
                 settings = new PluginConfig { Enabled = false };
+            }
+            BuildConfigQuoteCache(settings);
+        }
+
+        private static void BuildConfigQuoteCache(PluginConfig cfg)
+        {
+            if (cfg?.Facilities == null) return;
+            foreach (FacilityConfig facility in cfg.Facilities.Values)
+            {
+                if (facility == null) continue;
+                facility.CachedQuote = JsonConvert.SerializeObject(facility);
+                if (facility.Tracks == null) continue;
+                foreach (List<LevelConfig> levels in facility.Tracks.Values)
+                {
+                    if (levels == null) continue;
+                    for (int i = 0; i < levels.Count; i++)
+                    {
+                        if (levels[i] != null)
+                        {
+                            levels[i].CachedQuote = JsonConvert.SerializeObject(levels[i]);
+                        }
+                    }
+                }
             }
         }
 
@@ -287,46 +318,68 @@ namespace Oxide.Plugins
 
         #region Persistence
 
-        private void LoadStore()
+        private bool LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
 
-            try
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                StoreData loaded;
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not read existing FurnaceProgression data (starting fresh for this wipe): " + ex.Message);
-            }
-
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
-                && loaded.WipeId == wipeId
-                && loaded.Seed == World.Seed
-                && loaded.WorldSize == World.Size
-                && !string.IsNullOrEmpty(loaded.Epoch)
-                && !string.IsNullOrEmpty(loaded.Secret);
-
-            if (sameWipe)
-            {
-                data = loaded;
-                if (data.Facilities == null)
+                catch (Exception ex)
                 {
-                    data.Facilities = new Dictionary<string, FacilityState>(StringComparer.Ordinal);
+                    dataLoadFailed = true;
+                    ready = false;
+                    PrintError("Failed to read existing FurnaceProgression data (write-lock active, plugin disabled): " + ex.Message);
+                    return false;
+                }
+
+                if (loaded == null)
+                {
+                    dataLoadFailed = true;
+                    ready = false;
+                    PrintError("Existing FurnaceProgression data deserialized to null (write-lock active, plugin disabled).");
+                    return false;
+                }
+
+                bool sameWipe = !string.IsNullOrEmpty(wipeId)
+                    && loaded.WipeId == wipeId
+                    && loaded.Seed == World.Seed
+                    && loaded.WorldSize == World.Size
+                    && !string.IsNullOrEmpty(loaded.Epoch)
+                    && !string.IsNullOrEmpty(loaded.Secret);
+
+                if (sameWipe)
+                {
+                    try
+                    {
+                        hmacKey = Convert.FromBase64String(loaded.Secret);
+                    }
+                    catch (Exception ex)
+                    {
+                        dataLoadFailed = true;
+                        ready = false;
+                        PrintError("Invalid Secret in FurnaceProgression data (write-lock active, plugin disabled): " + ex.Message);
+                        return false;
+                    }
+
+                    data = loaded;
+                    if (data.Facilities == null)
+                    {
+                        data.Facilities = new Dictionary<string, FacilityState>(StringComparer.Ordinal);
+                    }
+                    return true;
                 }
             }
-            else
-            {
-                data = CreateFreshStore(wipeId);
-                dirty = true;
-            }
 
+            data = CreateFreshStore(wipeId);
             hmacKey = Convert.FromBase64String(data.Secret);
+            dirty = true;
+            return true;
         }
 
         private static StoreData CreateFreshStore(string wipeId)
@@ -350,7 +403,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force = false)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);
@@ -409,6 +462,7 @@ namespace Oxide.Plugins
                 ["Title"] = "Furnace Upgrades",
                 ["Subtitle"] = "Uses your Cat Coins and materials from your main inventory.",
                 ["Oven.furnace"] = "Furnace",
+                ["Oven.legacy.furnace"] = "Legacy Furnace",
                 ["Oven.furnace.large"] = "Large Furnace",
                 ["Oven.industrial.furnace.large"] = "Large Industrial Furnace",
                 ["Oven.small.oil.refinery"] = "Small Oil Refinery",
@@ -436,6 +490,7 @@ namespace Oxide.Plugins
                 ["Title"] = "炉具升级",
                 ["Subtitle"] = "消耗本人猫币与主背包材料",
                 ["Oven.furnace"] = "熔炉",
+                ["Oven.legacy.furnace"] = "古法熔炉",
                 ["Oven.furnace.large"] = "大型熔炉",
                 ["Oven.industrial.furnace.large"] = "大型工业熔炉",
                 ["Oven.small.oil.refinery"] = "小型炼油厂",
@@ -466,6 +521,7 @@ namespace Oxide.Plugins
                 ["Title"] = "Улучшение печи",
                 ["Subtitle"] = "Котокоины списываются со счёта, материалы — из основного инвентаря.",
                 ["Oven.furnace"] = "Печь",
+                ["Oven.legacy.furnace"] = "Старая печь",
                 ["Oven.furnace.large"] = "Большая печь",
                 ["Oven.industrial.furnace.large"] = "Большая промышленная печь",
                 ["Oven.small.oil.refinery"] = "Малый НПЗ",
@@ -533,7 +589,12 @@ namespace Oxide.Plugins
                 }
             }
 
-            LoadStore();
+            if (!LoadStore() || dataLoadFailed)
+            {
+                ready = false;
+                return;
+            }
+
             RebindWorldOvens();
             InstallPickupPatch();
 
@@ -544,7 +605,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            if (data == null) return;
+            if (dataLoadFailed || data == null) return;
             ovens.Clear();
             data = CreateFreshStore(SaveRestore.WipeId ?? string.Empty);
             hmacKey = Convert.FromBase64String(data.Secret);
@@ -563,24 +624,48 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(PatchId);
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    if (player == null) continue;
+                    try
+                    {
+                        CuiHelper.DestroyUi(player, PanelUi);
+                        CuiHelper.DestroyUi(player, EntryUi);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintWarning("FurnaceProgression UI cleanup warning: " + ex.Message);
+                    }
+                }
+            }
+            finally
+            {
+                try
+                {
+                    SaveStore(false);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("FurnaceProgression unload save error: " + ex.Message);
+                }
+
+                try
+                {
+                    harmony?.UnpatchAll(PatchId);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("FurnaceProgression unpatch error: " + ex.Message);
+                }
                 harmony = null;
-            }
 
-            foreach (BasePlayer player in BasePlayer.activePlayerList)
-            {
-                if (player == null) continue;
-                CuiHelper.DestroyUi(player, PanelUi);
-                CuiHelper.DestroyUi(player, EntryUi);
+                views.Clear();
+                ovens.Clear();
+                busyPlayers.Clear();
+                instance = null;
             }
-
-            SaveStore(false);
-            views.Clear();
-            ovens.Clear();
-            busyPlayers.Clear();
-            instance = null;
         }
 
         private void OnEntityKill(BaseNetworkable entity)
@@ -842,7 +927,7 @@ namespace Oxide.Plugins
             return IsMarkedItem(item) ? (object)false : null;
         }
 
-        private object OnItemSkinChange(Item item, ulong newSkin, BasePlayer player)
+        private object OnItemSkinChange(int skinId, Item item, RepairBench bench, BasePlayer player)
         {
             return IsMarkedItem(item) ? (object)false : null;
         }
@@ -1542,7 +1627,7 @@ namespace Oxide.Plugins
             ovens.TryGetValue(view.Oven.net.ID.Value, out FacilityState state);
 
             view.Nonce = Guid.NewGuid().ToString("N");
-            view.FacilityQuote = JsonConvert.SerializeObject(settings.Facilities[kind]);
+            view.FacilityQuote = QuoteFacility(settings.Facilities[kind]);
             view.LevelQuotes.Clear();
 
             CuiHelper.DestroyUi(player, PanelUi);
@@ -1715,7 +1800,7 @@ namespace Oxide.Plugins
             }
 
             string kind = CanonicalKind(view.Oven.ShortPrefabName);
-            if (view.FacilityQuote != JsonConvert.SerializeObject(settings.Facilities[kind])
+            if (view.FacilityQuote != QuoteFacility(settings.Facilities[kind])
                 || !view.LevelQuotes.TryGetValue(route, out string expectedQuote))
             {
                 DrawPanel(player, view);
@@ -1844,6 +1929,8 @@ namespace Oxide.Plugins
             switch (name)
             {
                 case "furnace":
+                case "legacy_furnace":
+                case "legacy.furnace":
                     return "furnace";
                 case "furnace.large":
                 case "furnace_large":
@@ -1859,6 +1946,10 @@ namespace Oxide.Plugins
 
         private static string CarrierShortname(BaseOven oven, string kind)
         {
+            if (oven != null && oven.pickup.itemTarget != null && !string.IsNullOrEmpty(oven.pickup.itemTarget.shortname))
+            {
+                return oven.pickup.itemTarget.shortname;
+            }
             if (oven != null && oven.ShortPrefabName == "industrial.furnace.large")
             {
                 return "industrial.furnace.large";
@@ -1907,9 +1998,16 @@ namespace Oxide.Plugins
             return null;
         }
 
+        private static string QuoteFacility(FacilityConfig facility)
+        {
+            if (facility == null) return string.Empty;
+            return facility.CachedQuote ?? (facility.CachedQuote = JsonConvert.SerializeObject(facility));
+        }
+
         private static string QuoteLevel(LevelConfig level)
         {
-            return JsonConvert.SerializeObject(level);
+            if (level == null) return string.Empty;
+            return level.CachedQuote ?? (level.CachedQuote = JsonConvert.SerializeObject(level));
         }
 
         #endregion

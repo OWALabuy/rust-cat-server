@@ -1,4 +1,4 @@
-// Modified 2026-09-26: Kitty bridge v5. Original author: nivex.
+// Local adaptation: Kitty bridge v6. Original author: nivex.
 // GPL-3.0-or-later; see NOTICE.md and src/licenses/GPL-3.0.txt.
 using Facepunch;
 using Network;
@@ -36,7 +36,7 @@ namespace Oxide.Plugins
         AbandonedBases, DangerousTreasures, ZoneManager, BankSystem, IQEconomic, Economics, ServerRewards, GUIAnnouncements, AdvancedAlerts, Archery, Space, PocketDimensions, FauxAdmin, PreventLooting,
         IQDronePatrol, Friends, Clans, Kits, KittyRaidExtensions, TruePVE, AegisPVE, RealPVE, SimplePVE, NightLantern, Wizardry, NextGenPVE, Imperium, Backpacks, BaseRepair, Notify, SkillTree, ShoppyStock, XPerience, XLevels;
 
-        // Kitty bridge v5, independently written for the GPL free version (2026-09-26).
+        // Kitty bridge v6, independently written for the GPL free version.
         private readonly Dictionary<string, RandomBase> KittyRequests = new();
 
         [HookMethod("KittyApiVersion")]
@@ -18134,13 +18134,39 @@ namespace Oxide.Plugins
             permission.RegisterPermission("raidablebases.limitedannouncements", this);
         }
 
+        private bool _playerDataLoadFailed;
+
         public void LoadPlayerData()
         {
-            try { data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(Name); } catch (Exception ex) { Puts(ex); }
+            _playerDataLoadFailed = false;
+            data = null;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+            {
+                try
+                {
+                    data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(Name);
+                    if (data == null)
+                    {
+                        _playerDataLoadFailed = true;
+                        PrintError($"{Name}.json exists but deserialized to null; write-back locked to protect original save.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _playerDataLoadFailed = true;
+                    PrintError($"Failed reading {Name}.json; write-back locked to protect original save: {ex.Message}");
+                }
+            }
+
             data ??= new();
             data.Players ??= new();
             data.Cycle ??= new();
             data.Cycle.Instance = this;
+            if (_playerDataLoadFailed)
+            {
+                return;
+            }
+
             if (data.protocol == -1)
             {
                 data.protocol = Rust.Protocol.save;
@@ -18158,15 +18184,29 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
+            if (_playerDataLoadFailed)
+            {
+                return;
+            }
+
             SavePlayerData();
         }
 
         public void SavePlayerData()
         {
-            if (data != null)
+            if (_playerDataLoadFailed || data == null)
+            {
+                return;
+            }
+
+            try
             {
                 data.Players.RemoveAll((userid, playerInfo) => playerInfo.TotalRaids == 0 || playerInfo.IsExpired(config.RankedLadder.Days));
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);
+            }
+            catch (Exception ex)
+            {
+                PrintError($"Failed writing {Name}.json: {ex.Message}");
             }
         }
 

@@ -23,7 +23,7 @@ namespace Oxide.Plugins
         private static readonly FieldInfo TerrainMonumentsField = AccessTools.Field(typeof(TerrainPath), "Monuments");
         private static readonly FieldInfo CrateMapMarkerField = AccessTools.Field(typeof(HackableLockedCrate), "mapMarkerInstance");
         private static readonly FieldInfo HeliSpawnTimeField = AccessTools.Field(typeof(PatrolHelicopterAI), "spawnTime");
-        private static readonly MethodInfo HeliRemoveTargetMethod = AccessTools.Method(typeof(PatrolHelicopterAI), "RemoveTargetAt");
+        private static readonly FieldInfo HeliTargetSetField = AccessTools.Field(typeof(PatrolHelicopterAI), "_targetSet");
 
         [PluginReference]
         private Plugin EventCore;
@@ -40,6 +40,7 @@ namespace Oxide.Plugins
         private StoreData store;
         private Harmony harmony;
         private bool dirty;
+        private bool dataLoadFailed;
         private bool ready;
         private bool unloading;
 
@@ -273,6 +274,7 @@ namespace Oxide.Plugins
             if (settings.Combat.HelicopterCrates < 1) settings.Combat.HelicopterCrates = 4;
             if (settings.Combat.RoofClearanceMetres < 5f) settings.Combat.RoofClearanceMetres = 20f;
             if (settings.Marker.UpdateIntervalSeconds < 1f) settings.Marker.UpdateIntervalSeconds = 5f;
+            if (string.IsNullOrWhiteSpace(settings.Ui.BackgroundColor)) settings.Ui.BackgroundColor = "0.04 0.06 0.09 0.85";
         }
 
         #endregion
@@ -291,6 +293,7 @@ namespace Oxide.Plugins
                 ["EndCleared"] = "<color=#F28C52>[Ministry of Peace]</color> All Dome supplies secured by loyal residents. Operation closed.",
                 ["EndTimedOut"] = "<color=#F28C52>[Ministry of Peace]</color> Dome collection window closed; unclaimed supplies confiscated.",
                 ["EndCancelled"] = "<color=#F28C52>[Ministry of Peace]</color> Dome sector sealed early; remaining supplies recalled.",
+                ["DepsNotReady"] = "<color=#F28C52>[Ministry of Peace]</color> Dome support services are temporarily unavailable—try again shortly.",
                 ["HudPrefix"] = "Dome | ",
                 ["HudClosed"] = "Closed",
                 ["HudWaiting"] = "Hack crate to claim · {0}",
@@ -313,6 +316,7 @@ namespace Oxide.Plugins
                 ["EndCleared"] = "<color=#F28C52>[和平部]</color> 大铁球配给已悉数移交爱国居民，本轮维和行动圆满结案。",
                 ["EndTimedOut"] = "<color=#F28C52>[和平部]</color> 大铁球收缴期结束，余留物资已充公归档。",
                 ["EndCancelled"] = "<color=#F28C52>[和平部]</color> 大铁球战区因故紧急封闭，未取物资已回收。",
+                ["DepsNotReady"] = "<color=#F28C52>[和平部]</color> 大铁球行动前置服务暂未就绪，请稍后再试。",
                 ["HudPrefix"] = "大铁球 | ",
                 ["HudClosed"] = "未开放",
                 ["HudWaiting"] = "待认领 {0}",
@@ -337,6 +341,7 @@ namespace Oxide.Plugins
                 ["EndCleared"] = "<color=#F28C52>[Министерство мира]</color> Все припасы со Сферы переданы жителям-патриотам. Миротворческая операция успешно завершена.",
                 ["EndTimedOut"] = "<color=#F28C52>[Министерство мира]</color> Время операции на Сфере истекло. Невостребованные припасы конфискованы.",
                 ["EndCancelled"] = "<color=#F28C52>[Министерство мира]</color> Сфера досрочно опечатана. Оставшиеся припасы изъяты.",
+                ["DepsNotReady"] = "<color=#F28C52>[Министерство мира]</color> Службы операции на Сфере временно недоступны. Попробуйте позже.",
                 ["HudPrefix"] = "Сфера | ",
                 ["HudClosed"] = "Закрыто",
                 ["HudWaiting"] = "На захват: {0}",
@@ -384,13 +389,13 @@ namespace Oxide.Plugins
         private static readonly string[] SessionHookNames =
         {
             nameof(CanHackCrate),
-            nameof(CanEntityTakeDamage),
-            nameof(OnEntityTakeDamage),
             nameof(OnEntityKill)
         };
 
         private static readonly string[] CombatHookNames =
         {
+            nameof(CanEntityTakeDamage),
+            nameof(OnEntityTakeDamage),
             nameof(OnNpcTarget),
             nameof(CanHelicopterTarget),
             nameof(CanHelicopterStrafeTarget),
@@ -458,6 +463,8 @@ namespace Oxide.Plugins
             layoutResolved = false;
             ResolveMonumentLayout();
 
+            if (dataLoadFailed) return;
+
             store = CreateFreshStore();
             dirty = true;
             SaveStore(true);
@@ -478,24 +485,44 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            EndSession("插件卸载", true);
-            ClearAllUi();
-
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(PatchId);
-                harmony = null;
+                EndSession("插件卸载", true);
             }
+            catch (Exception ex)
+            {
+                PrintError("Error ending DomeEvent session during Unload: " + ex.Message);
+            }
+            finally
+            {
+                try
+                {
+                    SaveStore(false);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Failed to save DomeEvent data during Unload: " + ex.Message);
+                }
+                finally
+                {
+                    ClearAllUi();
 
-            // Preserve EventCore loot claims on corpses/debris while cleaning active entities
-            EventCore?.Call("CleanupEvent", EventTag, false);
-            SaveStore(false);
+                    if (harmony != null)
+                    {
+                        harmony.UnpatchAll(PatchId);
+                        harmony = null;
+                    }
 
-            ownedEntities.Clear();
-            activeCrateIds.Clear();
-            activeHeliNetId = 0UL;
-            spawningRewards = false;
-            instance = null;
+                    // Preserve EventCore loot claims on corpses/debris while cleaning active entities
+                    EventCore?.Call("CleanupEvent", EventTag, false);
+
+                    ownedEntities.Clear();
+                    activeCrateIds.Clear();
+                    activeHeliNetId = 0UL;
+                    spawningRewards = false;
+                    instance = null;
+                }
+            }
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -533,23 +560,38 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
 
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+            {
+                store = CreateFreshStore();
+                dirty = true;
+                return;
+            }
+
+            StoreData loaded;
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
-                {
-                    loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
-                }
+                loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not load DomeEvent schedule data; starting fresh: " + ex.Message);
+                dataLoadFailed = true;
+                PrintError("Failed reading existing DomeEvent schedule data; write-back locked to protect original save: " + ex.Message);
+                store = CreateFreshStore();
+                return;
             }
 
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
+            if (loaded == null)
+            {
+                dataLoadFailed = true;
+                PrintError("DomeEvent data file exists but deserialized to null; write-back locked to protect original save.");
+                store = CreateFreshStore();
+                return;
+            }
+
+            bool sameWipe = !string.IsNullOrEmpty(wipeId)
                 && loaded.WipeId == wipeId
                 && loaded.Seed == World.Seed
                 && loaded.WorldSize == World.Size;
@@ -574,7 +616,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -1088,13 +1130,16 @@ namespace Oxide.Plugins
                 return;
             }
 
-            if (ai._targetList != null && HeliRemoveTargetMethod != null)
+            if (ai._targetList != null)
             {
+                HashSet<BasePlayer> targetSet = HeliTargetSetField?.GetValue(ai) as HashSet<BasePlayer>;
                 for (int i = ai._targetList.Count - 1; i >= 0; i--)
                 {
-                    if (!IsFighter(s, ai._targetList[i]?.ply))
+                    BasePlayer target = ai._targetList[i]?.ply;
+                    if (!IsFighter(s, target))
                     {
-                        HeliRemoveTargetMethod.Invoke(ai, new object[] { i });
+                        ai._targetList.RemoveAt(i);
+                        if (target != null) targetSet?.Remove(target);
                     }
                 }
             }
@@ -1296,6 +1341,7 @@ namespace Oxide.Plugins
             s.Phase = SessionPhase.Looting;
             s.LootUntilRt = Time.realtimeSinceStartup + settings.Schedule.LootSeconds;
             s.LootWarned = false;
+            SetCombatHooks(false);
 
             UpdateMapMarker(s, false);
             UpdateMemberUi(s);
@@ -1500,9 +1546,13 @@ namespace Oxide.Plugins
             {
                 if (IsRealAlivePlayer(player)
                     && FlatDistance(player.transform.position, eventCenter) <= settings.Layout.Radius
-                    && Time.realtimeSinceStartup < active.OpenUntilRt
-                    && AreDependenciesReady(true))
+                    && Time.realtimeSinceStartup < active.OpenUntilRt)
                 {
+                    if (!AreDependenciesReady(true))
+                    {
+                        SendReply(player, Msg(player, "DepsNotReady"));
+                        return false;
+                    }
                     ClaimSession(active, player);
                 }
             }
@@ -1766,6 +1816,7 @@ namespace Oxide.Plugins
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (ownedEntities.Count == 0 && activeCrateIds.Count == 0) return;
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
             ownedEntities.Remove(id);
@@ -1859,7 +1910,7 @@ namespace Oxide.Plugins
                 var container = new CuiElementContainer();
                 container.Add(new CuiPanel
                 {
-                    Image = { Color = "0.095 0.095 0.088 0.86", Material = "assets/content/ui/uibackgroundblur.mat" },
+                    Image = { Color = settings.Ui.BackgroundColor, Material = "assets/content/ui/uibackgroundblur.mat" },
                     RectTransform = { AnchorMin = settings.Ui.AnchorMin, AnchorMax = settings.Ui.AnchorMax },
                     CursorEnabled = false
                 }, "Hud", UiName);
@@ -1958,16 +2009,6 @@ namespace Oxide.Plugins
             return $"{total / 60}:{total % 60:00}";
         }
 
-        private void SayMembers(ActiveSession s, string message)
-        {
-            if (s == null) return;
-            foreach (ulong id in s.Members)
-            {
-                BasePlayer p = BasePlayer.FindByID(id);
-                if (p != null && p.IsConnected) SendReply(p, message);
-            }
-        }
-
         private void RegisterOwnedEntity(BaseEntity entity)
         {
             if (entity == null || entity.IsDestroyed || entity.net == null) return;
@@ -1990,12 +2031,8 @@ namespace Oxide.Plugins
 
         private bool IsOurDamageSource(HitInfo hit)
         {
-            if (hit == null) return false;
-            if (IsOurEntityChain(hit.Initiator) || IsOurEntityChain(hit.WeaponPrefab) || IsOurEntityChain(hit.Weapon))
-            {
-                return true;
-            }
-            return EventCore?.Call("GetDamageEventTag", hit) as string == EventTag;
+            return hit != null
+                && (IsOurEntityChain(hit.Initiator) || IsOurEntityChain(hit.WeaponPrefab) || IsOurEntityChain(hit.Weapon));
         }
 
         private bool IsOurEntityChain(BaseEntity entity)

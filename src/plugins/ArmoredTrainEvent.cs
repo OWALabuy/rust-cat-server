@@ -24,20 +24,21 @@ namespace Oxide.Plugins
 
         // Cached reflection handles (resolved once per type load, never on hot paths)
         private static readonly FieldInfo TerrainRailsField = AccessTools.Field(typeof(TerrainPath), "Rails");
-        private static readonly FieldInfo CouplingOwnerField = AccessTools.Field(typeof(TrainCouplingController), "owner");
         private static readonly FieldInfo FrontBogieOffsetField = AccessTools.Field(typeof(TrainCar), "frontBogieLocalOffset");
         private static readonly FieldInfo TrainDecayingForField = AccessTools.Field(typeof(TrainCar), "decayingFor");
-        private static readonly MethodInfo TrainDecayTickMethod = AccessTools.Method(typeof(TrainCar), "DecayTick", Type.EmptyTypes);
         private static readonly FieldInfo MainGunTargetField = AccessTools.Field(typeof(BradleyAPC), "mainGunTarget");
+        private static readonly FieldInfo TurretAimVectorField = AccessTools.Field(typeof(BradleyAPC), "turretAimVector");
         private static readonly FieldInfo HeliSpawnTimeField = AccessTools.Field(typeof(PatrolHelicopterAI), "spawnTime");
         private static readonly FieldInfo HeliLastPosField = AccessTools.Field(typeof(PatrolHelicopterAI), "_lastPos");
         private static readonly FieldInfo HeliLastDirField = AccessTools.Field(typeof(PatrolHelicopterAI), "_lastMoveDir");
         private static readonly FieldInfo HeliPushField = AccessTools.Field(typeof(PatrolHelicopterAI), "pushVec");
+        private static readonly FieldInfo HeliTargetSetField = AccessTools.Field(typeof(PatrolHelicopterAI), "_targetSet");
         private static readonly MethodInfo HeliClearTargetsMethod = AccessTools.Method(typeof(PatrolHelicopterAI), "ClearTargets");
-        private static readonly MethodInfo HeliRemoveTargetMethod = AccessTools.Method(typeof(PatrolHelicopterAI), "RemoveTargetAt");
         private static readonly FieldInfo CrateMapMarkerField = AccessTools.Field(typeof(HackableLockedCrate), "mapMarkerInstance");
         private static readonly FieldInfo SenseListenRangeField = AccessTools.Field(typeof(AIBrainSenses), "listenRange");
+        private static readonly FieldInfo EntityTriggersField = AccessTools.Field(typeof(BaseEntity), "triggers");
         private static readonly MethodInfo TriggerEnterMethod = AccessTools.Method(typeof(TriggerBase), "OnEntityEnter", new[] { typeof(BaseEntity) });
+        private static readonly MethodInfo TriggerLeaveMethod = AccessTools.Method(typeof(TriggerBase), "OnEntityLeave", new[] { typeof(BaseEntity) });
 
         [PluginReference]
         private Plugin EventCore;
@@ -56,6 +57,7 @@ namespace Oxide.Plugins
         private PluginConfig settings;
         private StoreData store;
         private Harmony harmony;
+        private bool dataLoadFailed;
         private bool dirty;
         private bool ready;
         private bool unloading;
@@ -71,6 +73,7 @@ namespace Oxide.Plugins
 
         // Active encounter runtime state
         private ActiveTrain active;
+        private TrainCar spawningWagon;
         private TrainCar spawningWagonPartner;
         private readonly Dictionary<ulong, BaseEntity> ownedEntities = new Dictionary<ulong, BaseEntity>();
         private readonly HashSet<ulong> trainCarIds = new HashSet<ulong>();
@@ -217,6 +220,9 @@ namespace Oxide.Plugins
             public float LastTickAt;
             public float LastMarkerAt;
             public string MarkerId;
+            public Vector3 LastMarkerPos;
+            public string LastMarkerLabel;
+            public bool HasMarkerState;
             public bool RewardsGranted;
 
             public readonly List<TrainCar> Cars = new List<TrainCar>();
@@ -241,6 +247,7 @@ namespace Oxide.Plugins
             public float NextStateSwitchAt;
             public float LastDeckTickAt;
             public BasePlayer LastTarget;
+            public bool GroundedOnce;
             public bool Alive = true;
             public HashSet<ulong> DeathMembers;
         }
@@ -249,6 +256,9 @@ namespace Oxide.Plugins
         {
             public ulong NetId;
             public BradleyAPC Tank;
+            public float MaxAllowedHp;
+            public Vector3 LastSentAim;
+            public float LastAimSyncAt;
             public bool Dead;
         }
 
@@ -268,6 +278,7 @@ namespace Oxide.Plugins
             public float OrigWindForce;
             public bool EscortControlled;
             public bool Downed;
+            public float DownedAt;
             public bool Dead;
             public ulong LastValidAttacker;
         }
@@ -321,10 +332,10 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
-                ["normal"] = 50,
-                ["elite"] = 30,
-                ["heavy"] = 15,
-                ["hell"] = 5
+                ["normal"] = 3,
+                ["elite"] = 3,
+                ["heavy"] = 2,
+                ["hell"] = 1
             };
         }
 
@@ -355,7 +366,7 @@ namespace Oxide.Plugins
                     TurretsPerWagon = new List<int> { 1, 0, 1 },
                     CratesPerWagon = new List<int> { 0, 2, 1 },
                     Helis = 0,
-                    CardDropChance = 0.25f,
+                    CardDropChance = 0.20f,
                     SignalDropChance = 0.08f
                 },
                 ["heavy"] = new TierConfig
@@ -368,7 +379,7 @@ namespace Oxide.Plugins
                     TurretsPerWagon = new List<int> { 0, 1, 0, 1 },
                     CratesPerWagon = new List<int> { 0, 0, 3, 2 },
                     Helis = 1,
-                    CardDropChance = 0.35f,
+                    CardDropChance = 0.25f,
                     SignalDropChance = 0.13f
                 },
                 ["hell"] = new TierConfig
@@ -381,7 +392,7 @@ namespace Oxide.Plugins
                     TurretsPerWagon = new List<int> { 0, 1, 1, 0, 1, 1 },
                     CratesPerWagon = new List<int> { 0, 1, 3, 0, 0, 3 },
                     Helis = 2,
-                    CardDropChance = 0.40f,
+                    CardDropChance = 0.25f,
                     SignalDropChance = 0.15f
                 }
             };
@@ -581,6 +592,7 @@ namespace Oxide.Plugins
         }
 
         private bool activeHooksSubscribed = true;
+        private bool entityKillHookSubscribed = true;
 
         private static readonly string[] ActiveHookNames =
         {
@@ -602,18 +614,32 @@ namespace Oxide.Plugins
             nameof(CanMountEntity),
             nameof(CanPickupEntity),
             nameof(OnTurretAuthorize),
-            nameof(OnTurretClearList)
+            nameof(OnTurretClearList),
+            nameof(OnTrainCarUncouple),
+            nameof(CanTrainCarCouple)
         };
 
         private void SetActiveHooks(bool enabled)
         {
-            if (activeHooksSubscribed == enabled) return;
-            activeHooksSubscribed = enabled;
-            for (int i = 0; i < ActiveHookNames.Length; i++)
+            if (activeHooksSubscribed != enabled)
             {
-                if (enabled) Subscribe(ActiveHookNames[i]);
-                else Unsubscribe(ActiveHookNames[i]);
+                activeHooksSubscribed = enabled;
+                for (int i = 0; i < ActiveHookNames.Length; i++)
+                {
+                    if (enabled) Subscribe(ActiveHookNames[i]);
+                    else Unsubscribe(ActiveHookNames[i]);
+                }
             }
+            SyncEntityKillHook();
+        }
+
+        private void SyncEntityKillHook()
+        {
+            bool shouldSubscribe = !unloading && (active != null || ownedEntities.Count > 0 || historicalCorpseClaims.Count > 0);
+            if (entityKillHookSubscribed == shouldSubscribe) return;
+            entityKillHookSubscribed = shouldSubscribe;
+            if (shouldSubscribe) Subscribe(nameof(OnEntityKill));
+            else Unsubscribe(nameof(OnEntityKill));
         }
 
         private void Init()
@@ -644,6 +670,11 @@ namespace Oxide.Plugins
         {
             EndActiveTrain("EndWipe", true);
             CacheSurfaceTracks();
+            if (dataLoadFailed)
+            {
+                PrintError("ArmoredTrainEvent dataLoadFailed write-lock active; skipping OnNewSave reset to protect disk file.");
+                return;
+            }
             store = CreateFreshStore();
             dirty = true;
             SaveStore(true);
@@ -659,41 +690,63 @@ namespace Oxide.Plugins
             unloading = true;
             ready = false;
 
-            mainTimer?.Destroy();
-            mainTimer = null;
-            deckTimer?.Destroy();
-            deckTimer = null;
-            bossTimer?.Destroy();
-            bossTimer = null;
-            saveTimer?.Destroy();
-            saveTimer = null;
-
-            EndActiveTrain("EndUnload", true);
-            CleanupHistoricalCorpses();
-
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(PatchId);
-                harmony = null;
+                mainTimer?.Destroy();
+                mainTimer = null;
+                deckTimer?.Destroy();
+                deckTimer = null;
+                bossTimer?.Destroy();
+                bossTimer = null;
+                saveTimer?.Destroy();
+                saveTimer = null;
+
+                try
+                {
+                    EndActiveTrain("EndUnload", true);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("ArmoredTrainEvent EndActiveTrain failed during Unload: " + ex.Message);
+                }
+
+                try
+                {
+                    CleanupHistoricalCorpses();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("ArmoredTrainEvent corpse cleanup failed during Unload: " + ex.Message);
+                }
+
+                SaveStore(false);
             }
+            finally
+            {
+                if (harmony != null)
+                {
+                    harmony.UnpatchAll(PatchId);
+                    harmony = null;
+                }
 
-            EventCore?.Call("CleanupEvent", EventTag, true);
-            SaveStore(false);
+                EventCore?.Call("CleanupEvent", EventTag, true);
 
-            surfaceTracks.Clear();
-            surfaceTrackList.Clear();
-            ownedEntities.Clear();
-            trainCarIds.Clear();
-            deckNpcIds.Clear();
-            turretIds.Clear();
-            activeCrates.Clear();
-            activeTanks.Clear();
-            activeHelis.Clear();
-            bossDeathWindows.Clear();
-            historicalCorpseClaims.Clear();
-            currentBossDeath = null;
-            spawningWagonPartner = null;
-            instance = null;
+                surfaceTracks.Clear();
+                surfaceTrackList.Clear();
+                ownedEntities.Clear();
+                trainCarIds.Clear();
+                deckNpcIds.Clear();
+                turretIds.Clear();
+                activeCrates.Clear();
+                activeTanks.Clear();
+                activeHelis.Clear();
+                bossDeathWindows.Clear();
+                historicalCorpseClaims.Clear();
+                currentBossDeath = null;
+                spawningWagon = null;
+                spawningWagonPartner = null;
+                instance = null;
+            }
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -706,19 +759,32 @@ namespace Oxide.Plugins
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
             StoreData loaded = null;
+            bool fileExists = Interface.Oxide.DataFileSystem.ExistsDatafile(Name);
 
-            try
+            if (fileExists)
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+                try
                 {
                     loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
                 }
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Could not load ArmoredTrainEvent schedule data; starting fresh: " + ex.Message);
+                catch (Exception ex)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Failed to read existing ArmoredTrainEvent data file; activating write-lock to prevent overwriting disk file: " + ex.Message);
+                    store = CreateFreshStore();
+                    return;
+                }
+
+                if (loaded == null)
+                {
+                    dataLoadFailed = true;
+                    PrintError("Existing ArmoredTrainEvent data file deserialized to null; activating write-lock to prevent overwriting disk file.");
+                    store = CreateFreshStore();
+                    return;
+                }
             }
 
             bool sameWipe = loaded != null
@@ -757,7 +823,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (store == null || (!dirty && !force)) return;
+            if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
@@ -816,31 +882,9 @@ namespace Oxide.Plugins
         {
             harmony = new Harmony(PatchId);
 
-            PatchPrefix(
-                AccessTools.Method(typeof(TrainCar), "RPC_WantsUncouple", new[] { typeof(BaseEntity.RPCMessage) }),
-                nameof(UncouplePrefix));
-
-            PatchPrefix(
-                AccessTools.Method(typeof(TrainCouplingController), "TryCouple", new[] { typeof(TrainCar), typeof(TriggerTrainCollisions.Location) }),
-                nameof(TryCouplePrefix));
-
             PatchPostfix(
                 AccessTools.Method(typeof(TrainCar), "SpaceIsClear", Type.EmptyTypes),
                 nameof(SpaceIsClearPostfix));
-
-            PatchPrefix(
-                AccessTools.Method(typeof(BaseNavigator), "SetDestination", new[] { typeof(Vector3), typeof(BaseNavigator.NavigationSpeed), typeof(float), typeof(float) }),
-                nameof(DeckNavigatorPrefix));
-        }
-
-        private void PatchPrefix(MethodInfo target, string methodName)
-        {
-            if (target == null)
-            {
-                PrintWarning("ArmoredTrainEvent could not locate Harmony target for " + methodName);
-                return;
-            }
-            harmony.Patch(target, prefix: new HarmonyMethod(AccessTools.Method(typeof(ArmoredTrainEvent), methodName)));
         }
 
         private void PatchPostfix(MethodInfo target, string methodName)
@@ -853,29 +897,6 @@ namespace Oxide.Plugins
             harmony.Patch(target, postfix: new HarmonyMethod(AccessTools.Method(typeof(ArmoredTrainEvent), methodName)));
         }
 
-        private static bool UncouplePrefix(TrainCar __instance)
-        {
-            ArmoredTrainEvent plugin = instance;
-            if (plugin == null || plugin.trainCarIds.Count == 0 || __instance?.net == null) return true;
-            return !plugin.trainCarIds.Contains(__instance.net.ID.Value);
-        }
-
-        private static bool TryCouplePrefix(TrainCouplingController __instance, TrainCar them, ref bool __result)
-        {
-            ArmoredTrainEvent plugin = instance;
-            if (plugin == null || plugin.trainCarIds.Count == 0 || __instance == null) return true;
-
-            TrainCar owner = CouplingOwnerField?.GetValue(__instance) as TrainCar;
-            bool ownerOurs = owner?.net != null && plugin.trainCarIds.Contains(owner.net.ID.Value);
-            bool theirOurs = them?.net != null && plugin.trainCarIds.Contains(them.net.ID.Value);
-
-            if (!ownerOurs && !theirOurs) return true;
-            if (ownerOurs && theirOurs && plugin.active?.Phase == TrainPhase.Forming) return true;
-
-            __result = false;
-            return false;
-        }
-
         private static void SpaceIsClearPostfix(TrainCar __instance, ref bool __result)
         {
             ArmoredTrainEvent plugin = instance;
@@ -884,20 +905,6 @@ namespace Oxide.Plugins
             {
                 __result = true;
             }
-        }
-
-        private static bool DeckNavigatorPrefix(BaseNavigator __instance, ref bool __result)
-        {
-            ArmoredTrainEvent plugin = instance;
-            if (plugin == null || plugin.deckNpcIds.Count == 0) return true;
-
-            BaseEntity ent = __instance?.BaseEntity;
-            if (ent?.net != null && plugin.deckNpcIds.Contains(ent.net.ID.Value))
-            {
-                __result = false;
-                return false;
-            }
-            return true;
         }
 
         #endregion
@@ -1358,12 +1365,14 @@ namespace Oxide.Plugins
                 {
                     wagon = GameManager.server.CreateEntity(prefabPath, pos, rot) as TrainCar;
                     if (wagon == null) throw new InvalidOperationException("Failed to create wagon " + i);
+                    spawningWagon = wagon;
                     wagon.enableSaving = false;
                     wagon.Spawn();
                     CancelTrainDecay(wagon);
                 }
                 finally
                 {
+                    spawningWagon = null;
                     spawningWagonPartner = null;
                 }
 
@@ -1538,10 +1547,7 @@ namespace Oxide.Plugins
                 proj.SendNetworkUpdate();
             }
 
-            if (npc.Brain?.Navigator?.Agent != null)
-            {
-                npc.Brain.Navigator.Agent.enabled = false;
-            }
+            DisableDeckNavigator(npc);
 
             RegisterOwnedEntity(npc);
             ulong id = npc.net.ID.Value;
@@ -1686,7 +1692,12 @@ namespace Oxide.Plugins
             RegisterOwnedEntity(tank);
             ulong id = tank.net.ID.Value;
             run.BossIds.Add(id);
-            activeTanks[id] = new TankState { NetId = id, Tank = tank };
+            activeTanks[id] = new TankState
+            {
+                NetId = id,
+                Tank = tank,
+                MaxAllowedHp = settings.Combat.TankHealth
+            };
         }
 
         private static void DisableTankTriggers(BradleyAPC tank)
@@ -1817,10 +1828,7 @@ namespace Oxide.Plugins
                 {
                     SenseListenRangeField.SetValue(g.Npc.Brain.Senses, 10f);
                 }
-                if (g.Npc.Brain.Navigator.Agent != null)
-                {
-                    g.Npc.Brain.Navigator.Agent.enabled = false;
-                }
+                DisableDeckNavigator(g.Npc);
             }
 
             run.Phase = TrainPhase.Patrol;
@@ -1831,6 +1839,21 @@ namespace Oxide.Plugins
             BroadcastKey("PatrolStarted", p => new object[] { TierLabel(p, run.TierKey), run.MainCrates.Count });
         }
 
+        private static void DisableDeckNavigator(ScientistNPC npc)
+        {
+            BaseNavigator nav = npc?.Brain?.Navigator;
+            if (nav == null) return;
+            nav.CanUseNavMesh = false;
+            nav.CanUseAStar = false;
+            nav.CanUseBaseNav = false;
+            nav.CanUseCustomNav = false;
+            nav.Pause();
+            if (nav.Agent != null && nav.Agent.enabled)
+            {
+                nav.Agent.enabled = false;
+            }
+        }
+
         private void RegisterTrainCar(TrainCar car)
         {
             if (car?.net == null) return;
@@ -1838,11 +1861,41 @@ namespace Oxide.Plugins
             RegisterOwnedEntity(car);
         }
 
-        private static void CancelTrainDecay(TrainCar car)
+        private void CancelTrainDecay(TrainCar car)
         {
-            if (car == null || TrainDecayTickMethod == null) return;
-            car.CancelInvoke((Action)Delegate.CreateDelegate(typeof(Action), car, TrainDecayTickMethod));
+            if (car == null) return;
+            car.CancelInvoke("DecayTick");
+            CancelFacepunchInvokeByName(car, "DecayTick");
             TrainDecayingForField?.SetValue(car, 0f);
+            NextTick(() =>
+            {
+                if (car == null || car.IsDestroyed) return;
+                car.CancelInvoke("DecayTick");
+                CancelFacepunchInvokeByName(car, "DecayTick");
+                TrainDecayingForField?.SetValue(car, 0f);
+            });
+        }
+
+        private static void CancelFacepunchInvokeByName(Behaviour sender, string methodName)
+        {
+            if (sender == null || string.IsNullOrEmpty(methodName)) return;
+            var invokes = Facepunch.Pool.Get<List<InvokeAction>>();
+            try
+            {
+                InvokeHandler.FindInvokes(sender, invokes);
+                for (int i = 0; i < invokes.Count; i++)
+                {
+                    Action action = invokes[i].action;
+                    if (action != null && string.Equals(action.Method.Name, methodName, StringComparison.Ordinal))
+                    {
+                        InvokeHandler.CancelInvoke(sender, action);
+                    }
+                }
+            }
+            finally
+            {
+                Facepunch.Pool.FreeUnmanaged(ref invokes);
+            }
         }
 
         private void RegisterOwnedEntity(BaseEntity entity)
@@ -2104,35 +2157,33 @@ namespace Oxide.Plugins
 
                 ScientistNPC npc = g.Npc;
                 if (npc.GetParentEntity() != g.Wagon) npc.SetParent(g.Wagon, true, true);
-                if (npc.Brain?.Navigator?.Agent != null && npc.Brain.Navigator.Agent.enabled)
-                {
-                    npc.Brain.Navigator.Agent.enabled = false;
-                }
+                DisableDeckNavigator(npc);
 
                 BasePlayer visibleEnemy = UpdateDeckCombat(run, g, rtNow);
+                if (run.Phase != TrainPhase.Combat) continue;
 
-                Vector3 targetLocal = g.SpawnLocal;
-                if (run.Phase == TrainPhase.Combat)
+                Vector3 currentLocal = npc.transform.localPosition;
+                if (rtNow >= g.NextMovePickAt)
                 {
-                    if (rtNow >= g.NextMovePickAt)
-                    {
-                        Vector3 desired = visibleEnemy == null
-                            ? g.SpawnLocal
-                            : g.Wagon.transform.InverseTransformPoint(visibleEnemy.transform.position);
-                        float x = Mathf.Clamp(
-                            Mathf.Clamp(desired.x, g.SpawnLocal.x - 0.4f, g.SpawnLocal.x + 0.4f),
-                            -settings.DeckHalfWidth, settings.DeckHalfWidth);
-                        float z = Mathf.Clamp(
-                            Mathf.Clamp(desired.z, g.SpawnLocal.z - 0.7f, g.SpawnLocal.z + 0.7f),
-                            -settings.DeckHalfLength, settings.DeckHalfLength);
-                        g.MoveTarget = new Vector3(x, g.SpawnLocal.y, z);
-                        g.NextMovePickAt = rtNow + UnityEngine.Random.Range(2f, 4f);
-                    }
-                    targetLocal = g.MoveTarget;
+                    Vector3 desired = visibleEnemy == null
+                        ? g.SpawnLocal
+                        : g.Wagon.transform.InverseTransformPoint(visibleEnemy.transform.position);
+                    float x = Mathf.Clamp(
+                        Mathf.Clamp(desired.x, g.SpawnLocal.x - 0.4f, g.SpawnLocal.x + 0.4f),
+                        -settings.DeckHalfWidth, settings.DeckHalfWidth);
+                    float z = Mathf.Clamp(
+                        Mathf.Clamp(desired.z, g.SpawnLocal.z - 0.7f, g.SpawnLocal.z + 0.7f),
+                        -settings.DeckHalfLength, settings.DeckHalfLength);
+                    g.MoveTarget = new Vector3(x, currentLocal.y, z);
+                    g.NextMovePickAt = rtNow + UnityEngine.Random.Range(2f, 4f);
                 }
 
-                Vector3 step = Vector3.MoveTowards(npc.transform.localPosition, targetLocal, settings.DeckMovementSpeed * dt);
+                Vector3 step = Vector3.MoveTowards(currentLocal, g.MoveTarget, settings.DeckMovementSpeed * dt);
+                if (g.GroundedOnce && (step - currentLocal).sqrMagnitude <= 0.0004f) continue;
                 if (!TryFindDeckFloor(g.Wagon, step, out Vector3 grounded)) continue;
+                g.GroundedOnce = true;
+                g.MoveTarget.y = grounded.y;
+                if ((grounded - currentLocal).sqrMagnitude <= 0.0004f) continue;
 
                 Vector3 worldDelta = g.Wagon.transform.TransformPoint(grounded) - npc.transform.position;
                 if (worldDelta.sqrMagnitude > 0.0001f)
@@ -2323,7 +2374,18 @@ namespace Oxide.Plugins
 
                 if (ai.IsDead)
                 {
-                    DetonateEscortHeli(run, hs, null);
+                    if (!hs.Downed)
+                    {
+                        hs.Downed = true;
+                        hs.DownedAt = rtNow;
+                        HeliClearTargetsMethod?.Invoke(ai, null);
+                        ai.leftGun?.ClearTarget();
+                        ai.rightGun?.ClearTarget();
+                    }
+                    else if (rtNow - hs.DownedAt >= settings.Schedule.BossCrashTimeoutSeconds)
+                    {
+                        DetonateEscortHeli(run, hs, null);
+                    }
                     continue;
                 }
 
@@ -2332,14 +2394,16 @@ namespace Oxide.Plugins
                     RestoreHeliEscortParams(ai, hs);
                     EventCore?.Call("SetHeliEscortMode", hs.Heli, false);
 
-                    if (ai._targetList != null && HeliRemoveTargetMethod != null)
+                    if (ai._targetList != null)
                     {
+                        HashSet<BasePlayer> targetSet = HeliTargetSetField?.GetValue(ai) as HashSet<BasePlayer>;
                         for (int i = ai._targetList.Count - 1; i >= 0; i--)
                         {
                             BasePlayer target = ai._targetList[i]?.ply;
                             if (!IsFighter(run, target))
                             {
-                                HeliRemoveTargetMethod.Invoke(ai, new object[] { i });
+                                ai._targetList.RemoveAt(i);
+                                if (target != null) targetSet?.Remove(target);
                             }
                         }
                     }
@@ -2706,6 +2770,7 @@ namespace Oxide.Plugins
                 SafeDestroyLoot(ent);
             }
             historicalCorpseClaims.Clear();
+            SyncEntityKillHook();
         }
 
         private static void DetachNonNpcPlayers(BaseEntity root)
@@ -2727,12 +2792,40 @@ namespace Oxide.Plugins
             if (activeTanks.Count == 0 || apc?.net == null) return null;
             if (!activeTanks.TryGetValue(apc.net.ID.Value, out TankState ts)) return null;
 
+            if (!ts.Dead)
+            {
+                if (ts.MaxAllowedHp <= 0f) ts.MaxAllowedHp = apc.MaxHealth();
+                if (apc.health < ts.MaxAllowedHp)
+                {
+                    ts.MaxAllowedHp = apc.health;
+                }
+                else if (apc.health > ts.MaxAllowedHp + 0.01f)
+                {
+                    apc.SetHealth(ts.MaxAllowedHp);
+                    apc.SendNetworkUpdate();
+                }
+
+                if (ts.MaxAllowedHp < apc.MaxHealth())
+                {
+                    apc.lastAttackedTime = Time.time;
+                }
+            }
+
             if (active != null && active.Phase == TrainPhase.Combat && !ts.Dead)
             {
                 BaseCombatEntity target = apc.targetList.Count > 0 ? apc.targetList[0].entity as BaseCombatEntity : null;
                 MainGunTargetField?.SetValue(apc, target);
                 apc.DoWeaponAiming();
-                apc.DoWeapons();
+                if (TurretAimVectorField?.GetValue(apc) is Vector3 aim)
+                {
+                    float now = Time.realtimeSinceStartup;
+                    if (now - ts.LastAimSyncAt >= 0.2f && (aim - ts.LastSentAim).sqrMagnitude > 0.001f)
+                    {
+                        ts.LastSentAim = aim;
+                        ts.LastAimSyncAt = now;
+                        apc.SendNetworkUpdate();
+                    }
+                }
             }
             else
             {
@@ -2765,7 +2858,10 @@ namespace Oxide.Plugins
             ActiveTrain run = active;
             if (run == null) return null;
 
-            if (IsOurEntity(victim))
+            bool victimOwned = IsOurEntity(victim);
+            if (run.Phase == TrainPhase.Looting) return victimOwned ? (bool?)false : null;
+
+            if (victimOwned)
             {
                 if (run.Phase == TrainPhase.Patrol && hit.InitiatorPlayer != null && !hit.InitiatorPlayer.IsNpc)
                 {
@@ -2891,8 +2987,8 @@ namespace Oxide.Plugins
 
             if (hs.Dead || active.Phase != TrainPhase.Combat) return true;
 
-            bool validKill = false;
-            if (info != null)
+            bool validKill = hs.Downed;
+            if (!validKill && info != null)
             {
                 BasePlayer attacker = info.InitiatorPlayer;
                 if (attacker != null && !attacker.IsNpc)
@@ -2917,7 +3013,7 @@ namespace Oxide.Plugins
         {
             if (run == null || hs == null || hs.Dead) return;
             hs.Dead = true;
-            hs.Downed = true;
+            hs.Downed = false;
 
             PatrolHelicopter heli = hs.Heli;
             if (heli == null || heli.IsDestroyed)
@@ -2980,6 +3076,7 @@ namespace Oxide.Plugins
             if (!activeHelis.TryGetValue(id, out HeliState hs) || hs.Dead) return;
 
             hs.Dead = true;
+            hs.Downed = false;
             BeginBossDeathWindow(active, id, heli.transform.position);
         }
 
@@ -3078,11 +3175,13 @@ namespace Oxide.Plugins
             HashSet<ulong> members = guard.DeathMembers ?? new HashSet<ulong>(active.Members);
             corpse.OwnerID = 0UL;
             historicalCorpseClaims[corpse.net.ID.Value] = members;
+            SyncEntityKillHook();
             EventCore?.Call("ProtectLoot", corpse, members, settings.Schedule.LootDurationSeconds, EventTag, active.Id, 0UL, false);
         }
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (ownedEntities.Count == 0 && historicalCorpseClaims.Count == 0) return;
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
             ownedEntities.Remove(id);
@@ -3090,7 +3189,10 @@ namespace Oxide.Plugins
             deckNpcIds.Remove(id);
             turretIds.Remove(id);
             activeCrates.Remove(id);
-            historicalCorpseClaims.Remove(id);
+            if (historicalCorpseClaims.Remove(id) && active == null && ownedEntities.Count == 0 && historicalCorpseClaims.Count == 0)
+            {
+                SyncEntityKillHook();
+            }
         }
 
         private object OnNpcTarget(BaseEntity npc, BaseEntity target)
@@ -3199,6 +3301,28 @@ namespace Oxide.Plugins
             return turretIds.Contains(turret.net.ID.Value) ? (object)false : null;
         }
 
+        private object OnTrainCarUncouple(TrainCar trainCar, BasePlayer player)
+        {
+            if (trainCarIds.Count == 0 || trainCar?.net == null) return null;
+            return trainCarIds.Contains(trainCar.net.ID.Value) ? (object)false : null;
+        }
+
+        private object CanTrainCarCouple(TrainCar trainCar, TrainCar them)
+        {
+            if (trainCarIds.Count == 0 && spawningWagon == null && spawningWagonPartner == null) return null;
+
+            bool firstOurs = (trainCar?.net != null && trainCarIds.Contains(trainCar.net.ID.Value))
+                || (spawningWagon != null && ReferenceEquals(trainCar, spawningWagon))
+                || (spawningWagonPartner != null && ReferenceEquals(trainCar, spawningWagonPartner));
+            bool secondOurs = (them?.net != null && trainCarIds.Contains(them.net.ID.Value))
+                || (spawningWagon != null && ReferenceEquals(them, spawningWagon))
+                || (spawningWagonPartner != null && ReferenceEquals(them, spawningWagonPartner));
+
+            if (!firstOurs && !secondOurs) return null;
+            if (firstOurs && secondOurs && active?.Phase == TrainPhase.Forming) return null;
+            return false;
+        }
+
         private object ShouldBLPopulate_Container(ulong id)
         {
             return activeCrates.Contains(id) ? (object)false : null;
@@ -3224,23 +3348,43 @@ namespace Oxide.Plugins
                     turret.SetTarget(null);
                 }
 
+                var visitedNpcs = new HashSet<ulong>();
                 foreach (GameObject obj in new List<GameObject>(trigger.contents))
                 {
                     if (obj == null) continue;
                     ScientistNPC npc = obj.ToBaseEntity() as ScientistNPC;
-                    if (npc?.net == null || !run.Guards.ContainsKey(npc.net.ID.Value)) continue;
+                    if (npc?.net == null) continue;
+                    ulong npcId = npc.net.ID.Value;
+                    if (!run.Guards.ContainsKey(npcId) || !visitedNpcs.Add(npcId)) continue;
 
+                    List<TriggerBase> npcTriggers = EntityTriggersField?.GetValue(npc) as List<TriggerBase>;
                     bool registered = trigger.entityContents != null && trigger.entityContents.Contains(npc);
                     bool allowed = teamOwned && run.Phase == TrainPhase.Combat && !npc.IsDead();
 
                     if (registered && !allowed)
                     {
-                        trigger.entityContents.Remove(npc);
-                        trigger.OnEntityLeaveTrigger?.Invoke(npc);
+                        if (TriggerLeaveMethod != null)
+                        {
+                            TriggerLeaveMethod.Invoke(trigger, new object[] { npc });
+                        }
+                        else
+                        {
+                            trigger.entityContents.Remove(npc);
+                            npc.LeaveTrigger(trigger);
+                            trigger.OnEntityLeaveTrigger?.Invoke(npc);
+                        }
+                        while (npcTriggers != null && npcTriggers.Contains(trigger))
+                        {
+                            npc.LeaveTrigger(trigger);
+                        }
                         if (turret.target == npc) turret.SetTarget(null);
                     }
                     else if (!registered && allowed)
                     {
+                        while (npcTriggers != null && npcTriggers.Contains(trigger))
+                        {
+                            npc.LeaveTrigger(trigger);
+                        }
                         TriggerEnterMethod.Invoke(trigger, new object[] { npc });
                     }
                 }
@@ -3262,19 +3406,33 @@ namespace Oxide.Plugins
                 : GetTrainCenter(run);
             string label = BuildMarkerLabel(run);
 
+            if (!forceRecreate
+                && !string.IsNullOrEmpty(run.MarkerId)
+                && run.HasMarkerState
+                && run.LastMarkerLabel == label
+                && (pos - run.LastMarkerPos).sqrMagnitude <= 1f)
+            {
+                return;
+            }
+
             if (forceRecreate && !string.IsNullOrEmpty(run.MarkerId))
             {
                 EventCore?.Call("RemoveMarker", run.MarkerId);
                 run.MarkerId = null;
+                run.HasMarkerState = false;
             }
 
             if (!string.IsNullOrEmpty(run.MarkerId))
             {
                 if (EventCore?.Call("UpdateMarker", run.MarkerId, pos, label) is bool ok && ok)
                 {
+                    run.LastMarkerPos = pos;
+                    run.LastMarkerLabel = label;
+                    run.HasMarkerState = true;
                     return;
                 }
                 run.MarkerId = null;
+                run.HasMarkerState = false;
             }
 
             run.MarkerId = EventCore?.Call(
@@ -3286,6 +3444,13 @@ namespace Oxide.Plugins
                 settings.Marker.ColorHex,
                 settings.Marker.Alpha,
                 settings.Marker.OutlineHex) as string;
+
+            if (!string.IsNullOrEmpty(run.MarkerId))
+            {
+                run.LastMarkerPos = pos;
+                run.LastMarkerLabel = label;
+                run.HasMarkerState = true;
+            }
         }
 
         private string BuildMarkerLabel(ActiveTrain run)
@@ -3351,11 +3516,7 @@ namespace Oxide.Plugins
         private bool IsOurDamageSource(HitInfo hit)
         {
             if (hit == null) return false;
-            if (IsOurEntityChain(hit.Initiator) || IsOurEntityChain(hit.WeaponPrefab) || IsOurEntityChain(hit.Weapon))
-            {
-                return true;
-            }
-            return EventCore?.Call("GetDamageEventTag", hit) as string == EventTag;
+            return IsOurEntityChain(hit.Initiator) || IsOurEntityChain(hit.WeaponPrefab) || IsOurEntityChain(hit.Weapon);
         }
 
         private bool IsOurEntityChain(BaseEntity entity)

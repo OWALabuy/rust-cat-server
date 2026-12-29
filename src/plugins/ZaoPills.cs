@@ -1690,6 +1690,7 @@ namespace Oxide.Plugins
         private ZaoPillsState state = new ZaoPillsState();
 
         private bool configValid;
+        private bool stateLoadFailed;
         private bool coreStarted;
         private bool ready;
         private bool stateDirty;
@@ -1736,7 +1737,9 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> freeBreathingPlayers = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> visionPlayers = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> sleepBagPlayers = new HashSet<ulong>();
+        private readonly HashSet<ulong> durabilityPlayers = new HashSet<ulong>();
         private readonly Dictionary<ulong, int> moodCalmPlayers = new Dictionary<ulong, int>();
+        private readonly List<string> advanceGroupKeysBuffer = new List<string>(8);
         private readonly HashSet<ulong> overtimePlayers = new HashSet<ulong>();
         private readonly HashSet<string> overtimeGatherTools = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<ulong> overtimeSettledNodes = new HashSet<ulong>();
@@ -2152,6 +2155,12 @@ namespace Oxide.Plugins
         {
             coreStarted = false;
             serverReadyTime = Time.realtimeSinceStartup;
+            if (stateLoadFailed)
+            {
+                ready = false;
+                PrintError("ZaoPills/State.json 读取失败，写锁已激活，吃枣药丸保持关闭以保护磁盘存档。");
+                return;
+            }
             if (!configValid)
             {
                 PrintError("没有可用的完整配置，吃枣药丸保持关闭。");
@@ -2208,7 +2217,7 @@ namespace Oxide.Plugins
             float tickSec = Mathf.Max(0.25f, config.Settings.EffectTickSeconds);
             float saveSec = Mathf.Max(5f, config.Settings.EffectSaveSeconds);
             effectTickTimer = timer.Every(tickSec, TickEffects);
-            saveTimer = timer.Every(saveSec, SaveStateIfDirty);
+            saveTimer = timer.Every(saveSec, PeriodicCheckpointSave);
             smokingTimer = timer.Every(0.25f, TickSmoking);
             retryTimer = timer.Every(5f, TickRetries);
             pruneTimer = timer.Every(60f, PruneStaleState);
@@ -2229,78 +2238,121 @@ namespace Oxide.Plugins
 
             try
             {
-                SettleAllOnlineClocks();
-                SnapshotReloadSavedHealth();
-                SaveState();
-            }
-            catch (Exception ex)
-            {
-                PrintError("卸载保存状态失败：" + ex.Message);
-            }
+                try
+                {
+                    SettleAllOnlineClocks();
+                    SnapshotReloadSavedHealth();
+                    SaveState();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("卸载保存状态失败：" + ex.Message);
+                }
 
-            try
-            {
-                harmony?.UnpatchAll(HarmonyId);
+                foreach (var player in BasePlayer.activePlayerList)
+                {
+                    if (player == null) continue;
+                    try
+                    {
+                        CloseCraft(player);
+                        DestroyEffectUi(player);
+                        DestroySmokingUi(player, true);
+                        SendPlayerEnvironment(player, false);
+                        RefreshEffectAttire(player);
+                        RefreshSleepBagOptions(player);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintWarning($"卸载清理玩家 {player.userID} 状态异常：{ex.Message}");
+                    }
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                PrintError("卸载 Harmony 补丁失败：" + ex.Message);
+                try
+                {
+                    harmony?.UnpatchAll(HarmonyId);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("卸载 Harmony 补丁失败：" + ex.Message);
+                }
+                harmony = null;
+
+                maxHealthOverrides.Clear();
+                freeBreathingPlayers.Clear();
+                visionPlayers.Clear();
+                sleepBagPlayers.Clear();
+                durabilityPlayers.Clear();
+                moodCalmPlayers.Clear();
+                overtimePlayers.Clear();
+                overtimeSettledNodes.Clear();
+                lastOvertimeNight = null;
+                dizzyPlayers.Clear();
+                smokingWatchers.Clear();
+                catClawHolders.Clear();
+                craftStations.Clear();
+                craftSelections.Clear();
+                craftLocks.Clear();
+                smokingStates.Clear();
+                smokingImmunePlayers.Clear();
+                buttCooldowns.Clear();
+                heartRescueInvulnUntil.Clear();
+                heartRescueCooldownUntil.Clear();
+                heartRescueLastItemId.Clear();
+                heartRescueFailedWhileWounded.Clear();
+                heartRescueCooldownNotifiedFrame.Clear();
+                ClearAllOrganProgress();
+                settledCollectibles.Clear();
+                settledUnties.Clear();
+                settledPickups.Clear();
+                settledOrganEntities.Clear();
+                pendingLootCrates.Clear();
+                pendingHackableCatalysts.Clear();
+                lastCatClawOrganHitFrame.Clear();
+                oreNodeStages.Clear();
+                pendingRespawnHits.Clear();
+
+                patchesReady = false;
+                sleepBagReady = false;
+                durabilityReady = false;
+                coreStarted = false;
+                ready = false;
+                if (ReferenceEquals(instance, this)) instance = null;
             }
-
-            foreach (var player in BasePlayer.activePlayerList)
-            {
-                if (player == null) continue;
-                CloseCraft(player);
-                DestroyEffectUi(player);
-                DestroySmokingUi(player, true);
-                SendPlayerEnvironment(player, false);
-                RefreshEffectAttire(player);
-                RefreshSleepBagOptions(player);
-            }
-
-            maxHealthOverrides.Clear();
-            freeBreathingPlayers.Clear();
-            visionPlayers.Clear();
-            sleepBagPlayers.Clear();
-            moodCalmPlayers.Clear();
-            overtimePlayers.Clear();
-            overtimeSettledNodes.Clear();
-            lastOvertimeNight = null;
-            dizzyPlayers.Clear();
-            smokingWatchers.Clear();
-            catClawHolders.Clear();
-            craftStations.Clear();
-            craftSelections.Clear();
-            craftLocks.Clear();
-            smokingStates.Clear();
-            smokingImmunePlayers.Clear();
-            buttCooldowns.Clear();
-            heartRescueInvulnUntil.Clear();
-            heartRescueCooldownUntil.Clear();
-            heartRescueLastItemId.Clear();
-            heartRescueFailedWhileWounded.Clear();
-            heartRescueCooldownNotifiedFrame.Clear();
-            organProgress.Clear();
-            oreNodeStages.Clear();
-            pendingRespawnHits.Clear();
-
-            patchesReady = false;
-            sleepBagReady = false;
-            durabilityReady = false;
-            coreStarted = false;
-            ready = false;
-            if (ReferenceEquals(instance, this)) instance = null;
         }
 
         private void OnServerSave()
         {
+            if (stateLoadFailed) return;
             SettleAllOnlineClocks();
+            if (state?.Effects != null && state.Effects.Count > 0)
+            {
+                for (int i = 0; i < BasePlayer.activePlayerList.Count; i++)
+                {
+                    BasePlayer p = BasePlayer.activePlayerList[i];
+                    if (p != null && state.Effects.TryGetValue(p.userID, out var g) && g != null && g.Count > 0)
+                    {
+                        stateDirty = true;
+                        break;
+                    }
+                }
+            }
             SaveStateIfDirty();
         }
 
         private void OnNewSave(string filename)
         {
+            if (stateLoadFailed) return;
             ResetStateForNewWipe(CurrentWipeKey());
+            settledCollectibles.Clear();
+            settledUnties.Clear();
+            settledPickups.Clear();
+            settledOrganEntities.Clear();
+            pendingLootCrates.Clear();
+            pendingHackableCatalysts.Clear();
+            lastCatClawOrganHitFrame.Clear();
+            buttCooldowns.Clear();
             heartRescueInvulnUntil.Clear();
             heartRescueCooldownUntil.Clear();
             heartRescueLastItemId.Clear();
@@ -2334,7 +2386,7 @@ namespace Oxide.Plugins
                 RefreshSleepBagOptions(player);
             }
             effectOnlineClocks.Clear();
-            organProgress.Clear();
+            ClearAllOrganProgress();
             PrintWarning("PVE 保护依赖卸载，吃枣药丸玩法已暂停并保留药效剩余时间。");
         }
 
@@ -2343,7 +2395,7 @@ namespace Oxide.Plugins
             if (plugin == null || (plugin.Name != "TruePVE" && plugin.Name != "PreventLooting")) return;
             NextTick(() =>
             {
-                if (!coreStarted || !configValid || ready || !config.Settings.Enabled || !ProtectionReady()) return;
+                if (!coreStarted || !configValid || stateLoadFailed || ready || !config.Settings.Enabled || !ProtectionReady()) return;
                 ready = true;
                 RebuildActiveEffectCaches();
                 foreach (var player in BasePlayer.activePlayerList)
@@ -2354,19 +2406,30 @@ namespace Oxide.Plugins
 
         private void LoadState()
         {
+            stateLoadFailed = false;
             if (Interface.Oxide.DataFileSystem.ExistsDatafile(StateDataPath))
             {
                 try
                 {
-                    state = Interface.Oxide.DataFileSystem.ReadObject<ZaoPillsState>(StateDataPath) ?? new ZaoPillsState();
+                    var loaded = Interface.Oxide.DataFileSystem.ReadObject<ZaoPillsState>(StateDataPath);
+                    if (loaded == null)
+                    {
+                        stateLoadFailed = true;
+                        state = new ZaoPillsState();
+                        EnsureStateCollections();
+                        PrintError("读取 ZaoPills/State.json 返回空对象，已启用硬写锁防止覆盖原存档。");
+                        return;
+                    }
+                    state = loaded;
                     EnsureStateCollections();
                     return;
                 }
                 catch (Exception ex)
                 {
-                    PrintError("读取 ZaoPills/State.json 失败，使用空状态：" + ex.Message);
+                    stateLoadFailed = true;
                     state = new ZaoPillsState();
                     EnsureStateCollections();
+                    PrintError("读取 ZaoPills/State.json 失败，已启用硬写锁防止覆盖原存档：" + ex.Message);
                     return;
                 }
             }
@@ -2532,12 +2595,20 @@ namespace Oxide.Plugins
 
         private void ResetStateForNewWipe(string wipe)
         {
+            if (stateLoadFailed) return;
             state = new ZaoPillsState { WipeId = wipe };
             EnsureStateCollections();
             RebuildActiveEffectCaches();
             oreNodeStages.Clear();
             overtimeSettledNodes.Clear();
-            organProgress.Clear();
+            ClearAllOrganProgress();
+            settledCollectibles.Clear();
+            settledUnties.Clear();
+            settledPickups.Clear();
+            settledOrganEntities.Clear();
+            pendingLootCrates.Clear();
+            pendingHackableCatalysts.Clear();
+            lastCatClawOrganHitFrame.Clear();
             smokingStates.Clear();
             buttCooldowns.Clear();
             dizzyPlayers.Clear();
@@ -2546,15 +2617,33 @@ namespace Oxide.Plugins
             SaveState();
         }
 
+        private void PeriodicCheckpointSave()
+        {
+            if (stateLoadFailed) return;
+            if (ready && state?.Effects != null && state.Effects.Count > 0)
+            {
+                for (int i = 0; i < BasePlayer.activePlayerList.Count; i++)
+                {
+                    BasePlayer p = BasePlayer.activePlayerList[i];
+                    if (p != null && state.Effects.TryGetValue(p.userID, out var g) && g != null && g.Count > 0)
+                    {
+                        stateDirty = true;
+                        break;
+                    }
+                }
+            }
+            SaveStateIfDirty();
+        }
+
         private void SaveStateIfDirty()
         {
-            if (!stateDirty) return;
+            if (stateLoadFailed || !stateDirty) return;
             SaveState();
         }
 
         private void SaveState()
         {
-            if (state == null) return;
+            if (stateLoadFailed || state == null) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(StateDataPath, state);
@@ -3258,7 +3347,12 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             ulong uid = player.userID;
-            if (ready) AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
+            if (ready)
+            {
+                bool hadEffects = state?.Effects != null && state.Effects.TryGetValue(uid, out var g) && g != null && g.Count > 0;
+                AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
+                if (hadEffects) stateDirty = true;
+            }
             effectOnlineClocks.Remove(uid);
             effectOpenPanels.Remove(uid);
             effectCancelRequests.Remove(uid);
@@ -3402,6 +3496,7 @@ namespace Oxide.Plugins
             freeBreathingPlayers.Clear();
             visionPlayers.Clear();
             sleepBagPlayers.Clear();
+            durabilityPlayers.Clear();
             moodCalmPlayers.Clear();
             overtimePlayers.Clear();
 
@@ -3416,6 +3511,7 @@ namespace Oxide.Plugins
             freeBreathingPlayers.Remove(playerId);
             visionPlayers.Remove(playerId);
             sleepBagPlayers.Remove(playerId);
+            durabilityPlayers.Remove(playerId);
             moodCalmPlayers.Remove(playerId);
             overtimePlayers.Remove(playerId);
 
@@ -3435,6 +3531,8 @@ namespace Oxide.Plugins
                     visionPlayers[playerId] = active.VisionMode;
                 if (active.FreeSleepBags)
                     sleepBagPlayers.Add(playerId);
+                if (active.GroupId == "durability" || active.DurabilityReduction > 0f || active.DurabilityRepairFraction > 0f)
+                    durabilityPlayers.Add(playerId);
                 if (active.MoodCalmTier > bestCalmTier)
                     bestCalmTier = active.MoodCalmTier;
                 if (active.OvertimeShift)
@@ -3657,19 +3755,22 @@ namespace Oxide.Plugins
             var groups = GetPlayerEffects(player.userID);
             if (groups == null || groups.Count == 0 || elapsed <= 0d) return;
 
-            stateDirty = true;
             bool expired = false;
-            var groupKeys = groups.Keys.ToArray();
-            for (int i = 0; i < groupKeys.Length; i++)
+            advanceGroupKeysBuffer.Clear();
+            foreach (string key in groups.Keys)
+                advanceGroupKeysBuffer.Add(key);
+
+            for (int i = 0; i < advanceGroupKeysBuffer.Count; i++)
             {
-                string group = groupKeys[i];
-                ActiveDrug active = groups[group];
+                string group = advanceGroupKeysBuffer[i];
+                if (!groups.TryGetValue(group, out ActiveDrug active) || active == null) continue;
                 double before = active.Remaining;
                 active.Remaining = Math.Max(0d, before - elapsed);
                 if (active.Remaining <= 0d)
                 {
                     groups.Remove(group);
                     expired = true;
+                    stateDirty = true;
                     if (allowNotify && player.IsConnected && !player.IsDead())
                         Notice(player, L(player, "notice.drug_ended", EffectDisplayName(player, active)));
                     continue;
@@ -3688,6 +3789,7 @@ namespace Oxide.Plugins
                         if (active.Remaining > rem.SecondsBeforeEnd || active.RemindersSent.Contains(rem.ReminderId))
                             continue;
                         active.RemindersSent.Add(rem.ReminderId);
+                        stateDirty = true;
                         if (before > rem.SecondsBeforeEnd && player.IsConnected && !player.IsDead())
                             ShowEffectReminder(player, Msg(player, rem.MessageKey, BuildEffectTemplateValues(player, active)));
                     }
@@ -4046,10 +4148,11 @@ namespace Oxide.Plugins
 
         private void OnLoseCondition(Item item, ref float amount)
         {
+            if (!ready || (durabilityPlayers.Count == 0 && overtimePlayers.Count == 0 && catClawHolders.Count == 0)) return;
             if (amount <= 0f || float.IsNaN(amount) || float.IsInfinity(amount) || item == null) return;
 
             // Suppress vanilla wear when cat_claw performs a live organ harvest hit
-            if (item.skin != 0 && customSkins.Contains(item.skin) && MatchesItem(item, CatClawItemId))
+            if (catClawHolders.Count > 0 && item.skin != 0 && customSkins.Contains(item.skin) && MatchesItem(item, CatClawItemId))
             {
                 var owner = item.GetOwnerPlayer();
                 if (owner != null && !applyingCatClawWear &&
@@ -4071,7 +4174,9 @@ namespace Oxide.Plugins
                 }
             }
 
+            if (durabilityPlayers.Count == 0) return;
             BasePlayer player = item.GetOwnerPlayer();
+            if (player == null || !durabilityPlayers.Contains(player.userID)) return;
             if (!IsDurabilityPlayerEligible(player) || !IsDurabilityTarget(item, player, false)) return;
             AdvancePlayerEffects(player, Time.realtimeSinceStartupAsDouble, false);
             var groups = GetPlayerEffects(player.userID);
@@ -5500,9 +5605,15 @@ namespace Oxide.Plugins
                 Notice(player, L(player, "notice.fill_unavailable"));
                 return;
             }
-            var backpack = new List<Item>(player.inventory.containerMain.itemList.Count + player.inventory.containerBelt.itemList.Count);
+            ItemContainer wornBackpack = player.inventory.GetBackpackWithInventory()?.contents;
+            int totalCap = player.inventory.containerMain.itemList.Count +
+                           player.inventory.containerBelt.itemList.Count +
+                           (wornBackpack?.itemList?.Count ?? 0);
+            var backpack = new List<Item>(totalCap);
             backpack.AddRange(player.inventory.containerMain.itemList);
             backpack.AddRange(player.inventory.containerBelt.itemList);
+            if (wornBackpack?.itemList != null && wornBackpack.itemList.Count > 0)
+                backpack.AddRange(wornBackpack.itemList);
 
             int possible = ComputeMaxCrafts(recipe.Inputs, backpack.Concat(station.inventory.itemList));
             int count = maximum ? possible : 1;
@@ -6419,6 +6530,25 @@ namespace Oxide.Plugins
 
         #region Harvesting, Material Sources & Live Organ Extraction
 
+        private readonly struct OrganKey : IEquatable<OrganKey>
+        {
+            public readonly ulong PlayerId;
+            public readonly ulong EntityId;
+
+            public OrganKey(ulong playerId, ulong entityId)
+            {
+                PlayerId = playerId;
+                EntityId = entityId;
+            }
+
+            public bool Equals(OrganKey other) => PlayerId == other.PlayerId && EntityId == other.EntityId;
+            public override bool Equals(object obj) => obj is OrganKey other && Equals(other);
+            public override int GetHashCode()
+            {
+                unchecked { return (PlayerId.GetHashCode() * 397) ^ EntityId.GetHashCode(); }
+            }
+        }
+
         private sealed class OrganProgress
         {
             public int Hits;
@@ -6436,7 +6566,10 @@ namespace Oxide.Plugins
         }
 
         private readonly Dictionary<ulong, HashSet<string>> oreNodeStages = new Dictionary<ulong, HashSet<string>>();
-        private readonly Dictionary<string, OrganProgress> organProgress = new Dictionary<string, OrganProgress>(StringComparer.Ordinal);
+        private readonly Dictionary<OrganKey, OrganProgress> organProgress = new Dictionary<OrganKey, OrganProgress>();
+        private readonly Dictionary<ulong, HashSet<ulong>> organPlayersByEntity = new Dictionary<ulong, HashSet<ulong>>();
+        private readonly Dictionary<ulong, HashSet<ulong>> organEntitiesByPlayer = new Dictionary<ulong, HashSet<ulong>>();
+        private readonly List<OrganKey> staleOrganKeysBuffer = new List<OrganKey>();
         private readonly Dictionary<ulong, int> lastCatClawOrganHitFrame = new Dictionary<ulong, int>();
         private readonly HashSet<ulong> settledCollectibles = new HashSet<ulong>();
         private readonly HashSet<ulong> settledUnties = new HashSet<ulong>();
@@ -6702,12 +6835,16 @@ namespace Oxide.Plugins
         private void RecordCorpseSource(BaseCorpse corpse)
         {
             if (corpse?.net == null || corpse.parentEnt == null) return;
+            string sourcePrefab = corpse.parentEnt.PrefabName;
+            if ((string.IsNullOrEmpty(sourcePrefab) || !corpseHarvestRules.ContainsKey(sourcePrefab)) &&
+                (string.IsNullOrEmpty(corpse.PrefabName) || !corpseHarvestRules.ContainsKey(corpse.PrefabName)))
+                return;
             ulong id = corpse.net.ID.Value;
             if (state.CorpseSources.ContainsKey(id)) return;
             bool adult = !(corpse.parentEnt is Rust.Ai.Gen2.LivestockAnimal animal) || animal.IsAdult();
             state.CorpseSources[id] = new CorpseSource
             {
-                Prefab = corpse.parentEnt.PrefabName,
+                Prefab = sourcePrefab,
                 Adult = adult,
                 Owner = corpse.parentEnt.OwnerID
             };
@@ -6890,10 +7027,10 @@ namespace Oxide.Plugins
 
             ulong targetId = entity.net?.ID.Value ?? 0UL;
             if (targetId == 0UL || settledOrganEntities.Contains(targetId)) return null;
-            string progressKey = $"{attacker.userID}:{targetId}";
+            var progressKey = new OrganKey(attacker.userID, targetId);
             if (!CanHarvestEntity(attacker, entity))
             {
-                organProgress.Remove(progressKey);
+                RemoveOrganProgress(attacker.userID, targetId);
                 return null;
             }
 
@@ -6903,7 +7040,7 @@ namespace Oxide.Plugins
             if (!organProgress.TryGetValue(progressKey, out var prog) || now - prog.LastHit > config.Settings.OrganProgressSeconds)
             {
                 prog = new OrganProgress { Player = attacker, Target = entity };
-                organProgress[progressKey] = prog;
+                SetOrganProgress(attacker.userID, targetId, prog);
             }
             prog.LastHit = now;
             prog.Hits++;
@@ -7253,20 +7390,77 @@ namespace Oxide.Plugins
 
         #endregion
 
+        private void SetOrganProgress(ulong playerId, ulong entityId, OrganProgress prog)
+        {
+            organProgress[new OrganKey(playerId, entityId)] = prog;
+            if (!organPlayersByEntity.TryGetValue(entityId, out var players))
+            {
+                players = new HashSet<ulong>();
+                organPlayersByEntity[entityId] = players;
+            }
+            players.Add(playerId);
+
+            if (!organEntitiesByPlayer.TryGetValue(playerId, out var entities))
+            {
+                entities = new HashSet<ulong>();
+                organEntitiesByPlayer[playerId] = entities;
+            }
+            entities.Add(entityId);
+        }
+
+        private void RemoveOrganProgress(ulong playerId, ulong entityId)
+        {
+            if (!organProgress.Remove(new OrganKey(playerId, entityId))) return;
+            if (organPlayersByEntity.TryGetValue(entityId, out var players))
+            {
+                players.Remove(playerId);
+                if (players.Count == 0) organPlayersByEntity.Remove(entityId);
+            }
+            if (organEntitiesByPlayer.TryGetValue(playerId, out var entities))
+            {
+                entities.Remove(entityId);
+                if (entities.Count == 0) organEntitiesByPlayer.Remove(playerId);
+            }
+        }
+
+        private void ClearAllOrganProgress()
+        {
+            organProgress.Clear();
+            organPlayersByEntity.Clear();
+            organEntitiesByPlayer.Clear();
+            staleOrganKeysBuffer.Clear();
+        }
+
         private void ClearPlayerOrganProgress(ulong userId)
         {
-            if (organProgress.Count == 0) return;
-            string prefix = userId.ToString(CultureInfo.InvariantCulture) + ":";
-            foreach (string key in organProgress.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-                organProgress.Remove(key);
+            if (organEntitiesByPlayer.Count == 0 || !organEntitiesByPlayer.TryGetValue(userId, out var entities))
+                return;
+            organEntitiesByPlayer.Remove(userId);
+            foreach (ulong eid in entities)
+            {
+                organProgress.Remove(new OrganKey(userId, eid));
+                if (organPlayersByEntity.TryGetValue(eid, out var players))
+                {
+                    players.Remove(userId);
+                    if (players.Count == 0) organPlayersByEntity.Remove(eid);
+                }
+            }
         }
 
         private void ClearEntityOrganProgress(ulong entityId)
         {
-            if (organProgress.Count == 0) return;
-            string suffix = ":" + entityId.ToString(CultureInfo.InvariantCulture);
-            foreach (string key in organProgress.Keys.Where(k => k.EndsWith(suffix, StringComparison.Ordinal)).ToArray())
-                organProgress.Remove(key);
+            if (organPlayersByEntity.Count == 0 || !organPlayersByEntity.TryGetValue(entityId, out var players))
+                return;
+            organPlayersByEntity.Remove(entityId);
+            foreach (ulong uid in players)
+            {
+                organProgress.Remove(new OrganKey(uid, entityId));
+                if (organEntitiesByPlayer.TryGetValue(uid, out var entities))
+                {
+                    entities.Remove(entityId);
+                    if (entities.Count == 0) organEntitiesByPlayer.Remove(uid);
+                }
+            }
         }
 
         #endregion
@@ -7395,14 +7589,16 @@ namespace Oxide.Plugins
             if (!ready || container?.net == null || container.IsDestroyed) return;
             if (GetBossCrateSource(container) != null) return;
 
+            ulong id = container.net.ID.Value;
+            state?.SettledLoot?.Remove(id);
+
             if (IsNaturalEntity(container))
                 ScheduleNormalLootAddition(container);
 
             if (catalystLootRulesByPrefab.ContainsKey(container.PrefabName) && IsNaturalMonumentEntity(container))
             {
-                ulong id = container.net.ID.Value;
                 // Container refilled — allow fresh catalyst roll for new generation
-                state.SettledCatalystCrates.Remove(id);
+                state?.SettledCatalystCrates?.Remove(id);
                 if (container is HackableLockedCrate locked && !locked.IsFullyHacked())
                 {
                     pendingHackableCatalysts.Add(id);
@@ -7655,12 +7851,24 @@ namespace Oxide.Plugins
         {
             float now = Time.realtimeSinceStartup;
             float keepSec = config.Settings.OrganProgressSeconds;
-            foreach (string key in organProgress.Keys.ToArray())
+            if (organProgress.Count > 0)
             {
-                var prog = organProgress[key];
-                if (now - prog.LastHit > keepSec || prog.Player == null || prog.Target == null ||
-                    prog.Target.IsDestroyed || prog.Target.IsDead() || prog.Player.IsWounded())
-                    organProgress.Remove(key);
+                staleOrganKeysBuffer.Clear();
+                foreach (var kv in organProgress)
+                {
+                    var prog = kv.Value;
+                    if (now - prog.LastHit > keepSec || prog.Player == null || prog.Target == null ||
+                        prog.Target.IsDestroyed || prog.Target.IsDead() || prog.Player.IsWounded())
+                    {
+                        staleOrganKeysBuffer.Add(kv.Key);
+                    }
+                }
+                for (int i = 0; i < staleOrganKeysBuffer.Count; i++)
+                {
+                    OrganKey k = staleOrganKeysBuffer[i];
+                    RemoveOrganProgress(k.PlayerId, k.EntityId);
+                }
+                staleOrganKeysBuffer.Clear();
             }
 
             PruneDeadIds(state.CultivatedPlants);

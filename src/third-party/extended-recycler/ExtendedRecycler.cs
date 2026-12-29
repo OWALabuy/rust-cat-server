@@ -1,4 +1,4 @@
-// Local PVE adaptation 2026-09-22: owner OR native teammate pickup with building access. See NOTICE.md.
+// Local PVE adaptation: owner or native teammate pickup, shop provider API, and reload/save safety. See NOTICE.md.
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -51,6 +51,8 @@ namespace Oxide.Plugins
 
         RecyclersData recData;
         private DynamicConfigFile data;
+        private bool _dataLoadFailed;
+        private bool _configLoadFailed;
 
         ProtectionProperties recyclerProtection;
         ProtectionProperties originalRecyclerProtection;
@@ -172,36 +174,69 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            _configLoadFailed = false;
 
             try
             {
                 config = Config.ReadObject<ConfigData>();
+                if (config == null)
+                {
+                    _configLoadFailed = true;
+                    PrintError("ExtendedRecycler configuration deserialized to null; keeping file untouched and using in-memory defaults.");
+                    config = GetDefaultConfig();
+                }
             }
-            catch
+            catch (System.Exception ex)
             {
-                LoadDefaultConfig();
+                _configLoadFailed = true;
+                PrintError("ExtendedRecycler configuration parse failed; keeping file untouched and using in-memory defaults: " + ex.Message);
+                config = GetDefaultConfig();
             }
 
-            if(config.damage == null)
+            if (config.pickup == null)
             {
-                config.damage = new ConfigData.ODamage()
+                config.pickup = GetDefaultConfig().pickup;
+            }
+
+            if (config.craft == null)
+            {
+                config.craft = GetDefaultConfig().craft;
+            }
+
+            if (config.destroy == null)
+            {
+                config.destroy = GetDefaultConfig().destroy;
+            }
+
+            if (config.damage == null)
+            {
+                config.damage = new ConfigData.ODamage
                 {
                     allowDamage = true,
                     reduceDamagePercent = 50f
                 };
             }
 
-            SaveConfig();
+            if (!_configLoadFailed)
+            {
+                SaveConfig();
+            }
         }
 
         protected override void LoadDefaultConfig()
         {
-            PrintError("Configuration file is corrupt(or not exists), creating new one!");
+            PrintWarning("Creating default ExtendedRecycler configuration file.");
             config = GetDefaultConfig();
+            Config.WriteObject(config);
         }
 
         protected override void SaveConfig()
         {
+            if (_configLoadFailed)
+            {
+                return;
+            }
+
             Config.WriteObject(config);
         }
 
@@ -277,20 +312,44 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            if(config.damage.allowDamage)
+            try
             {
-                // In case unloaded before OnServerInitialized was called
-                if (originalRecyclerProtection == null)
-                    return;
-
-                foreach (var recycler in UnityEngine.Object.FindObjectsOfType<Recycler>())
+                foreach (var comp in UnityEngine.Object.FindObjectsOfType<ExtendedRecyclerComponent>())
                 {
-                    recycler.baseProtection = originalRecyclerProtection;
+                    comp?.DoDestroy();
                 }
 
-                UnityEngine.Object.Destroy(recyclerProtection);
+                if (config?.damage != null && config.damage.allowDamage)
+                {
+                    if (originalRecyclerProtection != null)
+                    {
+                        foreach (var recycler in UnityEngine.Object.FindObjectsOfType<Recycler>())
+                        {
+                            if (recycler != null && (IsRecycler(recycler.skinID) || recycler.baseProtection == recyclerProtection))
+                            {
+                                recycler.baseProtection = originalRecyclerProtection;
+                            }
+                        }
+                    }
+
+                    if (recyclerProtection != null)
+                    {
+                        UnityEngine.Object.Destroy(recyclerProtection);
+                        recyclerProtection = null;
+                    }
+                }
             }
-            SaveData();
+            finally
+            {
+                try
+                {
+                    SaveData();
+                }
+                finally
+                {
+                    plugin = null;
+                }
+            }
         }
 
         private void OnServerSave() => SaveData();
@@ -508,12 +567,24 @@ namespace Oxide.Plugins
             }
 
             var recipe = config.craft.cost;
+            if (recipe == null)
+            {
+                return false;
+            }
+
             var more = new Dictionary<string, int>();
 
             foreach (var component in recipe)
             {
                 var name = component.Key;
-                var has = player.inventory.GetAmount(ItemManager.FindItemDefinition(component.Key).itemid);
+                ItemDefinition def = ItemManager.FindItemDefinition(name);
+                if (def == null)
+                {
+                    PrintError($"ExtendedRecycler craft recipe references unknown item shortname: '{name}'");
+                    return false;
+                }
+
+                var has = player.inventory.GetAmount(def.itemid);
                 var need = component.Value;
                 if (has < component.Value)
                 {
@@ -530,7 +601,13 @@ namespace Oxide.Plugins
             {
                 foreach (var item in recipe)
                 {
-                    player.inventory.Take(null, ItemManager.FindItemDefinition(item.Key).itemid, item.Value);
+                    ItemDefinition def = ItemManager.FindItemDefinition(item.Key);
+                    if (def == null)
+                    {
+                        return false;
+                    }
+
+                    player.inventory.Take(null, def.itemid, item.Value);
                 }
 
                 return true;
@@ -694,8 +771,15 @@ namespace Oxide.Plugins
 
         [ConsoleCommand("rec_wipe")]
         private void ccmdPCWipe(ConsoleSystem.Arg arg)
-        {if (arg.IsAdmin)
+        {
+            if (arg.IsAdmin)
             {
+                if (_dataLoadFailed)
+                {
+                    PrintError("ExtendedRecycler data is write-locked due to a load error; fix or remove the broken data file first.");
+                    return;
+                }
+
                 recData = new RecyclersData();
                 Puts("Extended Recycler wiped successfully.");
                 SaveData();
@@ -707,21 +791,45 @@ namespace Oxide.Plugins
         #region Data
         private void SaveData()
         {
-            if(recData == null) return;
-            
-            data.WriteObject(recData);
+            if (_dataLoadFailed || recData == null || data == null)
+            {
+                return;
+            }
+
+            try
+            {
+                data.WriteObject(recData);
+            }
+            catch (System.Exception ex)
+            {
+                PrintError("Failed saving ExtendedRecycler data: " + ex.Message);
+            }
         }
 
         private void LoadData()
         {
+            _dataLoadFailed = false;
             data = Interface.Oxide.DataFileSystem.GetFile("ExtendedRecycler");
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile("ExtendedRecycler"))
+            {
+                recData = new RecyclersData();
+                return;
+            }
+
             try
             {
                 recData = data.ReadObject<RecyclersData>();
-                if(recData == null) recData = new RecyclersData();
+                if (recData == null || recData.Players == null)
+                {
+                    _dataLoadFailed = true;
+                    PrintError("ExtendedRecycler data file exists but deserialized to null; write-back locked to protect original save.");
+                    recData = new RecyclersData();
+                }
             }
-            catch
+            catch (System.Exception ex)
             {
+                _dataLoadFailed = true;
+                PrintError("Failed reading ExtendedRecycler data file; write-back locked to protect original save: " + ex.Message);
                 recData = new RecyclersData();
             }
         }
@@ -827,8 +935,14 @@ namespace Oxide.Plugins
                 plugin.GiveRecycler(player, true);
             }
 
+            private void OnDestroy()
+            {
+                CancelInvoke("CheckGround");
+            }
+
             public void DoDestroy()
             {
+                CancelInvoke("CheckGround");
                 Destroy(this);
             }
         }

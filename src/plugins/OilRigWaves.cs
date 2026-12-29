@@ -51,7 +51,6 @@ namespace Oxide.Plugins
         private static readonly MethodInfo StartLootTimerMethod = typeof(LootContainer).GetMethod("StartLootRefreshCountdown", AllInstance);
         private static readonly FieldInfo LootTimerLengthField = typeof(LootContainer).GetField("currentLootCountdownLength", AllInstance);
         private static readonly FieldInfo LootTimerStartField = typeof(LootContainer).GetField("timeAtLootCountdownStarted", AllInstance);
-        private static readonly MethodInfo Ch47AutoPassengersMethod = typeof(CH47HelicopterAIController).GetMethod("CheckSpawnScientists", AllInstance);
         private static readonly FieldInfo SpawnInstanceEntityField = typeof(SpawnPointInstance).GetField("Entity", AllInstance);
         private static readonly FieldInfo SpawnInstanceUserField = typeof(SpawnPointInstance).GetField("parentSpawnPointUser", AllInstance);
         private static readonly FieldInfo SpawnInstancePointField = typeof(SpawnPointInstance).GetField("parentSpawnPoint", AllInstance);
@@ -59,6 +58,7 @@ namespace Oxide.Plugins
         private static readonly FieldInfo SpawnGroupPointsField = typeof(SpawnGroup).GetField("spawnPoints", AllInstance);
         private static readonly MethodInfo SetSpawningActiveMethod = typeof(BaseSpawnPoint).GetMethod("SetSpawningActive", AllInstance);
         private static readonly FieldInfo MainGunTargetField = typeof(BradleyAPC).GetField("mainGunTarget", AllInstance);
+        private static readonly FieldInfo TurretAimVectorField = typeof(BradleyAPC).GetField("turretAimVector", AllInstance);
         private static readonly FieldInfo TriggerInterestLayersField = typeof(TriggerBase).GetField("interestLayers", AllInstance);
         private static readonly FieldInfo TriggerSphereColliderField = typeof(TriggerRadiation).GetField("sphereCollider", AllInstance);
 
@@ -80,6 +80,7 @@ namespace Oxide.Plugins
         private Timer saveTimer;
         private bool ready;
         private bool dirty;
+        private bool dataLoadFailed;
 
         // Bound monuments on current map
         private readonly Dictionary<string, BoundSite> sites = new Dictionary<string, BoundSite>(StringComparer.Ordinal);
@@ -231,6 +232,12 @@ namespace Oxide.Plugins
             public List<RigLayoutConfig> Layouts = DefaultLayouts();
         }
 
+        private sealed class ActiveRunRecord
+        {
+            public ulong OwnerId;
+            public string TierKey = string.Empty;
+        }
+
         private sealed class StoreData
         {
             public string WipeId = string.Empty;
@@ -238,6 +245,7 @@ namespace Oxide.Plugins
             public uint WorldSize;
             public HashSet<ulong> RolledCrateNetIds = new HashSet<ulong>();
             public Dictionary<ulong, List<string>> PendingRefunds = new Dictionary<ulong, List<string>>();
+            public Dictionary<string, ActiveRunRecord> ActiveRunRecords = new Dictionary<string, ActiveRunRecord>(StringComparer.Ordinal);
         }
 
         private sealed class BoundSite
@@ -325,6 +333,8 @@ namespace Oxide.Plugins
             public BradleyAPC Tank;
             public ulong TankNetId;
             public ProtectionProperties TankProtectionClone;
+            public Vector3 TankLastSentAim;
+            public float TankLastAimSyncAt;
             public bool TankAlive;
             public bool TankDefeated;
             public int TotalExpectedNpcs;
@@ -711,20 +721,21 @@ namespace Oxide.Plugins
                 ["StatusLine"] = "Swipe an Oil Rig card at Small/Large Oil Rig's red door ({0}/{1} active).{2}",
                 ["TestCardUsage"] = "Usage: /oilrigcard.test easy|medium|hard|elite",
                 ["TestCardGiven"] = "Issued {0} Oil Rig card.",
-                ["ErrClosed"] = "Oil Rig waves are currently closed (card kept).",
-                ["ErrPlayerState"] = "Cannot swipe right now (card kept).",
-                ["ErrWrongReader"] = "Rig cards only work on Small/Large Oil Rig red doors (card kept).",
-                ["ErrSiteBusy"] = "This Oil Rig already has an active run (card kept).",
-                ["ErrServerCap"] = "Server Oil Rig cap reached ({0}) (card kept).",
-                ["ErrBadTier"] = "This tier isn't configured (card kept).",
-                ["ErrNpcCap"] = "Too many active heavies on the server—try again shortly (card kept).",
-                ["ErrOutsiders"] = "Non-team players are on the rig (card kept).",
-                ["ErrDoorState"] = "Red card door isn't closed or ready (card kept).",
-                ["ErrCrateSuffix"] = "{0} (card kept).",
+                ["ErrClosed"] = "Oil Rig waves are currently closed.",
+                ["ErrPlayerState"] = "Cannot swipe right now.",
+                ["ErrWrongReader"] = "Rig cards only work on Small/Large Oil Rig red doors.",
+                ["ErrSiteBusy"] = "This Oil Rig already has an active run.",
+                ["ErrServerCap"] = "Server Oil Rig cap reached ({0}).",
+                ["ErrBadTier"] = "This tier isn't configured.",
+                ["ErrNpcCap"] = "Too many active heavies on the server—try again shortly.",
+                ["ErrOutsiders"] = "Non-team players are on the rig.",
+                ["ErrDoorState"] = "Red card door isn't closed or ready.",
+                ["ErrCrateSuffix"] = "{0}.",
                 ["ErrCrateMissing"] = "Main locked crate hasn't spawned yet",
                 ["ErrCrateDuplicate"] = "Duplicate main crates detected; contact staff",
                 ["ErrCrateActive"] = "Main locked crate is already hacking or unlocked",
-                ["ErrLeftovers"] = "Residual heavies or CH47 still on the rig — clear them first (card kept).",
+                ["ErrLeftovers"] = "Residual heavies or CH47 still on the rig — clear them first.",
+                ["ErrHelipadBlocked"] = "Helipad is blocked by a vehicle — clear it first.",
                 ["CardSwiped"] = "<color=#F28C52>[Ministry of Peace]</color> {0} Oil Rig clearance active! Hack the main crate within {1} min to draw out heavy hostiles.",
                 ["CrateLockedWait"] = "Bonus crates unlock once every wave lands.",
                 ["MainCrateBattle"] = "Waves active — crates unlock automatically after the final drop.",
@@ -787,20 +798,21 @@ namespace Oxide.Plugins
                 ["StatusLine"] = "大小油井红卡门刷油井活动卡开打（进行中 {0}/{1}）。{2}",
                 ["TestCardUsage"] = "用法：/oilrigcard.test easy|medium|hard|elite",
                 ["TestCardGiven"] = "已发放 {0} 油井活动卡。",
-                ["ErrClosed"] = "油井活动暂未开放（未扣卡）。",
-                ["ErrPlayerState"] = "当前状态无法刷卡（未扣卡）。",
-                ["ErrWrongReader"] = "油井活动卡只能刷大小油井红卡门（未扣卡）。",
-                ["ErrSiteBusy"] = "这座油井正在打活动（未扣卡）。",
-                ["ErrServerCap"] = "全服油井活动已达上限（{0} 场，未扣卡）。",
-                ["ErrBadTier"] = "该档位配置不可用（未扣卡）。",
-                ["ErrNpcCap"] = "全服重装人数达上限，稍后再刷（未扣卡）。",
-                ["ErrOutsiders"] = "油井上有外队玩家，请先清场再刷（未扣卡）。",
-                ["ErrDoorState"] = "红卡门未关闭或状态异常（未扣卡）。",
-                ["ErrCrateSuffix"] = "{0}（未扣卡）。",
+                ["ErrClosed"] = "油井活动暂未开放。",
+                ["ErrPlayerState"] = "当前状态无法刷卡。",
+                ["ErrWrongReader"] = "油井活动卡只能刷大小油井红卡门。",
+                ["ErrSiteBusy"] = "这座油井正在打活动。",
+                ["ErrServerCap"] = "全服油井活动已达上限（{0} 场）。",
+                ["ErrBadTier"] = "该档位配置不可用。",
+                ["ErrNpcCap"] = "全服重装人数达上限，稍后再刷。",
+                ["ErrOutsiders"] = "油井上有外队玩家，请先清场再刷。",
+                ["ErrDoorState"] = "红卡门未关闭或状态异常。",
+                ["ErrCrateSuffix"] = "{0}。",
                 ["ErrCrateMissing"] = "油井主密码箱还没刷新",
                 ["ErrCrateDuplicate"] = "检测到重复主箱，请联系管理员处理",
                 ["ErrCrateActive"] = "油井主密码箱已在破解或已解锁",
-                ["ErrLeftovers"] = "油井还有残留重装或 CH47，清完再刷（未扣卡）。",
+                ["ErrLeftovers"] = "油井还有残留重装或 CH47，清完再刷。",
+                ["ErrHelipadBlocked"] = "停机坪被载具占用，请先移开再刷。",
                 ["CardSwiped"] = "<color=#F28C52>[和平部]</color> {0} 油井战区通行令已生效！请在 {1} 分钟内启动主密码箱，引出敌方重装增援。",
                 ["CrateLockedWait"] = "所有增援波次送达后箱子会自动解锁。",
                 ["MainCrateBattle"] = "活动已开打，全部波次抵达后自动解锁所有箱子。",
@@ -865,20 +877,21 @@ namespace Oxide.Plugins
                 ["StatusLine"] = "Проведите картой нефтевышки по красному считывателю на малой или большой вышке. Активных операций: {0}/{1}.{2}",
                 ["TestCardUsage"] = "Использование: /oilrigcard.test easy|medium|hard|elite",
                 ["TestCardGiven"] = "Выдана карта нефтевышки [{0}].",
-                ["ErrClosed"] = "Операции на нефтевышках временно приостановлены. Карта не потрачена.",
-                ["ErrPlayerState"] = "Не удалось считать карту. Проверьте карту и красный считыватель, затем попробуйте снова. Карта не потрачена.",
-                ["ErrWrongReader"] = "Карта подходит только к красным считывателям на малой и большой нефтевышках. Карта не потрачена.",
-                ["ErrSiteBusy"] = "На этой нефтевышке уже идёт операция. Карта не потрачена.",
-                ["ErrServerCap"] = "Достигнут лимит операций на нефтевышках ({0}). Попробуйте позже. Карта не потрачена.",
-                ["ErrBadTier"] = "Этот уровень сложности недоступен. Карта не потрачена.",
-                ["ErrNpcCap"] = "Достигнут лимит тяжёлых учёных на сервере. Попробуйте позже. Карта не потрачена.",
-                ["ErrOutsiders"] = "На нефтевышке есть посторонние. Дождитесь их ухода. Карта не потрачена.",
-                ["ErrDoorState"] = "Дверь с красным считывателем открыта или недоступна. Дождитесь закрытия. Карта не потрачена.",
-                ["ErrCrateSuffix"] = "{0}. Карта не потрачена.",
+                ["ErrClosed"] = "Операции на нефтевышках временно приостановлены.",
+                ["ErrPlayerState"] = "Не удалось считать карту. Проверьте карту и красный считыватель, затем попробуйте снова.",
+                ["ErrWrongReader"] = "Карта подходит только к красным считывателям на малой и большой нефтевышках.",
+                ["ErrSiteBusy"] = "На этой нефтевышке уже идёт операция.",
+                ["ErrServerCap"] = "Достигнут лимит операций на нефтевышках ({0}). Попробуйте позже.",
+                ["ErrBadTier"] = "Этот уровень сложности недоступен.",
+                ["ErrNpcCap"] = "Достигнут лимит тяжёлых учёных на сервере. Попробуйте позже.",
+                ["ErrOutsiders"] = "На нефтевышке есть посторонние. Дождитесь их ухода.",
+                ["ErrDoorState"] = "Дверь с красным считывателем открыта или недоступна. Дождитесь закрытия.",
+                ["ErrCrateSuffix"] = "{0}.",
                 ["ErrCrateMissing"] = "Главный запертый ящик ещё не появился",
                 ["ErrCrateDuplicate"] = "На вышке несколько главных ящиков. Сообщите администрации",
                 ["ErrCrateActive"] = "Главный ящик уже взламывают или он разблокирован",
-                ["ErrLeftovers"] = "На вышке ещё есть тяжёлые учёные или CH47. Повторите попытку, когда вышка освободится. Карта не потрачена.",
+                ["ErrLeftovers"] = "На вышке ещё есть тяжёлые учёные или CH47. Повторите попытку, когда вышка освободится.",
+                ["ErrHelipadBlocked"] = "Вертолётная площадка занята транспортом. Освободите её перед запуском.",
                 ["CardSwiped"] = "<color=#F28C52>[Министерство мира]</color> Допуск на нефтевышку [{0}] выдан! Начните взлом главного ящика в течение {1} мин, чтобы вызвать отряд тяжёлых учёных. Если не успеете, карту не вернут.",
                 ["CrateLockedWait"] = "Дополнительные ящики разблокируются после высадки последней волны.",
                 ["MainCrateBattle"] = "Подкрепление в пути. После последней высадки все ящики разблокируются автоматически.",
@@ -1053,6 +1066,7 @@ namespace Oxide.Plugins
         {
             CancelAllRuns(false, "EndWipe");
             CleanupAllRetained();
+            if (dataLoadFailed) return;
             data = CreateFreshStore();
             dirty = true;
             SaveStore(true);
@@ -1071,46 +1085,64 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(PatchId);
-                harmony = null;
+                CancelAllRuns(true, "EndReload");
+                CleanupAllRetained();
             }
-
-            CancelAllRuns(true, "EndReload");
-            CleanupAllRetained();
-
-            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            catch (Exception ex)
             {
-                if (p != null) CuiHelper.DestroyUi(p, HudUi);
+                PrintError("Error cancelling runs during OilRigWaves Unload: " + ex.Message);
             }
+            finally
+            {
+                try
+                {
+                    SaveStore(false);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Failed to save OilRigWaves data during Unload: " + ex.Message);
+                }
+                finally
+                {
+                    if (harmony != null)
+                    {
+                        harmony.UnpatchAll(PatchId);
+                        harmony = null;
+                    }
 
-            EventCore?.Call("CleanupEvent", EventTag, false);
+                    foreach (BasePlayer p in BasePlayer.activePlayerList)
+                    {
+                        if (p != null) CuiHelper.DestroyUi(p, HudUi);
+                    }
 
-            sites.Clear();
-            readerToSite.Clear();
-            runsBySite.Clear();
-            runsById.Clear();
-            mainCrateToRun.Clear();
-            extraCrateToRun.Clear();
-            tankCrateToRun.Clear();
-            npcToRun.Clear();
-            planeToRun.Clear();
-            corpseToRun.Clear();
-            tankToRun.Clear();
-            warheadToRun.Clear();
-            warheadVisualToNode.Clear();
-            warheadAuxIds.Clear();
-            retainedBySite.Clear();
-            burnedCorpseWindows.Clear();
-            pendingCardCrates.Clear();
-            lastHudText.Clear();
-            noticeCooldown.Clear();
-            boardingRun = null;
-            boardingDelivery = null;
+                    EventCore?.Call("CleanupEvent", EventTag, false);
 
-            SaveStore(false);
-            instance = null;
+                    sites.Clear();
+                    readerToSite.Clear();
+                    runsBySite.Clear();
+                    runsById.Clear();
+                    mainCrateToRun.Clear();
+                    extraCrateToRun.Clear();
+                    tankCrateToRun.Clear();
+                    npcToRun.Clear();
+                    planeToRun.Clear();
+                    corpseToRun.Clear();
+                    tankToRun.Clear();
+                    warheadToRun.Clear();
+                    warheadVisualToNode.Clear();
+                    warheadAuxIds.Clear();
+                    retainedBySite.Clear();
+                    burnedCorpseWindows.Clear();
+                    pendingCardCrates.Clear();
+                    lastHudText.Clear();
+                    noticeCooldown.Clear();
+                    boardingRun = null;
+                    boardingDelivery = null;
+                    instance = null;
+                }
+            }
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -1132,27 +1164,44 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             lastHudText.Remove(player.userID);
+            noticeCooldown.Remove(player.userID);
             CuiHelper.DestroyUi(player, HudUi);
         }
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
+
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+            {
+                data = CreateFreshStore();
+                dirty = true;
+                return;
+            }
+
+            StoreData loaded;
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
-                {
-                    loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
-                }
+                loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not load OilRigWaves data; starting fresh: " + ex.Message);
+                dataLoadFailed = true;
+                PrintError("Failed reading existing OilRigWaves data; write-back locked to protect original PendingRefunds: " + ex.Message);
+                data = CreateFreshStore();
+                return;
             }
 
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
+            if (loaded == null)
+            {
+                dataLoadFailed = true;
+                PrintError("OilRigWaves data file exists but deserialized to null; write-back locked to protect original PendingRefunds.");
+                data = CreateFreshStore();
+                return;
+            }
+
+            bool sameWipe = !string.IsNullOrEmpty(wipeId)
                 && loaded.WipeId == wipeId
                 && loaded.Seed == World.Seed
                 && loaded.WorldSize == World.Size;
@@ -1160,6 +1209,34 @@ namespace Oxide.Plugins
             data = sameWipe ? loaded : CreateFreshStore();
             if (data.RolledCrateNetIds == null) data.RolledCrateNetIds = new HashSet<ulong>();
             if (data.PendingRefunds == null) data.PendingRefunds = new Dictionary<ulong, List<string>>();
+            if (data.ActiveRunRecords == null)
+            {
+                data.ActiveRunRecords = new Dictionary<string, ActiveRunRecord>(StringComparer.Ordinal);
+            }
+
+            if (sameWipe && data.ActiveRunRecords.Count > 0)
+            {
+                int recovered = 0;
+                foreach (KeyValuePair<string, ActiveRunRecord> pair in data.ActiveRunRecords)
+                {
+                    ActiveRunRecord rec = pair.Value;
+                    if (rec == null || rec.OwnerId == 0UL || string.IsNullOrEmpty(rec.TierKey)) continue;
+                    if (!data.PendingRefunds.TryGetValue(rec.OwnerId, out List<string> list))
+                    {
+                        list = new List<string>();
+                        data.PendingRefunds[rec.OwnerId] = list;
+                    }
+                    list.Add(rec.TierKey);
+                    recovered++;
+                }
+                data.ActiveRunRecords.Clear();
+                dirty = true;
+                if (recovered > 0)
+                {
+                    Puts($"Recovered {recovered} unsettled OilRigWaves card refund(s) after unexpected shutdown.");
+                }
+            }
+
             if (!sameWipe) dirty = true;
         }
 
@@ -1175,7 +1252,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, data);
@@ -1971,6 +2048,13 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            // Reject BEFORE consuming the card if any player vehicle is blocking the helipad.
+            if (!IsHelipadClearForLanding(site))
+            {
+                NoticeKey(player, "ErrHelipadBlocked");
+                return false;
+            }
+
             // Clean up any retained enemies from a prior finished run on this site before starting a fresh one.
             CleanupRetainedSite(site.Layout.Id);
 
@@ -1999,6 +2083,16 @@ namespace Oxide.Plugins
             runsBySite[site.Layout.Id] = run;
             runsById[run.Id] = run;
             mainCrateToRun[mainCrate.net.ID.Value] = run;
+            if (data != null)
+            {
+                data.ActiveRunRecords[site.Layout.Id] = new ActiveRunRecord
+                {
+                    OwnerId = player.userID,
+                    TierKey = tierKey
+                };
+                dirty = true;
+                SaveStore(false);
+            }
             SyncActiveHooks();
             EventCore.Call("ProtectLoot", mainCrate, run.Members, settings.Timers.CombatTimeoutSeconds + tier.LootSeconds,
                 EventTag, run.Id, 0UL, true);
@@ -2172,8 +2266,14 @@ namespace Oxide.Plugins
 
                     if (run.WavesDispatched < run.Tier.Waves && now >= run.NextWaveAt)
                     {
-                        DispatchNextWave(run, now);
-                        run.NextWaveAt = now + settings.Timers.WaveIntervalSeconds;
+                        if (DispatchNextWave(run, now))
+                        {
+                            run.NextWaveAt = now + settings.Timers.WaveIntervalSeconds;
+                        }
+                        else if (!run.Ended)
+                        {
+                            run.NextWaveAt = now + 5f;
+                        }
                     }
 
                     ObserveDeliveriesAndNpcs(run, now);
@@ -2233,25 +2333,70 @@ namespace Oxide.Plugins
             }
         }
 
-        private void DispatchNextWave(ActiveRun run, float now)
+        private bool IsHelipadClearForLanding(BoundSite site)
         {
-            // Verify helipad is clear of unrelated vehicles.
             var vehicles = new List<BaseVehicle>();
-            Vis.Entities(run.Site.WorldLanding, run.Site.Layout.LandingClearance, vehicles);
+            Vis.Entities(site.WorldLanding, site.Layout.LandingClearance, vehicles);
             foreach (BaseVehicle veh in vehicles)
             {
                 if (veh != null && !veh.IsDestroyed && !(veh is CH47HelicopterAIController))
                 {
-                    CancelRun(run, true, "EndHelipadBlocked");
-                    return;
+                    return false;
                 }
+            }
+            return true;
+        }
+
+        private static void CancelFacepunchInvokeByName(Behaviour sender, string methodName)
+        {
+            if (sender == null || string.IsNullOrEmpty(methodName)) return;
+            var invokes = Facepunch.Pool.Get<List<InvokeAction>>();
+            try
+            {
+                InvokeHandler.FindInvokes(sender, invokes);
+                for (int i = 0; i < invokes.Count; i++)
+                {
+                    Action action = invokes[i].action;
+                    if (action != null && string.Equals(action.Method.Name, methodName, StringComparison.Ordinal))
+                    {
+                        InvokeHandler.CancelInvoke(sender, action);
+                    }
+                }
+            }
+            finally
+            {
+                Facepunch.Pool.FreeUnmanaged(ref invokes);
+            }
+        }
+
+        private bool DispatchNextWave(ActiveRun run, float now)
+        {
+            // Clear unoccupied vehicles parked on the helipad; hold wave briefly if an occupied vehicle is passing over.
+            var vehicles = new List<BaseVehicle>();
+            Vis.Entities(run.Site.WorldLanding, run.Site.Layout.LandingClearance, vehicles);
+            bool occupiedVehicleBlocking = false;
+            foreach (BaseVehicle veh in vehicles)
+            {
+                if (veh == null || veh.IsDestroyed || veh is CH47HelicopterAIController) continue;
+                if (!veh.AnyMounted())
+                {
+                    veh.Kill();
+                }
+                else
+                {
+                    occupiedVehicleBlocking = true;
+                }
+            }
+            if (occupiedVehicleBlocking)
+            {
+                return false;
             }
 
             CH47LandingZone pad = CH47LandingZone.GetClosest(run.Site.WorldLanding);
             if (pad == null || Vector3.Distance(pad.transform.position, run.Site.WorldLanding) > 12f)
             {
                 CancelRun(run, true, "EndNoHelipad");
-                return;
+                return false;
             }
 
             int waveNum = run.WavesDispatched + 1;
@@ -2269,7 +2414,7 @@ namespace Oxide.Plugins
             if (heli == null)
             {
                 CancelRun(run, true, "EndCh47Failed");
-                return;
+                return false;
             }
 
             heli.enableSaving = false;
@@ -2277,11 +2422,15 @@ namespace Oxide.Plugins
 
             // Disable vanilla automatic passenger spawning before manual boarding.
             heli.CancelInvoke(heli.SpawnScientists);
-            if (Ch47AutoPassengersMethod != null)
+            heli.CancelInvoke("CheckSpawnScientists");
+            NextTick(() =>
             {
-                Action autoSpawn = Delegate.CreateDelegate(typeof(Action), heli, Ch47AutoPassengersMethod, false) as Action;
-                if (autoSpawn != null) heli.CancelInvoke(autoSpawn);
-            }
+                if (heli != null && !heli.IsDestroyed)
+                {
+                    heli.CancelInvoke(heli.SpawnScientists);
+                    CancelFacepunchInvokeByName(heli, "CheckSpawnScientists");
+                }
+            });
 
             var delivery = new WaveDelivery
             {
@@ -2329,10 +2478,11 @@ namespace Oxide.Plugins
             if (mountedPassengers < delivery.ExpectedPassengers)
             {
                 CancelRun(run, true, "EndBoardingShort", waveNum, mountedPassengers, delivery.ExpectedPassengers);
-                return;
+                return false;
             }
 
             heli.SetLandingTarget(pad.transform.position);
+            return true;
         }
 
         private bool CanWaveDescend(ActiveRun run, WaveDelivery delivery)
@@ -2427,6 +2577,10 @@ namespace Oxide.Plugins
         private void SettleRunVictory(ActiveRun run, bool suppressWavesBroadcast)
         {
             run.Phase = "AwaitingLoot";
+            if (data != null && run.Site?.Layout?.Id != null && data.ActiveRunRecords.Remove(run.Site.Layout.Id))
+            {
+                dirty = true;
+            }
 
             // Collect main crate + all extra crates, roll at most ONE activity card per run, then unlock all crates.
             var allCrates = new List<HackableLockedCrate>(1 + run.ExtraCrates.Count);
@@ -3302,6 +3456,10 @@ namespace Oxide.Plugins
 
             runsBySite.Remove(run.Site.Layout.Id);
             runsById.Remove(run.Id);
+            if (data != null && data.ActiveRunRecords.Remove(run.Site.Layout.Id))
+            {
+                dirty = true;
+            }
             SyncActiveHooks();
             BroadcastKey(run, "RunFinished", p => new object[] { Msg(p, reason) });
         }
@@ -3365,6 +3523,10 @@ namespace Oxide.Plugins
 
             runsBySite.Remove(run.Site.Layout.Id);
             runsById.Remove(run.Id);
+            if (data != null && data.ActiveRunRecords.Remove(run.Site.Layout.Id))
+            {
+                dirty = true;
+            }
             SyncActiveHooks();
 
             if (refundCard)
@@ -3509,9 +3671,18 @@ namespace Oxide.Plugins
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (runsBySite.Count == 0 && retainedBySite.Count == 0 && pendingCardCrates.Count == 0
+                && corpseToRun.Count == 0 && (data == null || data.RolledCrateNetIds.Count == 0))
+            {
+                return;
+            }
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
 
+            if (data != null && data.RolledCrateNetIds.Remove(id))
+            {
+                dirty = true;
+            }
             pendingCardCrates.Remove(id);
 
             if (corpseToRun.TryGetValue(id, out ActiveRun corpseRun))
@@ -3688,6 +3859,15 @@ namespace Oxide.Plugins
             else
             {
                 MainGunTargetField?.SetValue(apc, null);
+            }
+
+            Vector3 aim = TurretAimVectorField?.GetValue(apc) is Vector3 v ? v : apc.transform.forward;
+            float now = Time.realtimeSinceStartup;
+            if (now - run.TankLastAimSyncAt >= 0.2f && (aim - run.TankLastSentAim).sqrMagnitude > 0.001f)
+            {
+                run.TankLastSentAim = aim;
+                run.TankLastAimSyncAt = now;
+                apc.SendNetworkUpdate();
             }
             return true;
         }

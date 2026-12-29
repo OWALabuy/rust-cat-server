@@ -343,8 +343,21 @@ namespace Oxide.Plugins
                 var expiredCaches = new List<ActiveCache>();
                 foreach (ActiveCache cache in activeCaches.Values)
                 {
-                    if (cache.Entity == null || cache.Entity.IsDestroyed || now >= cache.ExpiresAt)
+                    if (cache.Entity == null || cache.Entity.IsDestroyed)
                     {
+                        expiredCaches.Add(cache);
+                        continue;
+                    }
+                    if (now >= cache.ExpiresAt)
+                    {
+                        if (cache.Entity.IsOpen() && now < cache.ExpiresAt + 120f)
+                        {
+                            if (cache.Entity is DroppedItemContainer openBag)
+                            {
+                                openBag.ResetRemovalTime(Mathf.Min(15f, (cache.ExpiresAt + 120f) - now + 1f));
+                            }
+                            continue;
+                        }
                         expiredCaches.Add(cache);
                     }
                 }
@@ -497,6 +510,7 @@ namespace Oxide.Plugins
                 }
 
                 PopulateSalvageLoot(bag.inventory);
+                bag.inventory.SetFlag(ItemContainer.Flag.NoItemInput, true);
                 bag.ResetRemovalTime(settings.CacheDespawnSeconds);
                 bag.SendNetworkUpdate();
             }
@@ -512,6 +526,7 @@ namespace Oxide.Plugins
                 crate.Spawn();
 
                 PopulateSalvageLoot(crate.inventory);
+                crate.inventory?.SetFlag(ItemContainer.Flag.NoItemInput, true);
             }
             else
             {
@@ -544,9 +559,11 @@ namespace Oxide.Plugins
             if (inv == null) return;
             for (int i = inv.itemList.Count - 1; i >= 0; i--)
             {
-                inv.itemList[i]?.Remove();
+                Item existing = inv.itemList[i];
+                if (existing == null) continue;
+                existing.RemoveFromContainer();
+                existing.Remove();
             }
-            ItemManager.DoRemoves();
 
             int scrapAmt = UnityEngine.Random.Range(settings.ScrapMin, settings.ScrapMax + 1);
             if (scrapAmt > 0)
@@ -656,6 +673,7 @@ namespace Oxide.Plugins
 
         private void OnEntityKill(BaseNetworkable entity)
         {
+            if (activeCaches.Count == 0 && damagedPiles.Count == 0 && openedPiles.Count == 0) return;
             if (entity?.net == null) return;
             ulong id = entity.net.ID.Value;
 

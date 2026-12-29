@@ -40,6 +40,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin OilRigWaves;
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin CatExperience;
+        [PluginReference] private Plugin RoamingBoss;
 
         #endregion
 
@@ -196,6 +197,23 @@ namespace Oxide.Plugins
         private bool dirty;
         private bool dataLoadFailed;
         private bool ready;
+        private bool isTestSpawn;
+
+        private struct HudRenderState : IEquatable<HudRenderState>
+        {
+            public int HpDisplay;
+            public bool Enraged;
+            public string SkillState;
+            public string Lang;
+
+            public bool Equals(HudRenderState other)
+            {
+                return HpDisplay == other.HpDisplay
+                    && Enraged == other.Enraged
+                    && string.Equals(SkillState, other.SkillState, StringComparison.Ordinal)
+                    && string.Equals(Lang, other.Lang, StringComparison.Ordinal);
+            }
+        }
 
         private Tiger bossEntity;
         private TigerFSM bossFsm;
@@ -214,9 +232,14 @@ namespace Oxide.Plugins
         private float pendingHpBefore;
 
         private string markerId;
+        private Vector3 lastMarkerPos;
+        private string lastMarkerLabel;
         private float nextMarkerUpdate;
         private float nextHudUpdate;
         private readonly HashSet<ulong> hudViewers = new HashSet<ulong>();
+        private readonly Dictionary<ulong, HudRenderState> lastHudStates = new Dictionary<ulong, HudRenderState>();
+        private readonly Dictionary<ulong, float> rejectNoticeAt = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> testDamageByPlayer = new Dictionary<ulong, float>();
         private readonly List<Vector3> cachedMonumentPositions = new List<Vector3>();
 
         // Skill timers & active telegraph state
@@ -301,6 +324,7 @@ namespace Oxide.Plugins
                 ["Defeated"] = "[{0}] has been defeated by {1}! Protected loot bag dropped on site; next spawn in {2} min.",
                 ["Claimed"] = "[{0}] territory claimed by {1}.",
                 ["ClaimReleased"] = "[{0}] territory is open again.",
+                ["ClaimedByOther"] = "[{0}] is currently claimed by another team.",
                 ["TurretBlocked"] = "[{0}] is immune to turrets and traps—fight it yourself!",
                 ["Enrage"] = "[{0}] has gone ENRAGED (<35% HP)! Charges now unleash a molten heatwave!",
                 ["SkillBreath"] = "[{0}] inhales fiercely—FLAME BREATH incoming! Sidestep!",
@@ -315,12 +339,13 @@ namespace Oxide.Plugins
                 ["HudCastFireball"] = "LAVA FIREBALL — MOVE!"
             }, this, "en");
 
-            lang.RegisterMessages(new Dictionary<string, string>
+            var zh = new Dictionary<string, string>
             {
                 ["Spawned"] = "【{0}】（{1} 血）已现身山地领地（{2}）！枪械、爆炸物与近战均可攻击，小心喷火与火球！",
                 ["Defeated"] = "【{0}】已被 {1} 击杀！专属战利品包已掉落保护，约 {2} 分钟后刷新下一只。",
                 ["Claimed"] = "【{0}】当前归属 {1} 挑战中。",
                 ["ClaimReleased"] = "【{0}】已脱离归属，其他玩家可前往挑战。",
+                ["ClaimedByOther"] = "【{0}】当前已由其他队伍认领，请勿干扰。",
                 ["TurretBlocked"] = "【{0}】免疫炮塔与陷阱伤害，请亲自迎战！",
                 ["Enrage"] = "【{0}】血量跌破 35%，彻底红温狂暴！冲锋附带熔岩热浪，技能频率加快！",
                 ["SkillBreath"] = "【{0}】深吸一口气——火焰吐息即将喷出，快侧身躲开！",
@@ -333,7 +358,9 @@ namespace Oxide.Plugins
                 ["HudCastBreath"] = "⚠ 火焰吐息预警！快侧身躲开！",
                 ["HudCastCharge"] = "⚠ 烈焰冲锋预警！横向闪避！",
                 ["HudCastFireball"] = "⚠ 熔岩火球锁定！快移动换位！"
-            }, this, "zh-CN");
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
@@ -341,6 +368,7 @@ namespace Oxide.Plugins
                 ["Defeated"] = "[{0}] повержен игроком {1}! Защищённый лут на месте; следующее появление через {2} мин.",
                 ["Claimed"] = "Территория [{0}] занята игроком {1}.",
                 ["ClaimReleased"] = "Территория [{0}] снова открыта для боя.",
+                ["ClaimedByOther"] = "[{0}] уже занят другой командой.",
                 ["TurretBlocked"] = "[{0}] не получает урона от турелей и ловушек — сражайтесь сами!",
                 ["Enrage"] = "[{0}] впал в ЯРОСТЬ (<35% HP)! Рывки вызывают огненную волну!",
                 ["SkillBreath"] = "[{0}] набирает воздух — ОГНЕННОЕ ДЫХАНИЕ! Уйдите с линии!",
@@ -442,8 +470,8 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
-            if (dataLoadFailed) return;
             CleanupLiveEntities(keepPersistence: false);
+            if (dataLoadFailed) return;
             ResetStoreData();
             SaveData();
         }
@@ -558,6 +586,7 @@ namespace Oxide.Plugins
 
         private void SyncLiveHpToData()
         {
+            if (isTestSpawn) return;
             if (bossEntity != null && !bossEntity.IsDestroyed && !bossEntity.IsDead())
             {
                 SettlePendingDamage(isDeath: false);
@@ -577,7 +606,7 @@ namespace Oxide.Plugins
         private void CacheMonumentPositions()
         {
             cachedMonumentPositions.Clear();
-            MonumentInfo[] monuments = UnityEngine.Object.FindObjectsOfType<MonumentInfo>();
+            MonumentInfo[] monuments = UnityEngine.Object.FindObjectsByType<MonumentInfo>(FindObjectsSortMode.None);
             if (monuments == null) return;
             for (int i = 0; i < monuments.Length; i++)
             {
@@ -614,16 +643,11 @@ namespace Oxide.Plugins
 
         private Vector3? FindOtherRoamingBossPos()
         {
-            var list = new List<Vector3>();
-            foreach (BaseNetworkable net in BaseNetworkable.serverEntities)
+            if (RoamingBoss != null && RoamingBoss.IsLoaded && RoamingBoss.Call("GetBossPosition") is Vector3 pos)
             {
-                if (net is HumanNPC npc && !npc.IsDestroyed && npc.MaxHealth() >= 5000f)
-                {
-                    list.Add(npc.transform.position);
-                    break;
-                }
+                return pos;
             }
-            return list.Count > 0 ? (Vector3?)list[0] : null;
+            return null;
         }
 
         private static bool SampleGroundPoint(Vector3 probe, out Vector3 ground)
@@ -751,7 +775,7 @@ namespace Oxide.Plugins
             return false;
         }
 
-        private bool EnsureBossSpawned(bool forceNewSite, bool silent, Vector3? explicitPos = null)
+        private bool EnsureBossSpawned(bool forceNewSite, bool silent, Vector3? explicitPos = null, bool testSpawn = false)
         {
             if (bossEntity != null && !bossEntity.IsDestroyed && !bossEntity.IsDead())
                 return true;
@@ -767,7 +791,18 @@ namespace Oxide.Plugins
             else if (!forceNewSite && data.HasTerritory)
             {
                 spawnPos = new Vector3(data.HomeX, data.HomeY, data.HomeZ);
-                if (SampleGroundPoint(spawnPos, out Vector3 g)) spawnPos = g;
+                if (IsNearPlayerBuilding(spawnPos, settings.Territory.MinBuildingDistance * 0.7f))
+                {
+                    if (!FindMountainTerritory(out spawnPos))
+                    {
+                        PrintWarning("AnimalBoss: failed to relocate away from player building.");
+                        return false;
+                    }
+                }
+                else if (SampleGroundPoint(spawnPos, out Vector3 g))
+                {
+                    spawnPos = g;
+                }
             }
             else if (!FindMountainTerritory(out spawnPos))
             {
@@ -782,7 +817,7 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            float hp = (!forceNewSite && data.BossAlive && data.SavedHealth > 0f)
+            float hp = (!testSpawn && !explicitPos.HasValue && !forceNewSite && data.BossAlive && data.SavedHealth > 0f)
                 ? Mathf.Clamp(data.SavedHealth, 1f, settings.MaxHealth)
                 : settings.MaxHealth;
 
@@ -792,6 +827,8 @@ namespace Oxide.Plugins
             tiger.InitializeHealth(hp, settings.MaxHealth);
             tiger.SendNetworkUpdateImmediate();
 
+            isTestSpawn = testSpawn;
+            testDamageByPlayer.Clear();
             bossEntity = tiger;
             bossFsm = tiger.GetComponent<TigerFSM>();
             bossAgent = tiger.GetComponent<RustNavMeshAgent>();
@@ -801,7 +838,7 @@ namespace Oxide.Plugins
             trackedHp = hp;
             pendingAttackerId = 0UL;
             pendingHpBefore = hp;
-            enraged = data.Enraged || (hp / settings.MaxHealth <= settings.Skills.EnrageHpRatio);
+            enraged = (!testSpawn && !explicitPos.HasValue && data.Enraged) || (hp / settings.MaxHealth <= settings.Skills.EnrageHpRatio);
             inCombat = false;
             castingSkill = null;
             breathActiveUntil = 0f;
@@ -813,23 +850,29 @@ namespace Oxide.Plugins
             nextChargeAt = now + 12f;
             nextFireballAt = now + 6f;
 
-            data.HasTerritory = true;
-            data.HomeX = spawnPos.x;
-            data.HomeY = spawnPos.y;
-            data.HomeZ = spawnPos.z;
-            data.BossAlive = true;
-            data.SavedHealth = hp;
-            data.Enraged = enraged;
-            data.RespawnAtUnix = 0;
-            if (forceNewSite) data.DamageByPlayer.Clear();
-            dirty = true;
-            SaveData();
+            if (!testSpawn)
+            {
+                if (!explicitPos.HasValue)
+                {
+                    data.HasTerritory = true;
+                    data.HomeX = spawnPos.x;
+                    data.HomeY = spawnPos.y;
+                    data.HomeZ = spawnPos.z;
+                }
+                data.BossAlive = true;
+                data.SavedHealth = hp;
+                data.Enraged = enraged;
+                data.RespawnAtUnix = 0;
+                if (forceNewSite || explicitPos.HasValue) data.DamageByPlayer.Clear();
+                dirty = true;
+                SaveData();
+            }
 
             EventCore?.Call("RegisterEntity", tiger, EventTag, 0UL, null, "little_tiger");
             RefreshMapMarker(force: true);
 
             string grid = PositionToGrid(spawnPos);
-            Puts($"Spawned {settings.BossNameZh} ({hp:0}/{settings.MaxHealth:0} HP) at {spawnPos} ({grid}).");
+            Puts($"Spawned {settings.BossNameZh} (test={testSpawn}, {hp:0}/{settings.MaxHealth:0} HP) at {spawnPos} ({grid}).");
             if (!silent)
             {
                 Broadcast("Spawned", p => new object[] { BossDisplayName(p), Mathf.CeilToInt(settings.MaxHealth).ToString("N0"), grid });
@@ -848,6 +891,9 @@ namespace Oxide.Plugins
             breathActiveUntil = 0f;
             StopChargeDash();
             inCombat = false;
+            testDamageByPlayer.Clear();
+            bool wasTest = isTestSpawn;
+            isTestSpawn = false;
 
             if (bossEntity != null && !bossEntity.IsDestroyed)
             {
@@ -858,7 +904,7 @@ namespace Oxide.Plugins
             bossFsm = null;
             bossAgent = null;
 
-            if (!keepPersistence && data != null)
+            if (!keepPersistence && !wasTest && data != null)
             {
                 data.BossAlive = false;
                 dirty = true;
@@ -1002,6 +1048,7 @@ namespace Oxide.Plugins
 
         private BasePlayer FindCombatTarget(Vector3 bossPos)
         {
+            SyncClaimTeam();
             float maxSq = settings.Territory.CombatRadius * settings.Territory.CombatRadius;
             BasePlayer best = null;
             float bestSq = float.MaxValue;
@@ -1010,7 +1057,7 @@ namespace Oxide.Plugins
             {
                 if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.IsSleeping() || p.InSafeZone())
                     continue;
-                if (claimMembers.Count > 0 && !claimMembers.Contains(p.userID))
+                if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID))
                     continue;
                 float terrSq = (p.transform.position - territoryPos).sqrMagnitude;
                 if (terrSq > maxSq) continue;
@@ -1122,10 +1169,12 @@ namespace Oxide.Plugins
 
             float cosThreshold = Mathf.Cos(sk.BreathHalfAngleDeg * Mathf.Deg2Rad);
             float rangeSq = sk.BreathRange * sk.BreathRange;
+            if (claimOwner != 0UL) SyncClaimTeam();
 
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
                 if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
                 Vector3 toPlayer = p.transform.position - origin;
                 if (Mathf.Abs(toPlayer.y) > 4f) continue;
                 toPlayer.y = 0f;
@@ -1238,10 +1287,12 @@ namespace Oxide.Plugins
                 }
 
                 Effect.server.Run(FxFlameAura, curPos + Vector3.up * 0.8f);
+                if (claimOwner != 0UL) SyncClaimTeam();
 
                 foreach (BasePlayer p in BasePlayer.activePlayerList)
                 {
                     if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                    if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
                     if (chargeHitPlayers.Contains(p.userID)) continue;
                     if ((p.transform.position - curPos).sqrMagnitude <= hitSq)
                     {
@@ -1271,6 +1322,7 @@ namespace Oxide.Plugins
                         foreach (BasePlayer p in BasePlayer.activePlayerList)
                         {
                             if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                            if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
                             if ((p.transform.position - endPos).sqrMagnitude <= hwSq)
                                 DealBossSkillDamage(p, sk.HeatwaveDamage, DamageType.Heat);
                         }
@@ -1290,9 +1342,11 @@ namespace Oxide.Plugins
             SpawnFireHazard(impact, sk.FirePatchDuration, now);
 
             float rSq = sk.FireballRadius * sk.FireballRadius;
+            if (claimOwner != 0UL) SyncClaimTeam();
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
                 if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
                 if ((p.transform.position - impact).sqrMagnitude <= rSq)
                     DealBossSkillDamage(p, sk.FireballDamage, DamageType.Heat);
             }
@@ -1339,10 +1393,12 @@ namespace Oxide.Plugins
             float rSq = settings.Skills.FirePatchRadius * settings.Skills.FirePatchRadius;
             float tickDmg = settings.Skills.FirePatchDps * 0.5f;
             if (tickDmg <= 0f) return;
+            if (claimOwner != 0UL) SyncClaimTeam();
 
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
                 if (p == null || p.IsNpc || !p.IsConnected || p.IsDead() || p.InSafeZone()) continue;
+                if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
                 Vector3 pos = p.transform.position;
                 for (int i = 0; i < activeHazards.Count; i++)
                 {
@@ -1369,6 +1425,8 @@ namespace Oxide.Plugins
         private void DealBossSkillDamage(BasePlayer target, float amount, DamageType type = DamageType.Bite)
         {
             if (target == null || target.IsDead() || amount <= 0f || bossEntity == null || bossEntity.IsDestroyed)
+                return;
+            if (claimOwner != 0UL && claimMembers.Count > 0 && !IsClaimAllowedPlayer(target.userID))
                 return;
             applyingSkillDamage = true;
             try
@@ -1415,13 +1473,49 @@ namespace Oxide.Plugins
 
         #region Oxide Hooks (O(1) Fast Exit)
 
+        private object CanEntityTakeDamage(BaseEntity victim, HitInfo hit)
+        {
+            if (bossEntity == null || victim == null || hit == null) return null;
+
+            if (hit.Initiator == bossEntity)
+            {
+                if (!(victim is BasePlayer targetPlayer) || targetPlayer.IsNpc) return false;
+                if (claimOwner != 0UL && claimMembers.Count > 0 && !IsClaimAllowedPlayer(targetPlayer.userID)) return false;
+                return true;
+            }
+
+            if (victim != bossEntity) return null;
+
+            if (hit.Initiator is AutoTurret ||
+                hit.Initiator is GunTrap ||
+                hit.Initiator is FlameTurret ||
+                hit.Initiator is SamSite ||
+                hit.Initiator is BaseTrap ||
+                hit.Initiator is FireBall)
+            {
+                return false;
+            }
+
+            BasePlayer attacker = hit.InitiatorPlayer;
+            if (attacker == null || attacker.IsNpc || !attacker.userID.IsSteamId()) return false;
+            if (claimOwner != 0UL && !IsClaimAllowedPlayer(attacker.userID)) return false;
+            return true;
+        }
+
         private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hit)
         {
             if (bossEntity == null || entity == null || hit == null) return null;
 
-            // Boss attacking player: enforce configured melee bite floor
+            // Boss attacking player: block unrelated PVE bystanders and enforce configured melee bite floor
             if (!applyingSkillDamage && hit.Initiator == bossEntity && entity is BasePlayer victim && !victim.IsNpc)
             {
+                if (claimOwner != 0UL && claimMembers.Count > 0 && !IsClaimAllowedPlayer(victim.userID))
+                {
+                    hit.damageTypes?.Clear();
+                    hit.DidHit = false;
+                    hit.DoHitEffects = false;
+                    return true;
+                }
                 if (settings.Skills.BasicBiteDamage > 0f && hit.damageTypes != null && hit.damageTypes.Total() > 0f)
                 {
                     hit.damageTypes.Clear();
@@ -1441,14 +1535,27 @@ namespace Oxide.Plugins
                 hit.Initiator is BaseTrap ||
                 hit.Initiator is FireBall)
             {
-                hit.damageTypes?.ScaleAll(0f);
+                hit.damageTypes?.Clear();
+                hit.DidHit = false;
+                hit.DoHitEffects = false;
                 return true;
             }
 
             BasePlayer attacker = hit.InitiatorPlayer;
             if (attacker == null || attacker.IsNpc || !attacker.userID.IsSteamId())
             {
-                hit.damageTypes?.ScaleAll(0f);
+                hit.damageTypes?.Clear();
+                hit.DidHit = false;
+                hit.DoHitEffects = false;
+                return true;
+            }
+
+            if (claimOwner != 0UL && !IsClaimAllowedPlayer(attacker.userID))
+            {
+                hit.damageTypes?.Clear();
+                hit.DidHit = false;
+                hit.DoHitEffects = false;
+                ThrottledRejectNotice(attacker, "ClaimedByOther");
                 return true;
             }
 
@@ -1474,6 +1581,15 @@ namespace Oxide.Plugins
             return null;
         }
 
+        private void ThrottledRejectNotice(BasePlayer player, string key)
+        {
+            if (player == null || !player.IsConnected) return;
+            float now = Time.realtimeSinceStartup;
+            if (rejectNoticeAt.TryGetValue(player.userID, out float last) && now - last < 3f) return;
+            rejectNoticeAt[player.userID] = now;
+            Tell(player, key, BossDisplayName(player));
+        }
+
         private void SettlePendingDamage(bool isDeath)
         {
             if (bossEntity == null || bossEntity.IsDestroyed) return;
@@ -1490,9 +1606,17 @@ namespace Oxide.Plugins
                 float dealt = Mathf.Max(0f, pendingHpBefore - currentHp);
                 if (dealt > 0f)
                 {
-                    if (!data.DamageByPlayer.TryGetValue(pendingAttackerId, out float prev)) prev = 0f;
-                    data.DamageByPlayer[pendingAttackerId] = prev + dealt;
-                    dirty = true;
+                    if (isTestSpawn)
+                    {
+                        testDamageByPlayer.TryGetValue(pendingAttackerId, out float prevTest);
+                        testDamageByPlayer[pendingAttackerId] = prevTest + dealt;
+                    }
+                    else
+                    {
+                        if (!data.DamageByPlayer.TryGetValue(pendingAttackerId, out float prev)) prev = 0f;
+                        data.DamageByPlayer[pendingAttackerId] = prev + dealt;
+                        dirty = true;
+                    }
                 }
                 pendingAttackerId = 0UL;
             }
@@ -1500,8 +1624,11 @@ namespace Oxide.Plugins
             if (!isDeath && !enraged && trackedHp > 0f && trackedHp / settings.MaxHealth <= settings.Skills.EnrageHpRatio)
             {
                 enraged = true;
-                data.Enraged = true;
-                dirty = true;
+                if (!isTestSpawn)
+                {
+                    data.Enraged = true;
+                    dirty = true;
+                }
                 Effect.server.Run(FxFireExplosion, bossEntity.transform.position + Vector3.up * 1.0f);
                 TellNearby("Enrage", p => new object[] { BossDisplayName(p) });
                 UpdateCombatHuds(Time.realtimeSinceStartup, force: true);
@@ -1524,6 +1651,8 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player)
         {
             if (player == null) return;
+            lastHudStates.Remove(player.userID);
+            rejectNoticeAt.Remove(player.userID);
             if (hudViewers.Remove(player.userID))
                 CuiHelper.DestroyUi(player, HudName);
         }
@@ -1531,6 +1660,38 @@ namespace Oxide.Plugins
         #endregion
 
         #region Claim, Defeat & Loot
+
+        private void SyncClaimTeam()
+        {
+            if (claimOwner == 0UL) return;
+            claimMembers.Add(claimOwner);
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(claimOwner);
+            if (team?.members != null && team.members.Contains(claimOwner))
+            {
+                bool added = false;
+                for (int i = 0; i < team.members.Count; i++)
+                {
+                    ulong m = team.members[i];
+                    if (m != 0UL && claimMembers.Add(m))
+                    {
+                        added = true;
+                    }
+                }
+                if (added && bossEntity != null && !bossEntity.IsDestroyed)
+                {
+                    EventCore?.Call("RegisterEntity", bossEntity, EventTag, claimOwner, claimMembers, "little_tiger");
+                }
+            }
+        }
+
+        private bool IsClaimAllowedPlayer(ulong userId)
+        {
+            if (userId == 0UL) return false;
+            if (claimOwner == 0UL) return true;
+            if (claimMembers.Contains(userId)) return true;
+            SyncClaimTeam();
+            return claimMembers.Contains(userId);
+        }
 
         private void RegisterClaim(BasePlayer attacker)
         {
@@ -1542,16 +1703,9 @@ namespace Oxide.Plugins
                 EventCore?.Call("RegisterEntity", bossEntity, EventTag, claimOwner, claimMembers, "little_tiger");
                 TellNearby("Claimed", p => new object[] { BossDisplayName(p), attacker.displayName });
             }
-            else if (!claimMembers.Contains(attacker.userID))
+            else
             {
-                claimMembers.Add(attacker.userID);
-                if (attacker.currentTeam != 0UL)
-                {
-                    var team = RelationshipManager.ServerInstance?.FindTeam(attacker.currentTeam);
-                    if (team != null)
-                        foreach (ulong m in team.members) claimMembers.Add(m);
-                }
-                EventCore?.Call("RegisterEntity", bossEntity, EventTag, claimOwner, claimMembers, "little_tiger");
+                SyncClaimTeam();
             }
         }
 
@@ -1559,11 +1713,13 @@ namespace Oxide.Plugins
         {
             claimMembers.Clear();
             claimMembers.Add(owner.userID);
-            if (owner.currentTeam != 0UL)
+            RelationshipManager.PlayerTeam team = RelationshipManager.ServerInstance?.FindPlayersTeam(owner.userID);
+            if (team?.members != null && team.members.Contains(owner.userID))
             {
-                var team = RelationshipManager.ServerInstance?.FindTeam(owner.currentTeam);
-                if (team != null)
-                    foreach (ulong m in team.members) claimMembers.Add(m);
+                foreach (ulong m in team.members)
+                {
+                    if (m != 0UL) claimMembers.Add(m);
+                }
             }
         }
 
@@ -1580,6 +1736,9 @@ namespace Oxide.Plugins
 
         private void HandleBossDefeated(Vector3 deathPos, BasePlayer killer)
         {
+            bool wasTestSpawn = isTestSpawn;
+            isTestSpawn = false;
+
             RemoveMapMarker();
             ClearHazards();
             DestroyAllHuds();
@@ -1588,6 +1747,30 @@ namespace Oxide.Plugins
             breathActiveUntil = 0f;
             StopChargeDash();
             inCombat = false;
+
+            if (wasTestSpawn)
+            {
+                string testVictor = ResolveVictorName(testDamageByPlayer, killer);
+                float totalTestDmg = 0f;
+                foreach (float v in testDamageByPlayer.Values) totalTestDmg += v;
+                int contributors = testDamageByPlayer.Count;
+                var notifySet = new HashSet<ulong>(claimMembers);
+                if (killer != null && killer.userID.IsSteamId()) notifySet.Add(killer.userID);
+                testDamageByPlayer.Clear();
+                ReleaseClaim(silent: true);
+
+                string summary = $"[AnimalBoss Test] '{settings.BossNameZh}' defeated by {testVictor} (contributors={contributors}, totalDamage={totalTestDmg:F0}). Economy payouts & loot drops skipped (pass --live to enable).";
+                Puts(summary);
+                foreach (ulong uid in notifySet)
+                {
+                    BasePlayer p = BasePlayer.FindByID(uid);
+                    if (p != null && p.IsConnected && (p.IsAdmin || permission.UserHasPermission(p.UserIDString, AdminPerm)))
+                    {
+                        p.ChatMessage(summary);
+                    }
+                }
+                return;
+            }
 
             var snapshot = new Dictionary<ulong, float>(data.DamageByPlayer);
             var looters = BuildAuthorizedLooters(snapshot, killer);
@@ -1830,15 +2013,34 @@ namespace Oxide.Plugins
                 markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
                     settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
                     settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
+                if (!string.IsNullOrEmpty(markerId))
+                {
+                    lastMarkerPos = pos;
+                    lastMarkerLabel = label;
+                }
             }
             else
             {
+                if (!force && label == lastMarkerLabel && (pos - lastMarkerPos).sqrMagnitude <= 2.25f)
+                {
+                    return;
+                }
                 bool ok = EventCore.Call("UpdateMarker", markerId, pos, label) is bool b && b;
-                if (!ok)
+                if (ok)
+                {
+                    lastMarkerPos = pos;
+                    lastMarkerLabel = label;
+                }
+                else
                 {
                     markerId = EventCore.Call("CreateMarker", EventTag, pos, label,
                         settings.Territory.MarkerRadius, settings.Territory.MarkerColorHex,
                         settings.Territory.MarkerAlpha, settings.Territory.MarkerOutlineHex) as string;
+                    if (!string.IsNullOrEmpty(markerId))
+                    {
+                        lastMarkerPos = pos;
+                        lastMarkerLabel = label;
+                    }
                 }
             }
         }
@@ -1850,6 +2052,8 @@ namespace Oxide.Plugins
                 EventCore?.Call("RemoveMarker", markerId);
                 markerId = null;
             }
+            lastMarkerLabel = null;
+            lastMarkerPos = Vector3.zero;
             EventCore?.Call("RemoveMarkersByEvent", EventTag);
         }
 
@@ -1864,6 +2068,7 @@ namespace Oxide.Plugins
                 return;
             }
 
+            if (claimOwner != 0UL) SyncClaimTeam();
             float rSq = (settings.Territory.CombatRadius + 15f) * (settings.Territory.CombatRadius + 15f);
             var currentViewers = Pool.Get<HashSet<ulong>>();
             try
@@ -1871,7 +2076,7 @@ namespace Oxide.Plugins
                 foreach (BasePlayer p in BasePlayer.activePlayerList)
                 {
                     if (p == null || !p.IsConnected || p.IsDead()) continue;
-                    if (claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
+                    if (claimOwner != 0UL && claimMembers.Count > 0 && !claimMembers.Contains(p.userID)) continue;
                     if ((p.transform.position - territoryPos).sqrMagnitude > rSq) continue;
                     currentViewers.Add(p.userID);
                     RenderBossHud(p);
@@ -1883,6 +2088,7 @@ namespace Oxide.Plugins
                 for (int i = 0; i < toRemove.Count; i++)
                 {
                     hudViewers.Remove(toRemove[i]);
+                    lastHudStates.Remove(toRemove[i]);
                     BasePlayer p = BasePlayer.FindByID(toRemove[i]);
                     if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, HudName);
                 }
@@ -1898,6 +2104,22 @@ namespace Oxide.Plugins
 
         private void RenderBossHud(BasePlayer player)
         {
+            int hpDisplay = Mathf.CeilToInt(trackedHp);
+            var renderState = new HudRenderState
+            {
+                HpDisplay = hpDisplay,
+                Enraged = enraged,
+                SkillState = castingSkill ?? string.Empty,
+                Lang = PlayerLang(player)
+            };
+            if (hudViewers.Contains(player.userID)
+                && lastHudStates.TryGetValue(player.userID, out HudRenderState prevState)
+                && prevState.Equals(renderState))
+            {
+                return;
+            }
+            lastHudStates[player.userID] = renderState;
+
             CuiHelper.DestroyUi(player, HudName);
             float frac = Mathf.Clamp01(trackedHp / Mathf.Max(1f, settings.MaxHealth));
             bool isCasting = castingSkill != null;
@@ -1910,7 +2132,7 @@ namespace Oxide.Plugins
                 CursorEnabled = false
             }, "Hud", HudName);
 
-            string title = $"{BossDisplayName(player)}   {Mathf.CeilToInt(trackedHp):N0} / {Mathf.CeilToInt(settings.MaxHealth):N0}";
+            string title = $"{BossDisplayName(player)}   {hpDisplay:N0} / {Mathf.CeilToInt(settings.MaxHealth):N0}";
             ui.Add(new CuiLabel
             {
                 Text = { Text = title, FontSize = 14, Align = TextAnchor.MiddleCenter, Color = enraged ? "1 0.55 0.25 1" : "0.98 0.86 0.45 1" },
@@ -1946,13 +2168,18 @@ namespace Oxide.Plugins
 
         private void DestroyAllHuds()
         {
-            if (hudViewers.Count == 0) return;
+            if (hudViewers.Count == 0)
+            {
+                lastHudStates.Clear();
+                return;
+            }
             foreach (ulong id in hudViewers)
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p != null && p.IsConnected) CuiHelper.DestroyUi(p, HudName);
             }
             hudViewers.Clear();
+            lastHudStates.Clear();
         }
 
         private static string PositionToGrid(Vector3 pos)
@@ -2008,10 +2235,15 @@ namespace Oxide.Plugins
                 arg.ReplyWith("animalboss.spawn_here must be run by an in-game admin.");
                 return;
             }
-            CleanupLiveEntities(keepPersistence: false);
+            bool isLive = arg.HasArgs(1) && string.Equals(arg.GetString(0), "--live", StringComparison.OrdinalIgnoreCase);
+            SyncLiveHpToData();
+            if (dirty) SaveData();
+            CleanupLiveEntities(keepPersistence: true);
             Vector3 targetPos = p.transform.position + p.eyes.HeadForward() * 8f;
-            bool ok = EnsureBossSpawned(forceNewSite: true, silent: true, explicitPos: targetPos);
-            arg.ReplyWith(ok ? $"Spawned {settings.BossNameZh} near you at {territoryPos}." : "Failed to spawn AnimalBoss.");
+            bool ok = EnsureBossSpawned(forceNewSite: false, silent: !isLive, explicitPos: targetPos, testSpawn: !isLive);
+            arg.ReplyWith(ok
+                ? $"Spawned {settings.BossNameZh} near you at {territoryPos} (testSpawn={!isLive})."
+                : "Failed to spawn AnimalBoss.");
         }
 
         [ConsoleCommand("animalboss.kill")]

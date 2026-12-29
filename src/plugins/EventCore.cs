@@ -24,6 +24,7 @@ namespace Oxide.Plugins
         private Timer sweepTimer;
         private Timer saveTimer;
         private bool dirty;
+        private bool dataLoadFailed;
 
         // Live runtime state (O(1) hot-path lookups)
         private readonly Dictionary<ulong, LootClaim> lootClaims = new Dictionary<ulong, LootClaim>();
@@ -186,6 +187,8 @@ namespace Oxide.Plugins
             fireIdToEvent.Clear();
             RemoveAllMarkers();
 
+            if (dataLoadFailed) return;
+
             data = CreateFreshStore();
             dirty = true;
             SaveStore(true);
@@ -212,6 +215,14 @@ namespace Oxide.Plugins
             });
         }
 
+        private void OnPlayerDisconnected(BasePlayer player)
+        {
+            if (player != null)
+            {
+                deniedNotifyCooldown.Remove(player.userID);
+            }
+        }
+
         private void Unload()
         {
             sweepTimer?.Destroy();
@@ -219,49 +230,74 @@ namespace Oxide.Plugins
             saveTimer?.Destroy();
             saveTimer = null;
 
-            if (harmony != null)
+            try
             {
-                harmony.UnpatchAll(PatchId);
-                harmony = null;
+                SaveStore(false);
             }
+            catch (Exception ex)
+            {
+                PrintError("Failed to save EventCore data during Unload: " + ex.Message);
+            }
+            finally
+            {
+                if (harmony != null)
+                {
+                    harmony.UnpatchAll(PatchId);
+                    harmony = null;
+                }
 
-            firingHeli = null;
-            fireAttributionSource = null;
-            fireAttributionEventTag = null;
-            RemoveAllMarkers();
-            SaveStore(false);
+                firingHeli = null;
+                fireAttributionSource = null;
+                fireAttributionEventTag = null;
+                RemoveAllMarkers();
 
-            lootClaims.Clear();
-            entities.Clear();
-            trackedHelis.Clear();
-            escortHelis.Clear();
-            eventFireLifetimes.Clear();
-            eventFireIds.Clear();
-            fireIdToEvent.Clear();
-            rewardSpawnDepth.Clear();
-            deniedNotifyCooldown.Clear();
-            instance = null;
+                lootClaims.Clear();
+                entities.Clear();
+                trackedHelis.Clear();
+                escortHelis.Clear();
+                eventFireLifetimes.Clear();
+                eventFireIds.Clear();
+                fireIdToEvent.Clear();
+                rewardSpawnDepth.Clear();
+                deniedNotifyCooldown.Clear();
+                instance = null;
+            }
         }
 
         private void LoadStore()
         {
+            dataLoadFailed = false;
             string wipeId = SaveRestore.WipeId ?? string.Empty;
-            StoreData loaded = null;
 
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
+            {
+                data = CreateFreshStore();
+                dirty = true;
+                return;
+            }
+
+            StoreData loaded;
             try
             {
-                if (Interface.Oxide.DataFileSystem.ExistsDatafile(Name))
-                {
-                    loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
-                }
+                loaded = Interface.Oxide.DataFileSystem.ReadObject<StoreData>(Name);
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not load EventCore data; starting fresh: " + ex.Message);
+                dataLoadFailed = true;
+                PrintError("Failed reading existing EventCore data; write-back locked to protect original save: " + ex.Message);
+                data = CreateFreshStore();
+                return;
             }
 
-            bool sameWipe = loaded != null
-                && !string.IsNullOrEmpty(wipeId)
+            if (loaded == null)
+            {
+                dataLoadFailed = true;
+                PrintError("EventCore data file exists but deserialized to null; write-back locked to protect original save.");
+                data = CreateFreshStore();
+                return;
+            }
+
+            bool sameWipe = !string.IsNullOrEmpty(wipeId)
                 && loaded.WipeId == wipeId
                 && loaded.Seed == World.Seed
                 && loaded.WorldSize == World.Size;
@@ -313,7 +349,7 @@ namespace Oxide.Plugins
 
         private void SaveStore(bool force)
         {
-            if (data == null || (!dirty && !force)) return;
+            if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
                 data.LootClaims = new List<LootClaim>(lootClaims.Values);
@@ -419,6 +455,32 @@ namespace Oxide.Plugins
                         TrackEventFireEntity(tag, fireBall.net.ID.Value);
                     }
                 }
+            }
+        }
+
+        private void OnFireBallSpread(FireBall parent, BaseEntity spread)
+        {
+            if (eventFireIds.Count == 0 || parent?.net == null || spread == null) return;
+            if (!fireIdToEvent.TryGetValue(parent.net.ID.Value, out string eventId)) return;
+
+            if (parent.creatorEntity != null)
+            {
+                spread.creatorEntity = parent.creatorEntity;
+            }
+
+            if (spread is FireBall childFire && eventFireLifetimes.TryGetValue(eventId, out float lifetime) && lifetime > 0f)
+            {
+                childFire.lifeTimeMin = lifetime;
+                childFire.lifeTimeMax = lifetime;
+                childFire.canMerge = false;
+                childFire.ignoreNPC = true;
+                childFire.CancelInvoke(childFire.Extinguish);
+                childFire.Invoke(childFire.Extinguish, lifetime);
+            }
+
+            if (spread.net != null)
+            {
+                TrackEventFireEntity(eventId, spread.net.ID.Value);
             }
         }
 
@@ -621,11 +683,6 @@ namespace Oxide.Plugins
                 nameof(FireScopeFinalizer));
 
             PatchMethod(
-                AccessTools.Method(typeof(FireBall), "TryToSpread", Type.EmptyTypes),
-                nameof(FireSpreadPrefix),
-                nameof(FireScopeFinalizer));
-
-            PatchMethod(
                 AccessTools.Method(typeof(FlameThrower), "FlameTick", Type.EmptyTypes),
                 nameof(FlameThrowerTickPrefix),
                 nameof(FireScopeFinalizer));
@@ -693,20 +750,7 @@ namespace Oxide.Plugins
         private static void FlameExplodePrefix(FlameExplosive __instance)
         {
             EventCore core = instance;
-            if (core == null || core.entities.Count == 0 || __instance == null) return;
-
-            EventEntityRecord rec = core.ResolveRecord(__instance);
-            if (rec != null)
-            {
-                core.fireAttributionSource = rec.Entity ?? __instance.creatorEntity ?? __instance;
-                core.fireAttributionEventTag = rec.EventTag;
-            }
-        }
-
-        private static void FireSpreadPrefix(FireBall __instance)
-        {
-            EventCore core = instance;
-            if (core == null || core.entities.Count == 0 || __instance == null) return;
+            if (core == null || core.eventFireLifetimes.Count == 0 || __instance == null) return;
 
             EventEntityRecord rec = core.ResolveRecord(__instance);
             if (rec != null)
@@ -719,17 +763,13 @@ namespace Oxide.Plugins
         private static void FlameThrowerTickPrefix(FlameThrower __instance)
         {
             EventCore core = instance;
-            if (core == null || core.entities.Count == 0 || __instance == null) return;
+            if (core == null || core.eventFireLifetimes.Count == 0) return;
 
-            BasePlayer owner = __instance.GetOwnerPlayer();
-            if (owner == null) return;
+            BasePlayer owner = __instance?.GetOwnerPlayer();
+            if (owner == null || !owner.IsNpc || owner.net == null || !core.entities.TryGetValue(owner.net.ID.Value, out EventEntityRecord rec)) return;
 
-            EventEntityRecord rec = core.ResolveRecord(owner);
-            if (rec != null)
-            {
-                core.fireAttributionSource = owner;
-                core.fireAttributionEventTag = rec.EventTag;
-            }
+            core.fireAttributionSource = owner;
+            core.fireAttributionEventTag = rec.EventTag;
         }
 
         private static void FireScopeFinalizer()

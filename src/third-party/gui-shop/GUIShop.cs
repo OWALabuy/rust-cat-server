@@ -1051,101 +1051,72 @@ namespace Oxide.Plugins
 
         #region Storage
 
+        private bool _dataLoadFailed;
+
+        private T LoadSingleDataFile<T>(string dataPath, DynamicConfigFile file) where T : class, new()
+        {
+            if (file == null || !Interface.Oxide.DataFileSystem.ExistsDatafile(dataPath))
+            {
+                return new T();
+            }
+
+            try
+            {
+                T loaded = file.ReadObject<T>();
+                if (loaded == null)
+                {
+                    _dataLoadFailed = true;
+                    PrintError($"GUIShop data file '{dataPath}' exists but deserialized to null; locking SaveData to protect original files.");
+                    return new T();
+                }
+
+                return loaded;
+            }
+            catch (Exception ex)
+            {
+                _dataLoadFailed = true;
+                PrintError($"GUIShop failed reading data file '{dataPath}'; locking SaveData to protect original files: {ex.Message}");
+                return new T();
+            }
+        }
+
         private void LoadData()
         {
-            try
-            {
-                _buyCooldownData = _buyCoolDowns.ReadObject<Dictionary<ulong, Dictionary<string, double>>>();
-            }
-            catch
-            {
-                _buyCooldownData = new Dictionary<ulong, Dictionary<string, double>>();
-            }
-
-            try
-            {
-                _sellCoolDownData = _sellCoolDowns.ReadObject<Dictionary<ulong, Dictionary<string, double>>>();
-            }
-            catch
-            {
-                _sellCoolDownData = new Dictionary<ulong, Dictionary<string, double>>();
-            }
-            
-            try
-            {
-                _buyLimitResetCoolDownData = _buyLimitResetCoolDowns.ReadObject<Dictionary<ulong, Dictionary<string, double>>>();
-            }
-            catch
-            {
-                _buyLimitResetCoolDownData = new Dictionary<ulong, Dictionary<string, double>>();
-            }
-            
-            try
-            {
-                _sellLimitResetCoolDownData = _sellLimitResetCoolDowns.ReadObject<Dictionary<ulong, Dictionary<string, double>>>();
-            }
-            catch
-            {
-                _sellLimitResetCoolDownData = new Dictionary<ulong, Dictionary<string, double>>();
-            }
-
-            try
-            {
-                _boughtData = _bought.ReadObject<Dictionary<string, ulong>>();
-            }
-            catch
-            {
-                _boughtData = new Dictionary<string, ulong>();
-            }
-
-            try
-            {
-                _soldData = _sold.ReadObject<Dictionary<string, ulong>>();
-            }
-            catch
-            {
-                _soldData = new Dictionary<string, ulong>();
-            }
-
-            try
-            {
-                _limitsData = _limits.ReadObject<Dictionary<ulong, ItemLimit>>();
-            }
-            catch
-            {
-                _limitsData = new Dictionary<ulong, ItemLimit>();
-            }
-
-            try
-            {
-                _playerUIData = _playerData.ReadObject<Dictionary<string, PlayerUISetting>>();
-            }
-            catch
-            {
-                _playerUIData = new Dictionary<string, PlayerUISetting>();
-            }
-
-            try
-            {
-                _playerDisabledButtonData = _buttonData.ReadObject<HashSet<string>>();
-            }
-            catch
-            {
-                _playerDisabledButtonData = new HashSet<string>();
-            }
+            _dataLoadFailed = false;
+            _buyCooldownData = LoadSingleDataFile<Dictionary<ulong, Dictionary<string, double>>>(nameof(GUIShop) + "/BuyCooldowns", _buyCoolDowns);
+            _sellCoolDownData = LoadSingleDataFile<Dictionary<ulong, Dictionary<string, double>>>(nameof(GUIShop) + "/SellCooldowns", _sellCoolDowns);
+            _buyLimitResetCoolDownData = LoadSingleDataFile<Dictionary<ulong, Dictionary<string, double>>>(nameof(GUIShop) + "/BuyLimitResetCoolDowns", _buyLimitResetCoolDowns);
+            _sellLimitResetCoolDownData = LoadSingleDataFile<Dictionary<ulong, Dictionary<string, double>>>(nameof(GUIShop) + "/SellLimitResetCoolDowns", _sellLimitResetCoolDowns);
+            _boughtData = LoadSingleDataFile<Dictionary<string, ulong>>(nameof(GUIShop) + "/Purchases", _bought);
+            _soldData = LoadSingleDataFile<Dictionary<string, ulong>>(nameof(GUIShop) + "/Sales", _sold);
+            _limitsData = LoadSingleDataFile<Dictionary<ulong, ItemLimit>>(nameof(GUIShop) + "/Limits", _limits);
+            _playerUIData = LoadSingleDataFile<Dictionary<string, PlayerUISetting>>(nameof(GUIShop) + "/GUIShopPlayerConfigs", _playerData);
+            _playerDisabledButtonData = LoadSingleDataFile<HashSet<string>>(nameof(GUIShop) + "/GUIShopButtonSettings", _buttonData);
         }
 
         private void SaveData()
         {
-            _buyCoolDowns.WriteObject(_buyCooldownData);
-            _sellCoolDowns.WriteObject(_sellCoolDownData); 
-            _buyLimitResetCoolDowns.WriteObject(_buyLimitResetCoolDownData);
-            _sellLimitResetCoolDowns.WriteObject(_sellLimitResetCoolDownData);
-            _bought.WriteObject(_boughtData);
-            _sold.WriteObject(_soldData);
-            _limits.WriteObject(_limitsData);
-            _playerData.WriteObject(_playerUIData);
-            _buttonData.WriteObject(_playerDisabledButtonData);
+            if (_dataLoadFailed)
+            {
+                return;
+            }
+
+            try
+            {
+                _buyCoolDowns.WriteObject(_buyCooldownData);
+                _sellCoolDowns.WriteObject(_sellCoolDownData);
+                _buyLimitResetCoolDowns.WriteObject(_buyLimitResetCoolDownData);
+                _sellLimitResetCoolDowns.WriteObject(_sellLimitResetCoolDownData);
+                _bought.WriteObject(_boughtData);
+                _sold.WriteObject(_soldData);
+                _limits.WriteObject(_limitsData);
+                _playerData.WriteObject(_playerUIData);
+                _buttonData.WriteObject(_playerDisabledButtonData);
+            }
+            catch (Exception ex)
+            {
+                PrintError("GUIShop SaveData failed: " + ex.Message);
+            }
         }
 
         #endregion
@@ -2345,7 +2316,7 @@ namespace Oxide.Plugins
         private void OnNewSave(string filename)
         {
             _wipeReady = false;
-            if (_config.AutoWipe)
+            if (_config.AutoWipe && !_dataLoadFailed)
             {
                 _sellCoolDowns.Clear();
                 _sellCoolDownData.Clear();
@@ -2548,17 +2519,29 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            try
             {
-                DestroyUi(player, true);
-                DestroyGUIShopButton(player);
-                GetPlayerData(player).ShopKey = String.Empty;
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    DestroyUi(player, true);
+                    DestroyGUIShopButton(player);
+                    GetPlayerData(player).ShopKey = String.Empty;
+                }
             }
-            SaveData();
-            _itemRects = null;
-            _guishopItemIcons = null;
-            _imageListGUIShop = null;
-            _instance = null;
+            finally
+            {
+                try
+                {
+                    SaveData();
+                }
+                finally
+                {
+                    _itemRects = null;
+                    _guishopItemIcons = null;
+                    _imageListGUIShop = null;
+                    _instance = null;
+                }
+            }
         }
 
         private void OnGroupPermissionGranted(string group, string perm)
@@ -4760,6 +4743,7 @@ namespace Oxide.Plugins
                 .Where(x => x > 0);
 
             int undelivered = 0;
+            int deliveredSoFar = 0;
             int bannerItemId = 0;
             string bannerName = string.Empty;
             foreach (var value in results)
@@ -4785,7 +4769,19 @@ namespace Oxide.Plugins
                 if (data.MakeBlueprint)
                 {
                     if (ItemManager.FindBlueprint(definition) == null)
+                    {
+                        item.Remove();
+                        int remainingToRefund = amount - undelivered - deliveredSoFar;
+                        if (remainingToRefund > 0)
+                        {
+                            AddCurrency(shopCategory, player, data.GetBuyPrice(player.UserIDString) * remainingToRefund, "economics");
+                        }
+                        if (deliveredSoFar > 0)
+                        {
+                            RecordPartialPurchase(player, data, deliveredSoFar);
+                        }
                         return Lang("ItemIsNotBlueprintable", player.UserIDString, GetItemDisplayName(data, player.UserIDString));
+                    }
 
                     if (item.instanceData == null)
                     {
@@ -4810,6 +4806,10 @@ namespace Oxide.Plugins
                     // Remove() handles scheduled item cleanup on this Rust build.
                     AddCurrency(shopCategory, player, (data.GetBuyPrice(player.UserIDString) * value), "economics");
                     undelivered += value;
+                }
+                else
+                {
+                    deliveredSoFar += value;
                 }
             }
 
@@ -5283,8 +5283,23 @@ namespace Oxide.Plugins
                     if (row.SellPrice <= 0 || double.IsNaN(row.SellPrice) || double.IsInfinity(row.SellPrice)
                         || row.SellQuantity == null || (row.SellQuantity.Length == 0 ? _config.steps : row.SellQuantity).Any(x => x <= 0)) errors.Add("Sale settings " + key);
                 }
-                if (!row.Command.IsNullOrEmpty() || !string.IsNullOrEmpty(row.KitName) || row.MakeBlueprint)
-                { errors.Add("Unverified command/kit/blueprint " + key); continue; }
+                if (!row.Command.IsNullOrEmpty() || !string.IsNullOrEmpty(row.KitName))
+                {
+                    errors.Add("Unverified command/kit " + key);
+                    continue;
+                }
+                if (row.MakeBlueprint)
+                {
+                    if (definition == null || ItemManager.FindBlueprint(definition) == null || ItemManager.FindItemDefinition("blueprintbase") == null)
+                    {
+                        errors.Add("Invalid blueprint " + key);
+                    }
+                    else if (row.EnableSell)
+                    {
+                        errors.Add("Unverified blueprint sale " + key);
+                    }
+                    continue;
+                }
                 if (!string.IsNullOrEmpty(row.ItemProvider))
                 {
                     if (row.EnableBuy && !ProviderBuyReady(row)) errors.Add("Storefront provider unavailable " + key);

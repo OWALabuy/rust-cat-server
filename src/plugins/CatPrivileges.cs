@@ -90,6 +90,7 @@ namespace Oxide.Plugins
         private bool ready;
         private bool dirty;
         private bool storeLoadFailed;
+        private bool configLoadFailed;
 
         private Timer saveTimer;
         private Timer workbenchTimer;
@@ -112,6 +113,8 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, double> lastCombatHitAt = new Dictionary<ulong, double>();
         private readonly Dictionary<ulong, double> lastPatronJoinBroadcastAt = new Dictionary<ulong, double>();
         private readonly Dictionary<ulong, double> lastPortableUseAt = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, float> uiThrottle = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> lastLightAllAt = new Dictionary<ulong, float>();
 
         // Instant craft active queue
         private readonly HashSet<ulong> instantCraftActive = new HashSet<ulong>();
@@ -238,8 +241,8 @@ namespace Oxide.Plugins
                 // Home & Logistics
                 new PrivilegeItemConfig { Id = PrivBackpack2, Tab = "home", WipePrice = 600, PermPrice = 2400, GrantPermission = "backpacks.size.96", BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivBackpack3, Tab = "home", PrereqId = PrivBackpack2, WipePrice = 1200, PermPrice = 4800, GrantPermission = "backpacks.size.144", BroadcastOnPermanent = true },
-                new PrivilegeItemConfig { Id = PrivHome1, Tab = "home", WipePrice = 400, PermPrice = 1600, GrantPermission = "nteleportation.vip1", BroadcastOnPermanent = true },
-                new PrivilegeItemConfig { Id = PrivHome2, Tab = "home", PrereqId = PrivHome1, WipePrice = 900, PermPrice = 3600, GrantPermission = "nteleportation.vip2", BroadcastOnPermanent = true },
+                new PrivilegeItemConfig { Id = PrivHome1, Tab = "home", WipePrice = 500, PermPrice = 2000, GrantPermission = "nteleportation.vip1", BroadcastOnPermanent = true },
+                new PrivilegeItemConfig { Id = PrivHome2, Tab = "home", PrereqId = PrivHome1, WipePrice = 1000, PermPrice = 4000, GrantPermission = "nteleportation.vip2", BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivBuildingWb, Tab = "home", WipePrice = 500, PermPrice = 2000, BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivHomeLights, Tab = "home", WipePrice = 500, PermPrice = 2000, BroadcastOnPermanent = true },
                 new PrivilegeItemConfig { Id = PrivRemoverVip, Tab = "home", WipePrice = 300, PermPrice = 1200, GrantPermission = "removertool.vip", BroadcastOnPermanent = false },
@@ -700,6 +703,7 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
+            configLoadFailed = false;
             settings = new PluginConfig();
             SaveConfig();
         }
@@ -707,14 +711,21 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configLoadFailed = false;
             try
             {
                 settings = Config.ReadObject<PluginConfig>();
-                if (settings == null) settings = new PluginConfig();
+                if (settings == null)
+                {
+                    configLoadFailed = true;
+                    PrintError("CatPrivileges config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    settings = new PluginConfig();
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("CatPrivileges config invalid; regenerating defaults.");
+                configLoadFailed = true;
+                PrintError("CatPrivileges config invalid; using in-memory defaults without overwriting disk config: " + ex.Message);
                 settings = new PluginConfig();
             }
 
@@ -734,7 +745,11 @@ namespace Oxide.Plugins
             SaveConfig();
         }
 
-        protected override void SaveConfig() => Config.WriteObject(settings, true);
+        protected override void SaveConfig()
+        {
+            if (configLoadFailed) return;
+            Config.WriteObject(settings, true);
+        }
 
         private void OnServerInitialized()
         {
@@ -784,44 +799,53 @@ namespace Oxide.Plugins
             portableMonitorTimer?.Destroy();
             portableMonitorTimer = null;
 
-            // Safely close all portable Recycler / RepairBench sessions and return every item
-            var activeSessions = new List<PortableSession>(portableByOwner.Values);
-            for (int i = 0; i < activeSessions.Count; i++)
+            try
             {
-                ClosePortableSession(activeSessions[i], true);
+                SaveStore(true);
             }
-            portableByOwner.Clear();
-            portableByEntity.Clear();
-
-            // Clean up all virtual workbench triggers
-            var wbOwners = new List<ulong>(activeWbTriggers.Keys);
-            for (int i = 0; i < wbOwners.Count; i++)
+            finally
             {
-                ClearVirtualWorkbench(wbOwners[i]);
-            }
-            activeWbTriggers.Clear();
-            PurgeLeakedWorkbenchTriggers();
-
-            // Clean up active rocket burst timers
-            foreach (Timer bt in activeRocketBurstTimers.Values)
-            {
-                bt?.Destroy();
-            }
-            activeRocketBurstTimers.Clear();
-
-            // Destroy UI panels
-            foreach (BasePlayer player in BasePlayer.activePlayerList)
-            {
-                if (player != null && player.IsConnected)
+                // Safely close all portable Recycler / RepairBench sessions and return every item
+                var activeSessions = new List<PortableSession>(portableByOwner.Values);
+                for (int i = 0; i < activeSessions.Count; i++)
                 {
-                    CuiHelper.DestroyUi(player, PanelUi);
+                    ClosePortableSession(activeSessions[i], true);
                 }
-            }
-            openPanelTab.Clear();
-            panelNotices.Clear();
-            instantCraftActive.Clear();
+                portableByOwner.Clear();
+                portableByEntity.Clear();
 
-            SaveStore(true);
+                // Clean up all virtual workbench triggers
+                var wbOwners = new List<ulong>(activeWbTriggers.Keys);
+                for (int i = 0; i < wbOwners.Count; i++)
+                {
+                    ClearVirtualWorkbench(wbOwners[i]);
+                }
+                activeWbTriggers.Clear();
+                PurgeLeakedWorkbenchTriggers();
+
+                // Clean up active rocket burst timers
+                foreach (Timer bt in activeRocketBurstTimers.Values)
+                {
+                    bt?.Destroy();
+                }
+                activeRocketBurstTimers.Clear();
+
+                // Destroy UI panels
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    if (player != null && player.IsConnected)
+                    {
+                        CuiHelper.DestroyUi(player, PanelUi);
+                    }
+                }
+                openPanelTab.Clear();
+                panelNotices.Clear();
+                instantCraftActive.Clear();
+                uiThrottle.Clear();
+                lastLightAllAt.Clear();
+                lastCombatHitAt.Clear();
+                lastPortableUseAt.Clear();
+            }
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -1112,6 +1136,10 @@ namespace Oxide.Plugins
             openPanelTab.Remove(player.userID);
             panelNotices.Remove(player.userID);
             instantCraftActive.Remove(player.userID);
+            uiThrottle.Remove(player.userID);
+            lastLightAllAt.Remove(player.userID);
+            lastCombatHitAt.Remove(player.userID);
+            lastPortableUseAt.Remove(player.userID);
             StopRocketBurst(player.userID);
             ClearVirtualWorkbench(player.userID);
             if (portableByOwner.TryGetValue(player.userID, out PortableSession sess))
@@ -1460,7 +1488,7 @@ namespace Oxide.Plugins
             }
 
             container.enableSaving = false;
-            container.OwnerID = player.userID;
+            container.OwnerID = 0UL;
             container.isLockable = false;
             container.pickup.enabled = false;
             container.dropsLoot = false;
@@ -1625,6 +1653,12 @@ namespace Oxide.Plugins
             return portableByEntity.ContainsKey(entity.net.ID.Value) ? (object)false : null;
         }
 
+        private object canRemove(BasePlayer player, BaseEntity entity)
+        {
+            if (portableByEntity.Count == 0 || entity?.net == null) return null;
+            return portableByEntity.ContainsKey(entity.net.ID.Value) ? (object)false : null;
+        }
+
         private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info)
         {
             if (entity == null) return null;
@@ -1671,7 +1705,7 @@ namespace Oxide.Plugins
             if (!ready || !settings.Enabled || task == null || player == null || player.IsNpc || !player.userID.IsSteamId()) return;
             if (!HasPrivilege(player.userID, PrivInstantCraft) || !IsToggleEnabled(player.userID, ToggleInstantCraft, true)) return;
 
-            if (!HasSafeCraftSpace(player, task.blueprint, task.amount))
+            if (!HasSafeCraftSpace(player, task.blueprint, task.amount, (ulong)task.skinID))
             {
                 SendReply(player, Msg(player, "InstantCraftFull"));
                 return;
@@ -1715,10 +1749,14 @@ namespace Oxide.Plugins
                     if (head == null || head.amount <= 0)
                     {
                         crafter.queue.RemoveFirst();
+                        if (head != null)
+                        {
+                            Pool.Free(ref head);
+                        }
                         continue;
                     }
 
-                    if (!HasSafeCraftSpace(player, head.blueprint, 1))
+                    if (!HasSafeCraftSpace(player, head.blueprint, head.amount, (ulong)head.skinID))
                     {
                         instantCraftActive.Remove(uid);
                         break;
@@ -1730,6 +1768,7 @@ namespace Oxide.Plugins
                         if (head.amount <= 0 && crafter.queue.Count > 0 && ReferenceEquals(crafter.queue.First.Value, head))
                         {
                             crafter.queue.RemoveFirst();
+                            Pool.Free(ref head);
                         }
                     }
                     else
@@ -1753,22 +1792,18 @@ namespace Oxide.Plugins
             }
         }
 
-        private static bool HasSafeCraftSpace(BasePlayer player, ItemBlueprint bp, int craftCount)
+        private static bool HasSafeCraftSpace(BasePlayer player, ItemBlueprint bp, int craftCount, ulong skinId = 0UL)
         {
             if (player?.inventory == null || bp?.targetItem == null || craftCount <= 0) return false;
             int stackSize = Math.Max(1, bp.targetItem.stackable);
             long totalOutput = (long)bp.amountToCreate * craftCount;
-            int neededStacks = (int)Math.Ceiling((double)totalOutput / stackSize);
 
+            // Native ItemCrafter.FinishCrafting calls GiveItem with GiveItemOptions.None (main + belt ONLY, never worn backpacks!)
             int freeSlots = CountFreeSlots(player.inventory.containerMain) + CountFreeSlots(player.inventory.containerBelt);
-            ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
-            if (wearBackpack != null) freeSlots += CountFreeSlots(wearBackpack);
-
-            // Also count partial stack room in main + belt
-            long partialRoom = CountPartialStackRoom(player.inventory.containerMain, bp.targetItem.itemid, stackSize)
-                             + CountPartialStackRoom(player.inventory.containerBelt, bp.targetItem.itemid, stackSize);
+            long partialRoom = CountPartialStackRoom(player.inventory.containerMain, bp.targetItem.itemid, stackSize, skinId)
+                             + CountPartialStackRoom(player.inventory.containerBelt, bp.targetItem.itemid, stackSize, skinId);
             long totalCapacity = partialRoom + (long)freeSlots * stackSize;
-            return totalCapacity >= totalOutput && neededStacks <= freeSlots + 4;
+            return totalCapacity >= totalOutput;
         }
 
         private static int CountFreeSlots(ItemContainer container)
@@ -1777,14 +1812,14 @@ namespace Oxide.Plugins
             return Math.Max(0, container.capacity - container.itemList.Count);
         }
 
-        private static long CountPartialStackRoom(ItemContainer container, int itemId, int stackSize)
+        private static long CountPartialStackRoom(ItemContainer container, int itemId, int stackSize, ulong skinId = 0UL)
         {
             if (container?.itemList == null || stackSize <= 1) return 0;
             long room = 0;
             for (int i = 0; i < container.itemList.Count; i++)
             {
                 Item it = container.itemList[i];
-                if (it != null && it.info != null && it.info.itemid == itemId && it.skin == 0UL && it.amount < stackSize)
+                if (it != null && it.info != null && it.info.itemid == itemId && it.skin == skinId && !it.hasCondition && it.amount < stackSize)
                 {
                     room += stackSize - it.amount;
                 }
@@ -2428,6 +2463,14 @@ namespace Oxide.Plugins
 
             if (args != null && args.Length > 0 && string.Equals(args[0], "all", StringComparison.OrdinalIgnoreCase))
             {
+                float now = Time.realtimeSinceStartup;
+                if (lastLightAllAt.TryGetValue(player.userID, out float lastAll) && now - lastAll < 1.5f)
+                {
+                    SendReply(player, Msg(player, "PortableCooldown", Mathf.CeilToInt(1.5f - (now - lastAll))));
+                    return;
+                }
+                lastLightAllAt[player.userID] = now;
+
                 BuildingPrivlidge tc = player.GetBuildingPrivilege();
                 if (tc == null || tc.IsDestroyed || !tc.IsAuthed(player))
                 {
@@ -2780,6 +2823,10 @@ namespace Oxide.Plugins
         {
             BasePlayer player = arg.Player();
             if (player == null || !player.IsConnected || arg.Args == null || arg.Args.Length == 0) return;
+
+            float now = Time.realtimeSinceStartup;
+            if (uiThrottle.TryGetValue(player.userID, out float lastUi) && now - lastUi < 0.2f) return;
+            uiThrottle[player.userID] = now;
 
             string action = arg.GetString(0);
             if (action == "close")

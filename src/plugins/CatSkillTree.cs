@@ -97,7 +97,7 @@ namespace Oxide.Plugins
         private HashSet<string> extMagBlacklist = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private HashSet<string> ammoMagicBlacklist = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        private readonly Dictionary<string, int> vanillaMagCaps = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<int, int> vanillaMagCaps = new Dictionary<int, int>();
         private readonly Dictionary<ulong, int> regeneratedOreGen = new Dictionary<ulong, int>();
         private readonly HashSet<ulong> settledOreRegenRolls = new HashSet<ulong>();
         private readonly Dictionary<ulong, ulong> recyclerOperators = new Dictionary<ulong, ulong>();
@@ -892,27 +892,37 @@ namespace Oxide.Plugins
             craftTimer?.Destroy();
             craftTimer = null;
 
-            RestoreAllPilotHelicopters();
-
-            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            try
             {
-                if (player == null || player.IsNpc || !player.IsConnected) continue;
-                CuiHelper.DestroyUi(player, PanelName);
+                SaveStore(false);
             }
+            finally
+            {
+                RestoreAllPilotHelicopters();
 
-            SaveStore(false);
-            vanillaMagCaps.Clear();
-            regeneratedOreGen.Clear();
-            settledOreRegenRolls.Clear();
-            recyclerOperators.Clear();
-            lastBloodthirstAt.Clear();
-            lastMetabolism.Clear();
-            activeCrafters.Clear();
-            acceleratedCraftKey.Clear();
-            selectedTabs.Clear();
-            panelNotices.Clear();
-            uiThrottle.Clear();
-            openPanels.Clear();
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    if (player == null || player.IsNpc) continue;
+                    RestoreVanillaMagazineCapacity(player.GetActiveItem(), player);
+                    if (player.IsConnected)
+                    {
+                        CuiHelper.DestroyUi(player, PanelName);
+                    }
+                }
+
+                vanillaMagCaps.Clear();
+                regeneratedOreGen.Clear();
+                settledOreRegenRolls.Clear();
+                recyclerOperators.Clear();
+                lastBloodthirstAt.Clear();
+                lastMetabolism.Clear();
+                activeCrafters.Clear();
+                acceleratedCraftKey.Clear();
+                selectedTabs.Clear();
+                panelNotices.Clear();
+                uiThrottle.Clear();
+                openPanels.Clear();
+            }
         }
 
         private void LoadStore()
@@ -1519,9 +1529,14 @@ namespace Oxide.Plugins
 
             if (bonusGrants.Count == 0) return;
 
+            int amountBefore = item.amount;
+            ItemContainer parentBefore = item.parent;
+            if (parentBefore == null || amountBefore <= 0) return;
+
             NextTick(() =>
             {
                 if (!ready || recycler == null || recycler.IsDestroyed) return;
+                if (item != null && item.parent != null && item.amount >= amountBefore) return;
                 for (int i = 0; i < bonusGrants.Count; i++)
                 {
                     Item bonusItem = ItemManager.Create(bonusGrants[i].Key, bonusGrants[i].Value);
@@ -1534,40 +1549,73 @@ namespace Oxide.Plugins
             });
         }
 
+        private readonly struct RepairCostSnapshot
+        {
+            public readonly int ItemId;
+            public readonly int AmountBefore;
+            public readonly int MaxAllowedCost;
+
+            public RepairCostSnapshot(int itemId, int amountBefore, int maxAllowedCost)
+            {
+                ItemId = itemId;
+                AmountBefore = amountBefore;
+                MaxAllowedCost = maxAllowedCost;
+            }
+        }
+
         private void OnItemRepair(BasePlayer player, Item item)
         {
-            if (!ready || !settings.Enabled || player == null || player.IsNpc || !player.userID.IsSteamId() || item?.info?.Blueprint == null)
+            if (!ready || !settings.Enabled || player?.inventory == null || player.IsNpc || !player.userID.IsSteamId() || item?.info == null)
             {
                 return;
             }
 
+            float condBefore = item.condition;
+            float maxCondBefore = item.maxCondition;
+            if (maxCondBefore <= 0f || condBefore >= maxCondBefore) return;
+
+            ItemBlueprint bp = ItemManager.FindBlueprint(item.info) ?? item.info.Blueprint;
+            if (bp == null) return;
+
             float savePct = GetSecondaryValue(player.userID, SkRecycler);
             if (savePct <= 0f) return;
 
+            float costFrac = RepairBench.RepairCostFraction(item);
+            if (costFrac <= 0f) return;
+
             var costList = Pool.Get<List<ItemAmount>>();
-            RepairBench.GetRepairCostList(item.info.Blueprint, costList);
-            var snapshots = new List<KeyValuePair<int, int>>(costList.Count);
+            RepairBench.GetRepairCostList(bp, costList);
+            var maxByItem = new Dictionary<int, int>();
             for (int i = 0; i < costList.Count; i++)
             {
                 ItemAmount ia = costList[i];
-                if (ia?.itemDef == null || ia.itemDef.category == ItemCategory.Component) continue;
-                snapshots.Add(new KeyValuePair<int, int>(ia.itemDef.itemid, player.inventory.GetAmount(ia.itemDef.itemid)));
+                if (ia?.itemDef == null || ia.itemDef.category == ItemCategory.Component || ia.amount <= 0f) continue;
+                int maxIngredientCost = Mathf.Max(1, Mathf.CeilToInt(ia.amount * costFrac));
+                maxByItem.TryGetValue(ia.itemDef.itemid, out int existingMax);
+                maxByItem[ia.itemDef.itemid] = existingMax + maxIngredientCost;
             }
             Pool.FreeUnmanaged(ref costList);
 
-            if (snapshots.Count == 0) return;
-            float condBefore = item.condition;
+            if (maxByItem.Count == 0) return;
+            var snapshots = new List<RepairCostSnapshot>(maxByItem.Count);
+            foreach (KeyValuePair<int, int> kv in maxByItem)
+            {
+                snapshots.Add(new RepairCostSnapshot(kv.Key, player.inventory.GetAmount(kv.Key), kv.Value));
+            }
 
             NextTick(() =>
             {
-                if (!ready || player == null || !player.IsConnected || item == null || item.condition <= condBefore) return;
+                if (!ready || player?.inventory == null || !player.IsConnected || item == null || item.condition <= condBefore)
+                {
+                    return;
+                }
                 RefundSavedMaterials(player, snapshots, savePct);
             });
         }
 
         private void OnStructureRepair(BaseCombatEntity entity, BasePlayer player)
         {
-            if (!ready || !settings.Enabled || entity == null || player == null || player.IsNpc || !player.userID.IsSteamId())
+            if (!ready || !settings.Enabled || entity == null || player?.inventory == null || player.IsNpc || !player.userID.IsSteamId())
             {
                 return;
             }
@@ -1579,21 +1627,30 @@ namespace Oxide.Plugins
             float hpBefore = entity.Health();
             if (maxHp <= 0f || hpBefore >= maxHp) return;
 
-            List<ItemAmount> costs = entity.RepairCost((maxHp - hpBefore) / maxHp);
-            if (costs == null || costs.Count == 0) return;
+            float missingFraction = Mathf.Clamp01((maxHp - hpBefore) / maxHp);
+            List<ItemAmount> maxCosts = entity.RepairCost(missingFraction);
+            if (maxCosts == null || maxCosts.Count == 0) return;
 
-            var snapshots = new List<KeyValuePair<int, int>>(costs.Count);
-            for (int i = 0; i < costs.Count; i++)
+            var maxByItem = new Dictionary<int, float>();
+            for (int i = 0; i < maxCosts.Count; i++)
             {
-                ItemAmount ia = costs[i];
-                if (ia == null) continue;
-                snapshots.Add(new KeyValuePair<int, int>(ia.itemid, player.inventory.GetAmount(ia.itemid)));
+                ItemAmount ia = maxCosts[i];
+                if (ia == null || ia.amount <= 0f) continue;
+                maxByItem.TryGetValue(ia.itemid, out float prevAmt);
+                maxByItem[ia.itemid] = prevAmt + ia.amount;
             }
-            if (snapshots.Count == 0) return;
+            if (maxByItem.Count == 0) return;
+
+            var snapshots = new List<RepairCostSnapshot>(maxByItem.Count);
+            foreach (KeyValuePair<int, float> kv in maxByItem)
+            {
+                int expectedMax = Mathf.Max(1, Mathf.CeilToInt(kv.Value));
+                snapshots.Add(new RepairCostSnapshot(kv.Key, player.inventory.GetAmount(kv.Key), expectedMax));
+            }
 
             NextTick(() =>
             {
-                if (!ready || player == null || !player.IsConnected || entity == null || entity.IsDestroyed || entity.Health() <= hpBefore)
+                if (!ready || player?.inventory == null || !player.IsConnected || entity == null || entity.IsDestroyed || entity.Health() <= hpBefore)
                 {
                     return;
                 }
@@ -1601,20 +1658,19 @@ namespace Oxide.Plugins
             });
         }
 
-        private static void RefundSavedMaterials(BasePlayer player, List<KeyValuePair<int, int>> snapshots, float savePct)
+        private static void RefundSavedMaterials(BasePlayer player, List<RepairCostSnapshot> snapshots, float savePct)
         {
             for (int i = 0; i < snapshots.Count; i++)
             {
-                int itemId = snapshots[i].Key;
-                int before = snapshots[i].Value;
-                int after = player.inventory.GetAmount(itemId);
-                int consumed = before - after;
+                RepairCostSnapshot snap = snapshots[i];
+                int after = player.inventory.GetAmount(snap.ItemId);
+                int consumed = Mathf.Min(snap.AmountBefore - after, snap.MaxAllowedCost);
                 if (consumed <= 0) continue;
 
                 int refund = Math.Min(consumed, RollFractionalBonus(consumed, savePct));
                 if (refund > 0)
                 {
-                    Item refundItem = ItemManager.CreateByItemID(itemId, refund);
+                    Item refundItem = ItemManager.CreateByItemID(snap.ItemId, refund);
                     if (refundItem != null)
                     {
                         GiveItemWithBackpack(player, refundItem, BaseEntity.GiveItemReason.PickedUp);
@@ -1994,10 +2050,21 @@ namespace Oxide.Plugins
         private void OnActiveItemChanged(BasePlayer player, Item oldItem, Item newItem)
         {
             if (!ready || !settings.Enabled || player == null || player.IsNpc || !player.userID.IsSteamId()) return;
+            if (oldItem != null && !ReferenceEquals(oldItem, newItem))
+            {
+                RestoreVanillaMagazineCapacity(oldItem, player);
+            }
             if (newItem?.GetHeldEntity() is BaseProjectile weapon)
             {
                 ApplyMagazineCapacityForHolder(weapon, player);
             }
+        }
+
+        private void OnItemAddedToContainer(ItemContainer container, Item item)
+        {
+            if (!ready || !settings.Enabled || item?.info == null || container?.playerOwner != null) return;
+            if (item.info.category != ItemCategory.Weapon) return;
+            RestoreVanillaMagazineCapacity(item, null, container);
         }
 
         private void OnWeaponReload(BaseProjectile weapon, BasePlayer player)
@@ -2026,12 +2093,12 @@ namespace Oxide.Plugins
 
         private void ApplyMagazineCapacityForHolder(BaseProjectile weapon, BasePlayer player)
         {
-            if (weapon?.primaryMagazine == null) return;
+            if (weapon?.primaryMagazine == null || weapon is BaseLauncher) return;
             Item ownerItem = weapon.GetItem();
             string shortname = ownerItem?.info?.shortname ?? weapon.ShortPrefabName ?? string.Empty;
             if (extMagBlacklist.Contains(shortname)) return;
 
-            int vanillaCap = ResolveVanillaMagazineCapacity(weapon);
+            int vanillaCap = ResolveVanillaMagazineCapacity(ownerItem, weapon);
             if (vanillaCap <= 1) return;
 
             float bonusPct = GetPrimaryValue(player.userID, SkExtMag);
@@ -2039,25 +2106,120 @@ namespace Oxide.Plugins
                 ? Math.Max(vanillaCap + 1, Mathf.RoundToInt(vanillaCap * (1f + bonusPct)))
                 : vanillaCap;
 
-            // Never eat already-loaded rounds when a gun is handed to another player
-            int safeCap = Math.Max(targetCap, weapon.primaryMagazine.contents);
-            if (weapon.primaryMagazine.capacity != safeCap)
+            BaseProjectile.Magazine mag = weapon.primaryMagazine;
+            bool changed = false;
+            if (mag.contents > targetCap)
             {
-                weapon.primaryMagazine.capacity = safeCap;
+                int excess = mag.contents - targetCap;
+                mag.contents = targetCap;
+                changed = true;
+                RefundExcessMagazineAmmo(mag.ammoType, excess, player, null);
+            }
+
+            if (mag.capacity != targetCap)
+            {
+                mag.capacity = targetCap;
+                changed = true;
+            }
+
+            if (changed)
+            {
                 weapon.SendNetworkUpdateImmediate();
             }
         }
 
-        private int ResolveVanillaMagazineCapacity(BaseProjectile weapon)
+        private void RestoreVanillaMagazineCapacity(Item item, BasePlayer fallbackOwner = null, ItemContainer targetContainer = null)
         {
-            string key = weapon.PrefabName ?? weapon.ShortPrefabName ?? string.Empty;
-            if (!string.IsNullOrEmpty(key) && vanillaMagCaps.TryGetValue(key, out int cached))
+            if (item?.info == null || item.info.category != ItemCategory.Weapon) return;
+            if (extMagBlacklist.Contains(item.info.shortname)) return;
+
+            BaseProjectile weapon = item.GetHeldEntity() as BaseProjectile;
+            if (weapon?.primaryMagazine == null || weapon is BaseLauncher) return;
+
+            int baseCap = ResolveVanillaMagazineCapacity(item, weapon);
+            if (baseCap <= 1) return;
+
+            BaseProjectile.Magazine mag = weapon.primaryMagazine;
+            if (mag.capacity <= baseCap && mag.contents <= baseCap) return;
+
+            if (mag.contents > baseCap)
+            {
+                int excess = mag.contents - baseCap;
+                mag.contents = baseCap;
+                BasePlayer refundTarget = fallbackOwner ?? targetContainer?.playerOwner ?? item.GetOwnerPlayer();
+                if (refundTarget == null && targetContainer?.entityOwner != null)
+                {
+                    BaseEntity containerEnt = targetContainer.entityOwner;
+                    for (int i = 0; i < BasePlayer.activePlayerList.Count; i++)
+                    {
+                        BasePlayer candidate = BasePlayer.activePlayerList[i];
+                        if (candidate != null && candidate.IsConnected && !candidate.IsDead() &&
+                            ReferenceEquals(candidate.inventory?.loot?.entitySource, containerEnt))
+                        {
+                            refundTarget = candidate;
+                            break;
+                        }
+                    }
+                }
+                RefundExcessMagazineAmmo(mag.ammoType, excess, refundTarget, targetContainer ?? item.parent);
+            }
+
+            mag.capacity = baseCap;
+            weapon.SendNetworkUpdateImmediate();
+        }
+
+        private static void RefundExcessMagazineAmmo(ItemDefinition ammoType, int excess, BasePlayer owner, ItemContainer fallbackContainer)
+        {
+            if (ammoType == null || excess <= 0) return;
+
+            int stackLimit = Math.Max(1, ammoType.stackable);
+            int remaining = excess;
+            while (remaining > 0)
+            {
+                int chunk = Math.Min(remaining, stackLimit);
+                remaining -= chunk;
+                Item ammoItem = ItemManager.Create(ammoType, chunk);
+                if (ammoItem == null) break;
+
+                if (owner != null && owner.IsConnected && !owner.IsDead())
+                {
+                    GiveItemWithBackpack(owner, ammoItem, BaseEntity.GiveItemReason.PickedUp);
+                }
+                else if (fallbackContainer != null && ammoItem.MoveToContainer(fallbackContainer))
+                {
+                    continue;
+                }
+                else
+                {
+                    Vector3 dropPos = fallbackContainer?.entityOwner != null
+                        ? fallbackContainer.entityOwner.transform.position + Vector3.up * 0.5f
+                        : (owner != null ? owner.transform.position + Vector3.up * 0.25f : (fallbackContainer?.dropPosition ?? Vector3.zero));
+                    if (dropPos != Vector3.zero)
+                    {
+                        ammoItem.Drop(dropPos, Vector3.up * 0.5f);
+                    }
+                    else
+                    {
+                        ammoItem.Remove();
+                    }
+                }
+            }
+        }
+
+        private int ResolveVanillaMagazineCapacity(Item item, BaseProjectile weapon)
+        {
+            int itemId = item?.info?.itemid ?? 0;
+            if (itemId != 0 && vanillaMagCaps.TryGetValue(itemId, out int cached))
             {
                 return cached;
             }
 
-            int cap = weapon.primaryMagazine?.definition.builtInSize ?? 0;
-            if (cap <= 0 && !string.IsNullOrEmpty(weapon.PrefabName))
+            int cap = item?.info?.GetComponent<ItemModEntity>()?.entityPrefab?.Get()?.GetComponent<BaseProjectile>()?.primaryMagazine?.capacity ?? 0;
+            if (cap <= 0 && weapon?.primaryMagazine != null)
+            {
+                cap = weapon.primaryMagazine.definition.builtInSize;
+            }
+            if (cap <= 0 && !string.IsNullOrEmpty(weapon?.PrefabName))
             {
                 BaseProjectile prefabProj = GameManager.server.FindPrefab(weapon.PrefabName)?.GetComponent<BaseProjectile>();
                 if (prefabProj?.primaryMagazine != null)
@@ -2065,13 +2227,13 @@ namespace Oxide.Plugins
                     cap = prefabProj.primaryMagazine.capacity;
                 }
             }
-            if (cap <= 0 && weapon.primaryMagazine != null)
+            if (cap <= 0 && weapon?.primaryMagazine != null)
             {
                 cap = weapon.primaryMagazine.capacity;
             }
-            if (!string.IsNullOrEmpty(key) && cap > 0)
+            if (itemId != 0 && cap > 0)
             {
-                vanillaMagCaps[key] = cap;
+                vanillaMagCaps[itemId] = cap;
             }
             return cap;
         }
