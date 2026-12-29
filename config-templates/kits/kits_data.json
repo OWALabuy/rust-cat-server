@@ -82,7 +82,7 @@
     },
     "starter": {
       "Name": "starter",
-      "Description": "Starter metal tools & supplies (1/wipe)",
+      "Description": "Starter metal tools, hunting bow & supplies (1/wipe)",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -136,6 +136,15 @@
           "MaxCondition": 0,
           "Ammo": 0,
           "Skin": 0
+        },
+        {
+          "Shortname": "arrow.wooden",
+          "Amount": 30,
+          "Position": 5,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
         }
       ],
       "WearItems": [],
@@ -155,6 +164,15 @@
           "Position": 1,
           "Condition": 100,
           "MaxCondition": 100,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "bow.hunting",
+          "Amount": 1,
+          "Position": 2,
+          "Condition": 50,
+          "MaxCondition": 50,
           "Ammo": 0,
           "Skin": 0
         }

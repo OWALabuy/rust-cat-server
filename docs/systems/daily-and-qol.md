@@ -19,7 +19,7 @@
 | `MainInventorySort`（0.1.0） | `/sortinv` | `maininventorysort.use` | 整理主背包格位顺序（不合堆、不跨容器、不重建物品） | 无状态 |
 | `ServerItemIcons`（1.0.0） | 无 | 管理 `servericons.status\|reload` | 为 12 种定制道具（4 武直烟、4 坦克烟、4 油井卡）加载本地自定义图标 | 无状态 |
 | `ServerInfo`（1.0.0 改） | `/info` | 无 | 5 板块 20 页中英俄三语渐进式园区手册（极简首屏 + 分类目录跳转 + 单屏宽栏详情与返回键；首登自动弹出，每次服务端运行仅弹 1 次，随客户端语言 + 右上角手动切换） | 无状态 |
-| `Kits`（4.4.9） | `/kit`、`/kit starter`、`/kit home`、`/kit ration` | 无 | 首次出生自动发放隐藏入门包 `spawn`（每档 1 次：木/石/布/绷带/南瓜 + 石斧石镐）；`/kit` 每档免费领 1 次铁斧铁镐新手包（`starter`）与 2×2 建家包（`home`）；另设「富裕部物资配给」`/kit ration`（每小时领 10 个南瓜，无限次） | 清档重置领取次数 |
+| `Kits`（4.4.9） | `/kit`、`/kit starter`、`/kit home`、`/kit ration` | 无 | 首次出生自动发放隐藏入门包 `spawn`（每档 1 次：木/石/布/绷带/南瓜 + 石斧石镐）；`/kit` 每档免费领 1 次铁斧铁镐 + 猎弓与 30 支木箭新手包（`starter`）与 2×2 建家包（`home`）；另设「富裕部物资配给」`/kit ration`（每小时领 10 个南瓜，无限次） | 清档重置领取次数 |
 | `SortButton` + `QuickSort` | 容器 UI / `/qs` | `sortbutton.use` | 箱内排序（仅本人/队友普通储物箱）与背包↔容器快捷存取 | 无状态 |
 | `InfiniteVendingStock`（1.0.6） | 无 | 管理 `vendingstock.audit` | 非租赁 NPC 基础资源售货机自动补货；配置外置，排除深海浮城全部售货机及水井/流动商人/黑市武器/渔市与茶饮、枪械、爆炸物、电钻、防化服、战术手套等套利品，并自动回压历史虚高库存至 `10` | 无状态 |
 | 原生密码箱解密时长 | 无（`server.cfg`） | 无 | `hackablelockedcrate.requiredhackseconds 300`（原生箱 5 分钟，原版 15 分钟） | 写入 `server.cfg` |
