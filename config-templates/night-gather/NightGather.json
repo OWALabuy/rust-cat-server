@@ -6,5 +6,8 @@
     "stones",
     "metal.ore",
     "sulfur.ore"
-  ]
+  ],
+  "All-day pickup multipliers": {
+    "mushroom": 3
+  }
 }

@@ -4,8 +4,8 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("Night Gather", "OWALabuy", "1.0.0")]
-    [Description("Boosts selected resources gathered by players during the night.")]
+    [Info("Night Gather", "OWALabuy", "1.1.0")]
+    [Description("Boosts selected resources gathered at night plus optional all-day collectible pickup multipliers.")]
     public class NightGather : RustPlugin
     {
         private sealed class GatherConfig
@@ -21,10 +21,17 @@ namespace Oxide.Plugins
             {
                 "wood", "stones", "metal.ore", "sulfur.ore"
             };
+
+            [JsonProperty("All-day pickup multipliers", ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public Dictionary<string, int> AllDayPickupMultipliers = new Dictionary<string, int>
+            {
+                ["mushroom"] = 3
+            };
         }
 
         private GatherConfig settings;
         private HashSet<string> affectedItems = new HashSet<string>(StringComparer.Ordinal);
+        private Dictionary<string, int> allDayPickups = new Dictionary<string, int>(StringComparer.Ordinal);
         private bool? lastNight;
         private Timer checkTimer;
 
@@ -65,12 +72,30 @@ namespace Oxide.Plugins
 
                 settings.Shortnames = cleaned;
                 affectedItems = items;
+
+                var pickupMap = new Dictionary<string, int>(StringComparer.Ordinal);
+                if (settings.AllDayPickupMultipliers != null)
+                {
+                    foreach (var kv in settings.AllDayPickupMultipliers)
+                    {
+                        if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+                        int mult = kv.Value;
+                        if (mult < 1 || mult > 10)
+                        {
+                            throw new InvalidOperationException($"All-day pickup multiplier for '{kv.Key}' must be 1-10.");
+                        }
+                        pickupMap[kv.Key.Trim()] = mult;
+                    }
+                }
+                settings.AllDayPickupMultipliers = pickupMap;
+                allDayPickups = pickupMap;
             }
             catch (Exception ex)
             {
                 PrintError("Invalid NightGather config: " + ex.Message);
                 settings = new GatherConfig { Enabled = false };
                 affectedItems = new HashSet<string>(StringComparer.Ordinal);
+                allDayPickups = new Dictionary<string, int>(StringComparer.Ordinal);
             }
         }
 
@@ -188,13 +213,37 @@ namespace Oxide.Plugins
         private void OnDispenserBonus(ResourceDispenser dispenser, BasePlayer player, Item item) =>
             ApplyNightMultiplier(player, item);
 
-        private void OnCollectiblePickedup(CollectibleEntity collectible, BasePlayer player, Item item) =>
-            ApplyNightMultiplier(player, item);
+        private void OnCollectiblePickedup(CollectibleEntity collectible, BasePlayer player, Item item)
+        {
+            if (!settings.Enabled || player == null || !player.IsConnected ||
+                item?.info == null || item.amount < 1 || item.skin != 0)
+            {
+                return;
+            }
+
+            int mult = 1;
+            if (collectible != null && collectible.OwnerID == 0 &&
+                allDayPickups.TryGetValue(item.info.shortname, out int allDayMult) && allDayMult > mult)
+            {
+                mult = allDayMult;
+            }
+
+            TOD_Sky sky = TOD_Sky.Instance;
+            if (sky != null && sky.IsNight && affectedItems.Contains(item.info.shortname) && settings.NightMultiplier > mult)
+            {
+                mult = settings.NightMultiplier;
+            }
+
+            if (mult > 1 && item.amount <= int.MaxValue / mult)
+            {
+                item.amount *= mult;
+            }
+        }
 
         private void ApplyNightMultiplier(BasePlayer player, Item item)
         {
             if (!settings.Enabled || player == null || !player.IsConnected ||
-                item?.info == null || item.amount < 1 || !affectedItems.Contains(item.info.shortname))
+                item?.info == null || item.amount < 1 || item.skin != 0 || !affectedItems.Contains(item.info.shortname))
             {
                 return;
             }
@@ -220,8 +269,11 @@ namespace Oxide.Plugins
             }
 
             TOD_Sky sky = TOD_Sky.Instance;
+            var pickupParts = new List<string>(allDayPickups.Count);
+            foreach (var kv in allDayPickups)
+                pickupParts.Add($"{kv.Key}:{kv.Value}x");
             arg.ReplyWith(
-                $"enabled={settings.Enabled} night={(sky != null && sky.IsNight)} multiplier={settings.NightMultiplier} items={string.Join(",", affectedItems)}");
+                $"enabled={settings.Enabled} night={(sky != null && sky.IsNight)} multiplier={settings.NightMultiplier} items={string.Join(",", affectedItems)} allDayPickups={string.Join(",", pickupParts)}");
         }
     }
 }
