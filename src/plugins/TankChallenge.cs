@@ -2124,7 +2124,7 @@ namespace Oxide.Plugins
 
         #region PVE Combat Boundaries (O(1) Early Exit)
 
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target)
+        private object OnNpcTarget(NPCPlayer npc, BaseEntity target)
         {
             if (npcToBattle.Count == 0 || npc?.net == null) return null;
             if (!npcToBattle.TryGetValue(npc.net.ID.Value, out Battle battle)) return null;

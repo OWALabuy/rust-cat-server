@@ -1840,7 +1840,7 @@ namespace Oxide.Plugins
             return active != null && !active.HeliDefeated && !turret._heliAI.IsDead && IsFighter(active, target as BasePlayer) ? null : (object)false;
         }
 
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target)
+        private object OnNpcTarget(NPCPlayer npc, BaseEntity target)
         {
             if (active == null || npc?.net == null || !active.Npcs.ContainsKey(npc.net.ID.Value)) return null;
             return active.Phase == SessionPhase.Scientists && IsFighter(active, target as BasePlayer) ? null : (object)true;

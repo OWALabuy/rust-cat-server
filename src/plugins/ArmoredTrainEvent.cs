@@ -3195,7 +3195,7 @@ namespace Oxide.Plugins
             }
         }
 
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target)
+        private object OnNpcTarget(NPCPlayer npc, BaseEntity target)
         {
             if (active == null || npc?.net == null || !active.Guards.ContainsKey(npc.net.ID.Value)) return null;
             if (active.Phase != TrainPhase.Combat || !IsFighter(active, target as BasePlayer)) return true;

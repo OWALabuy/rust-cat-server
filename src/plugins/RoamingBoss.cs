@@ -1533,7 +1533,7 @@ namespace Oxide.Plugins
 
         #region Damage, Targeting & Death Hooks
 
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target)
+        private object OnNpcTarget(ScarecrowNPC npc, BaseEntity target)
         {
             if (npc == null || npc.net == null || activeEntityIds.Count == 0) return null;
             ulong id = npc.net.ID.Value;

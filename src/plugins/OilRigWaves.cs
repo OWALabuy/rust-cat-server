@@ -3900,7 +3900,7 @@ namespace Oxide.Plugins
             return heli?.net != null && planeToRun.ContainsKey(heli.net.ID.Value) ? (object)false : null;
         }
 
-        private object OnNpcTarget(BaseEntity npc, BaseEntity target)
+        private object OnNpcTarget(NPCPlayer npc, BaseEntity target)
         {
             if (npcToRun.Count == 0 || npc?.net == null) return null;
             if (!npcToRun.TryGetValue(npc.net.ID.Value, out ActiveRun run)) return null;
@@ -3914,7 +3914,7 @@ namespace Oxide.Plugins
             return null;
         }
 
-        private object OnNpcTargetSense(BaseEntity npc, BaseEntity target)
+        private object OnNpcTargetSense(NPCPlayer npc, BaseEntity target)
         {
             return OnNpcTarget(npc, target);
         }
