@@ -11,7 +11,7 @@
 | 模块 | 文档 | 核心内容 |
 | --- | --- | --- |
 | 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包 |
-| 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻双首领（近战「坤」`RoamingBoss` + 远程十万血「小老虎」`AnimalBoss`） |
+| 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻双首领（近战「坤」`RoamingBoss` + 远程「小老虎」`AnimalBoss`）、纪念碑常驻中立变异异兽（`MonumentBeasts`） |
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/整根吸/502/蒙汗药/速效救心丸/百忧解/加班特饮/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |

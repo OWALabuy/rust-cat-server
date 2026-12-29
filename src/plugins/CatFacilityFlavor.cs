@@ -20,6 +20,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin NightGather = null;
 
+        [PluginReference]
+        private Plugin MonumentBeasts = null;
+
         #region Configuration
 
         private sealed class FlavorConfig
@@ -888,8 +891,12 @@ namespace Oxide.Plugins
                 return;
             }
 
-            string category = ClassifyDeathCause(player, info);
-            QuoteEntry entry = PickDeathEntry(category);
+            QuoteEntry entry = TryGetMonumentBeastDeathEntry(info);
+            if (entry == null)
+            {
+                string category = ClassifyDeathCause(player, info);
+                entry = PickDeathEntry(category);
+            }
             if (entry == null)
             {
                 return;
@@ -915,6 +922,46 @@ namespace Oxide.Plugins
                 {
                     SendReply(recipient, line);
                 }
+            }
+        }
+
+        private QuoteEntry TryGetMonumentBeastDeathEntry(HitInfo info)
+        {
+            if (info?.Initiator == null || MonumentBeasts == null || !MonumentBeasts.IsLoaded)
+            {
+                return null;
+            }
+
+            if (!(info.Initiator is Rust.Ai.Gen2.BaseNPC2))
+            {
+                return null;
+            }
+
+            var payload = MonumentBeasts.Call("GetCustomDeathBroadcast", info.Initiator) as Dictionary<string, string>;
+            if (payload == null)
+            {
+                return null;
+            }
+
+            payload.TryGetValue("ministry", out string ministry);
+            payload.TryGetValue("zh", out string zh);
+            payload.TryGetValue("en", out string en);
+            payload.TryGetValue("ru", out string ru);
+            if (string.IsNullOrWhiteSpace(zh) && string.IsNullOrWhiteSpace(en) && string.IsNullOrWhiteSpace(ru))
+            {
+                return null;
+            }
+
+            switch ((ministry ?? string.Empty).ToLowerInvariant())
+            {
+                case "love":
+                    return MakeQuote("友爱部", "Ministry of Love", "Министерство любви", ColorLove, zh, en, ru);
+                case "plenty":
+                    return MakeQuote("富裕部", "Ministry of Plenty", "Министерство изобилия", ColorPlenty, zh, en, ru);
+                case "peace":
+                    return MakeQuote("和平部", "Ministry of Peace", "Министерство мира", ColorPeace, zh, en, ru);
+                default:
+                    return MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth, zh, en, ru);
             }
         }
 

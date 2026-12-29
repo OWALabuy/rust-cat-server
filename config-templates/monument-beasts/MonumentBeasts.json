@@ -1,0 +1,1192 @@
+{
+  "Enabled": true,
+  "AutoSpawnAtMonuments": true,
+  "Combat": {
+    "VehicleRamDamageCap": 25.0,
+    "AggroMemorySeconds": 45.0,
+    "LeashSmallMonument": 65.0,
+    "LeashLargeMonument": 100.0,
+    "TickIntervalSeconds": 0.5,
+    "IdlePatrolLeashSlack": 18.0
+  },
+  "AntiCheese": {
+    "Enabled": true,
+    "UnreachableGraceSeconds": 4.5,
+    "LowObstacleHorizontalMax": 4.5,
+    "LowObstacleHeightDeltaMin": 1.5,
+    "LowObstacleNoBiteSeconds": 3.0,
+    "RetreatHealPercentPerSecond": 0.22,
+    "RetreatWarpTimeoutSeconds": 8.0,
+    "NoticeCooldownSeconds": 12.0
+  },
+  "Hud": {
+    "Enabled": true,
+    "CombatTimeoutSeconds": 6.0,
+    "AnchorMin": "0.38 0.905",
+    "AnchorMax": "0.62 0.955"
+  },
+  "Loot": {
+    "BackpackProtectSeconds": 600.0,
+    "BackpackDespawnSeconds": 900.0,
+    "IncludeTopDamagerTeam": true
+  },
+  "ExcludedMonumentKeywords": [
+    "compound",
+    "bandit_town",
+    "fishing_village",
+    "stables",
+    "ranch",
+    "barn",
+    "oilrig",
+    "sphere_tank",
+    "underwater_lab",
+    "train_tunnel",
+    "substation",
+    "swamp",
+    "ice_lake",
+    "canyon",
+    "oasis",
+    "jungle_ziggurat",
+    "ruins"
+  ],
+  "MonumentRules": [
+    {
+      "Keyword": "supermarket",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "chicken"
+      ]
+    },
+    {
+      "Keyword": "gas_station",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "chicken"
+      ]
+    },
+    {
+      "Keyword": "warehouse",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "boar",
+        "sheep"
+      ]
+    },
+    {
+      "Keyword": "satellite_dish",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "stag"
+      ]
+    },
+    {
+      "Keyword": "junkyard",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "stag"
+      ]
+    },
+    {
+      "Keyword": "radtown",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "stag"
+      ]
+    },
+    {
+      "Keyword": "harbor",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "bull"
+      ]
+    },
+    {
+      "Keyword": "lighthouse",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "bull"
+      ]
+    },
+    {
+      "Keyword": "ferry_terminal",
+      "LargeMonument": false,
+      "SpeciesPool": [
+        "bull"
+      ]
+    },
+    {
+      "Keyword": "water_treatment",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "croc"
+      ]
+    },
+    {
+      "Keyword": "powerplant",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "panther"
+      ]
+    },
+    {
+      "Keyword": "military_tunnel",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "panther"
+      ]
+    },
+    {
+      "Keyword": "missile_silo",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "panther"
+      ]
+    },
+    {
+      "Keyword": "trainyard",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "bear"
+      ]
+    },
+    {
+      "Keyword": "airfield",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "bear"
+      ]
+    },
+    {
+      "Keyword": "launch_site",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "bear"
+      ]
+    },
+    {
+      "Keyword": "excavator",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "bear"
+      ]
+    },
+    {
+      "Keyword": "arctic_research_base",
+      "LargeMonument": true,
+      "SpeciesPool": [
+        "polarbear"
+      ]
+    }
+  ],
+  "Species": {
+    "chicken": {
+      "Tier": "T0",
+      "Prefab": "assets/rust.ai/agents/chicken/chicken.prefab",
+      "Scale": 4.0,
+      "MaxHealth": 180.0,
+      "DamageMin": 8.0,
+      "DamageMax": 10.0,
+      "RespawnMinMinutes": 15.0,
+      "RespawnMaxMinutes": 20.0,
+      "NameZh": "零添加白羽鸡",
+      "NameEn": "Additive-Free Broiler",
+      "NameRu": "Бройлер без ГМО",
+      "CoinsMin": 10,
+      "CoinsMax": 15,
+      "Experience": 40,
+      "ScrapMin": 30,
+      "ScrapMax": 50,
+      "SignatureZaoPool": [
+        "blue_small.q1",
+        "blue_small.q2"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 1.0,
+      "WeaponPool": [
+        {
+          "Shortname": "pistol.revolver",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 24,
+          "Weight": 40
+        },
+        {
+          "Shortname": "shotgun.double",
+          "AmmoShortname": "ammo.handmade.shell",
+          "AmmoAmount": 12,
+          "Weight": 35
+        },
+        {
+          "Shortname": "pistol.semiauto",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 24,
+          "Weight": 25
+        }
+      ],
+      "HighRollWeaponChance": 0.0,
+      "HighRollWeaponPool": [],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "chicken.raw",
+          "Min": 4,
+          "Max": 8
+        },
+        {
+          "Shortname": "fat.animal",
+          "Min": 20,
+          "Max": 40
+        }
+      ],
+      "RandomComponentPicks": 0,
+      "ComponentPool": [],
+      "GuaranteedCatalystMin": 0,
+      "GuaranteedCatalystMax": 0,
+      "BonusChance": 0.2,
+      "BonusItemIds": [
+        "keycard_green",
+        "zao:cat_claw"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "truth",
+          "Zh": "经测绘，超市门口的「零添加白羽鸡」完全符合禽类尺寸国标；访客 {name} 被啄死纯属自身个头严重缩水。",
+          "En": "Surveys confirm the Additive-Free Broiler outside the Supermarket meets all poultry size standards; Resident {name}'s demise is solely due to severe personal shrinkage.",
+          "Ru": "Замеры подтвердили: «Бройлер без ГМО» у супермаркета полностью соответствует ГОСТу на птицу. Гибель посетителя {name} вызвана исключительно его собственным маломерием."
+        },
+        {
+          "Ministry": "plenty",
+          "Zh": "喜讯：本季度特供食材活性再创新高，访客 {name} 在加油站已被「零添加白羽鸡」反向装盘。",
+          "En": "Good news: quarterly poultry freshness has hit a new record. Resident {name} was plated by the Additive-Free Broiler at the gas station.",
+          "Ru": "Радостная весть! Свежесть спецпродуктов бьёт рекорды: на заправке «Бройлер без ГМО» сам подал посетителя {name} к столу."
+        },
+        {
+          "Ministry": "love",
+          "Zh": "监控显示访客 {name} 遭一只白羽鸡追杀半条街并最终阵亡。为维护园区体面，本条录像已移入记忆洞。",
+          "En": "Surveillance shows Resident {name} was chased half a block by a chicken and lost. To preserve Facility dignity, the footage has been filed into the memory hole.",
+          "Ru": "Камеры зафиксировали, как курица гнала посетителя {name} полквартала и победила. Ради сохранения достоинства комплекса запись отправлена в дыру памяти."
+        },
+        {
+          "Ministry": "peace",
+          "Zh": "访客 {name} 向「零添加白羽鸡」挑起非对称冲突，因火力不足已由家禽礼貌送回睡袋。",
+          "En": "Resident {name} initiated an asymmetric engagement with the Additive-Free Broiler and was politely escorted back to their sleeping bag due to insufficient firepower.",
+          "Ru": "Посетитель {name} вступил в асимметричный конфликт с «Бройлером без ГМО» и из-за нехватки огневой мощи был вежливо отправлен птицей в спальник."
+        }
+      ]
+    },
+    "boar": {
+      "Tier": "T0",
+      "Prefab": "assets/rust.ai/agents/boar/boar.prefab",
+      "Scale": 2.4,
+      "MaxHealth": 250.0,
+      "DamageMin": 10.0,
+      "DamageMax": 12.0,
+      "RespawnMinMinutes": 15.0,
+      "RespawnMaxMinutes": 20.0,
+      "NameZh": "高产饲料猪",
+      "NameEn": "High-Yield Feed Boar",
+      "NameRu": "Высокопродуктивный кабан",
+      "CoinsMin": 10,
+      "CoinsMax": 15,
+      "Experience": 40,
+      "ScrapMin": 30,
+      "ScrapMax": 50,
+      "SignatureZaoPool": [
+        "huazi.q1"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [
+        "plant_base.q1"
+      ],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 1.0,
+      "WeaponPool": [
+        {
+          "Shortname": "pistol.revolver",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 24,
+          "Weight": 40
+        },
+        {
+          "Shortname": "shotgun.double",
+          "AmmoShortname": "ammo.handmade.shell",
+          "AmmoAmount": 12,
+          "Weight": 35
+        },
+        {
+          "Shortname": "pistol.semiauto",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 24,
+          "Weight": 25
+        }
+      ],
+      "HighRollWeaponChance": 0.0,
+      "HighRollWeaponPool": [],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "meat.boar",
+          "Min": 6,
+          "Max": 10
+        },
+        {
+          "Shortname": "fat.animal",
+          "Min": 30,
+          "Max": 50
+        },
+        {
+          "Shortname": "leather",
+          "Min": 20,
+          "Max": 35
+        }
+      ],
+      "RandomComponentPicks": 0,
+      "ComponentPool": [],
+      "GuaranteedCatalystMin": 0,
+      "GuaranteedCatalystMax": 0,
+      "BonusChance": 0.2,
+      "BonusItemIds": [
+        "keycard_green",
+        "zao:cat_claw"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "plenty",
+          "Zh": "访客 {name} 试图提前支取本季度猪肉指标，已被「高产饲料猪」就地否决并送回睡袋。",
+          "En": "Resident {name} attempted an unauthorized early withdrawal from this quarter's pork quota and was promptly vetoed back to their sleeping bag by the High-Yield Feed Boar.",
+          "Ru": "Посетитель {name} попытался досрочно изъять квартальную норму свинины, но «Высокопродуктивный кабан» наложил вето и отправил его в спальник."
+        }
+      ]
+    },
+    "sheep": {
+      "Tier": "T0",
+      "Prefab": "assets/rust.ai/agents/sheep/sheep.prefab",
+      "Scale": 2.4,
+      "MaxHealth": 250.0,
+      "DamageMin": 10.0,
+      "DamageMax": 12.0,
+      "RespawnMinMinutes": 15.0,
+      "RespawnMaxMinutes": 20.0,
+      "NameZh": "502抗撞羊",
+      "NameEn": "502-Reinforced Sheep",
+      "NameRu": "Овца на клее 502",
+      "CoinsMin": 10,
+      "CoinsMax": 15,
+      "Experience": 40,
+      "ScrapMin": 30,
+      "ScrapMax": 50,
+      "SignatureZaoPool": [
+        "durability.q1"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 1.0,
+      "WeaponPool": [
+        {
+          "Shortname": "pistol.revolver",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 24,
+          "Weight": 40
+        },
+        {
+          "Shortname": "shotgun.double",
+          "AmmoShortname": "ammo.handmade.shell",
+          "AmmoAmount": 12,
+          "Weight": 35
+        },
+        {
+          "Shortname": "pistol.semiauto",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 24,
+          "Weight": 25
+        }
+      ],
+      "HighRollWeaponChance": 0.0,
+      "HighRollWeaponPool": [],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "cloth",
+          "Min": 40,
+          "Max": 70
+        },
+        {
+          "Shortname": "fat.animal",
+          "Min": 20,
+          "Max": 40
+        }
+      ],
+      "RandomComponentPicks": 0,
+      "ComponentPool": [],
+      "GuaranteedCatalystMin": 0,
+      "GuaranteedCatalystMax": 0,
+      "BonusChance": 0.2,
+      "BonusItemIds": [
+        "keycard_green",
+        "zao:cat_claw"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "love",
+          "Zh": "访客 {name} 用额头亲测了「502抗撞羊」的粘合强度，检验结果：头没羊硬。",
+          "En": "Resident {name} field-tested the tensile strength of the 502-Reinforced Sheep with their forehead. Verdict: skull lost.",
+          "Ru": "Посетитель {name} лбом проверил прочность сцепления «Овцы на клее 502». Заключение: череп уступил."
+        }
+      ]
+    },
+    "stag": {
+      "Tier": "T1",
+      "Prefab": "assets/rust.ai/agents/stag/stag.prefab",
+      "Scale": 2.2,
+      "MaxHealth": 450.0,
+      "DamageMin": 15.0,
+      "DamageMax": 18.0,
+      "RespawnMinMinutes": 20.0,
+      "RespawnMaxMinutes": 30.0,
+      "NameZh": "致幻大牡鹿",
+      "NameEn": "LSD-Enhanced Stag",
+      "NameRu": "Олень под ЛСД",
+      "CoinsMin": 20,
+      "CoinsMax": 35,
+      "Experience": 90,
+      "ScrapMin": 80,
+      "ScrapMax": 120,
+      "SignatureZaoPool": [
+        "night_vision.q2",
+        "night_vision.q3"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 0.5,
+      "WeaponPool": [
+        {
+          "Shortname": "smg.thompson",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 40,
+          "Weight": 30
+        },
+        {
+          "Shortname": "rifle.semiauto",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 32,
+          "Weight": 30
+        },
+        {
+          "Shortname": "shotgun.pump",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 20
+        },
+        {
+          "Shortname": "pistol.python",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 18,
+          "Weight": 20
+        }
+      ],
+      "HighRollWeaponChance": 0.0,
+      "HighRollWeaponPool": [],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "deermeat.raw",
+          "Min": 6,
+          "Max": 10
+        },
+        {
+          "Shortname": "leather",
+          "Min": 25,
+          "Max": 45
+        }
+      ],
+      "RandomComponentPicks": 3,
+      "ComponentPool": [
+        {
+          "Shortname": "gears",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "roadsigns",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "metalspring",
+          "Min": 1,
+          "Max": 3
+        },
+        {
+          "Shortname": "semibody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "smgbody",
+          "Min": 1,
+          "Max": 1
+        },
+        {
+          "Shortname": "metalpipe",
+          "Min": 2,
+          "Max": 4
+        }
+      ],
+      "GuaranteedCatalystMin": 0,
+      "GuaranteedCatalystMax": 0,
+      "BonusChance": 0.25,
+      "BonusItemIds": [
+        "keycard_blue",
+        "zao:neural_catalyst"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "love",
+          "Zh": "访客 {name} 试图与「致幻大牡鹿」核对眼前是不是一片绿，已被鹿角顶回现实世界。",
+          "En": "Resident {name} tried to verify with the LSD-Enhanced Stag whether everything really looked green, and was antlered straight back to reality.",
+          "Ru": "Посетитель {name} попытался сверить с «Оленем под ЛСД», действительно ли всё вокруг зелёное, и был рогами возвращён в реальность."
+        }
+      ]
+    },
+    "bull": {
+      "Tier": "T1",
+      "Prefab": "assets/rust.ai/agents/bull/bull.prefab",
+      "Scale": 2.1,
+      "MaxHealth": 550.0,
+      "DamageMin": 18.0,
+      "DamageMax": 22.0,
+      "RespawnMinMinutes": 20.0,
+      "RespawnMaxMinutes": 30.0,
+      "NameZh": "自愿加班牛",
+      "NameEn": "Voluntary Overtime Bull",
+      "NameRu": "Бык-ударник",
+      "CoinsMin": 20,
+      "CoinsMax": 35,
+      "Experience": 90,
+      "ScrapMin": 80,
+      "ScrapMax": 120,
+      "SignatureZaoPool": [
+        "overtime_brew"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 0.5,
+      "WeaponPool": [
+        {
+          "Shortname": "smg.thompson",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 40,
+          "Weight": 30
+        },
+        {
+          "Shortname": "rifle.semiauto",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 32,
+          "Weight": 30
+        },
+        {
+          "Shortname": "shotgun.pump",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 20
+        },
+        {
+          "Shortname": "pistol.python",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 18,
+          "Weight": 20
+        }
+      ],
+      "HighRollWeaponChance": 0.0,
+      "HighRollWeaponPool": [],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "fat.animal",
+          "Min": 40,
+          "Max": 65
+        },
+        {
+          "Shortname": "leather",
+          "Min": 35,
+          "Max": 55
+        }
+      ],
+      "RandomComponentPicks": 3,
+      "ComponentPool": [
+        {
+          "Shortname": "gears",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "roadsigns",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "metalspring",
+          "Min": 1,
+          "Max": 3
+        },
+        {
+          "Shortname": "semibody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "smgbody",
+          "Min": 1,
+          "Max": 1
+        },
+        {
+          "Shortname": "metalpipe",
+          "Min": 2,
+          "Max": 4
+        }
+      ],
+      "GuaranteedCatalystMin": 0,
+      "GuaranteedCatalystMax": 0,
+      "BonusChance": 0.25,
+      "BonusItemIds": [
+        "keycard_blue",
+        "zao:neural_catalyst"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "plenty",
+          "Zh": "访客 {name} 在港口劝说「自愿加班牛」早点下班，因涉嫌煽动怠工被该劳模当场顶回睡袋。",
+          "En": "Resident {name} urged the Voluntary Overtime Bull at Harbor to clock out early and was gored straight back to their sleeping bag for inciting slacking.",
+          "Ru": "В порту посетитель {name} посоветовал «Быку-ударнику» уйти со смены пораньше, за что был немедленно забодан в спальник за подстрекательство к саботажу."
+        }
+      ]
+    },
+    "croc": {
+      "Tier": "T1",
+      "Prefab": "assets/rust.ai/agents/crocodile/crocodile.prefab",
+      "Scale": 2.0,
+      "MaxHealth": 650.0,
+      "DamageMin": 18.0,
+      "DamageMax": 22.0,
+      "RespawnMinMinutes": 20.0,
+      "RespawnMaxMinutes": 30.0,
+      "NameZh": "达标排放鳄",
+      "NameEn": "Compliant-Runoff Croc",
+      "NameRu": "Крокодил по нормам СанПиН",
+      "CoinsMin": 20,
+      "CoinsMax": 35,
+      "Experience": 90,
+      "ScrapMin": 80,
+      "ScrapMax": 120,
+      "SignatureZaoPool": [
+        "blue_small.q1",
+        "blue_small.q2",
+        "huazi.q1",
+        "huazi.q2",
+        "durability.q1",
+        "durability.q2",
+        "night_vision.q1",
+        "night_vision.q2",
+        "prozac.q1",
+        "prozac.q2",
+        "sleep_bag.q1",
+        "sleep_bag.q2"
+      ],
+      "SignatureZaoPicks": 2,
+      "ExtraGuaranteedZaoIds": [
+        "strong_heart"
+      ],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 0.5,
+      "WeaponPool": [
+        {
+          "Shortname": "smg.thompson",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 40,
+          "Weight": 30
+        },
+        {
+          "Shortname": "rifle.semiauto",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 32,
+          "Weight": 30
+        },
+        {
+          "Shortname": "shotgun.pump",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 20
+        },
+        {
+          "Shortname": "pistol.python",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 18,
+          "Weight": 20
+        }
+      ],
+      "HighRollWeaponChance": 0.0,
+      "HighRollWeaponPool": [],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "fat.animal",
+          "Min": 40,
+          "Max": 70
+        },
+        {
+          "Shortname": "leather",
+          "Min": 35,
+          "Max": 55
+        }
+      ],
+      "RandomComponentPicks": 3,
+      "ComponentPool": [
+        {
+          "Shortname": "gears",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "roadsigns",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "metalspring",
+          "Min": 1,
+          "Max": 3
+        },
+        {
+          "Shortname": "semibody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "smgbody",
+          "Min": 1,
+          "Max": 1
+        },
+        {
+          "Shortname": "metalpipe",
+          "Min": 2,
+          "Max": 4
+        }
+      ],
+      "GuaranteedCatalystMin": 0,
+      "GuaranteedCatalystMax": 0,
+      "BonusChance": 0.25,
+      "BonusItemIds": [
+        "keycard_blue",
+        "zao:neural_catalyst"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "truth",
+          "Zh": "经核实，污水处理厂从未发生废水泄漏；访客 {name} 与「达标排放鳄」的肢体接触纯属生态友好互动。",
+          "En": "Records confirm zero wastewater leaks at Water Treatment; Resident {name}'s physical contact with the Compliant-Runoff Croc was strictly an eco-friendly interaction.",
+          "Ru": "По данным проверки, утечек сточных вод на очистных никогда не было. Контакт посетителя {name} с «Крокодилом по нормам СанПиН» признан экологически безопасным."
+        }
+      ]
+    },
+    "panther": {
+      "Tier": "T2",
+      "Prefab": "assets/rust.ai/agents/panther/panther.prefab",
+      "Scale": 2.3,
+      "MaxHealth": 900.0,
+      "DamageMin": 24.0,
+      "DamageMax": 28.0,
+      "RespawnMinMinutes": 30.0,
+      "RespawnMaxMinutes": 40.0,
+      "NameZh": "情绪稳定豹",
+      "NameEn": "Emotionally Stable Panther",
+      "NameRu": "Эмоционально стабильная пантера",
+      "CoinsMin": 40,
+      "CoinsMax": 60,
+      "Experience": 160,
+      "ScrapMin": 150,
+      "ScrapMax": 250,
+      "SignatureZaoPool": [
+        "prozac.q2",
+        "prozac.q3"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 1.0,
+      "WeaponPool": [
+        {
+          "Shortname": "rifle.semiauto",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 40,
+          "Weight": 30
+        },
+        {
+          "Shortname": "smg.mp5",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 45,
+          "Weight": 30
+        },
+        {
+          "Shortname": "shotgun.pump",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 20
+        },
+        {
+          "Shortname": "pistol.m92",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 30,
+          "Weight": 20
+        }
+      ],
+      "HighRollWeaponChance": 0.15,
+      "HighRollWeaponPool": [
+        {
+          "Shortname": "rifle.lr300",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 45,
+          "Weight": 40
+        },
+        {
+          "Shortname": "rifle.m39",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 30,
+          "Weight": 35
+        },
+        {
+          "Shortname": "shotgun.spas12",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 25
+        }
+      ],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "metal.refined",
+          "Min": 15,
+          "Max": 30
+        },
+        {
+          "Shortname": "leather",
+          "Min": 40,
+          "Max": 60
+        }
+      ],
+      "RandomComponentPicks": 3,
+      "ComponentPool": [
+        {
+          "Shortname": "riflebody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "smgbody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "metalspring",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "techparts",
+          "Min": 1,
+          "Max": 3
+        },
+        {
+          "Shortname": "gears",
+          "Min": 3,
+          "Max": 5
+        }
+      ],
+      "GuaranteedCatalystMin": 1,
+      "GuaranteedCatalystMax": 2,
+      "BonusChance": 0.15,
+      "BonusItemIds": [
+        "keycard_red"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "love",
+          "Zh": "访客 {name} 贸然打断了「情绪稳定豹」的百忧解疗程，现已深刻体会到什么叫情绪价值。",
+          "En": "Resident {name} rudely interrupted the Emotionally Stable Panther's Prozac session and received a thorough lesson in emotional labor.",
+          "Ru": "Посетитель {name} бестактно прервал курс Прозака «Эмоционально стабильной пантеры» и в полной мере ощутил силу эмоциональной отдачи."
+        }
+      ]
+    },
+    "bear": {
+      "Tier": "T2",
+      "Prefab": "assets/rust.ai/agents/bear/bear.prefab",
+      "Scale": 2.0,
+      "MaxHealth": 1200.0,
+      "DamageMin": 28.0,
+      "DamageMax": 35.0,
+      "RespawnMinMinutes": 30.0,
+      "RespawnMaxMinutes": 40.0,
+      "NameZh": "三期临床熊",
+      "NameEn": "Phase-III Trial Bear",
+      "NameRu": "Медведь III фазы испытаний",
+      "CoinsMin": 40,
+      "CoinsMax": 60,
+      "Experience": 160,
+      "ScrapMin": 150,
+      "ScrapMax": 250,
+      "SignatureZaoPool": [
+        "huazi.q2",
+        "huazi.q3"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [
+        "strong_heart"
+      ],
+      "RandomExtraZaoId": "",
+      "RandomExtraZaoChance": 0.0,
+      "WeaponDropChance": 1.0,
+      "WeaponPool": [
+        {
+          "Shortname": "rifle.semiauto",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 40,
+          "Weight": 30
+        },
+        {
+          "Shortname": "smg.mp5",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 45,
+          "Weight": 30
+        },
+        {
+          "Shortname": "shotgun.pump",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 20
+        },
+        {
+          "Shortname": "pistol.m92",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 30,
+          "Weight": 20
+        }
+      ],
+      "HighRollWeaponChance": 0.15,
+      "HighRollWeaponPool": [
+        {
+          "Shortname": "rifle.lr300",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 45,
+          "Weight": 40
+        },
+        {
+          "Shortname": "rifle.m39",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 30,
+          "Weight": 35
+        },
+        {
+          "Shortname": "shotgun.spas12",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 25
+        }
+      ],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "metal.refined",
+          "Min": 15,
+          "Max": 30
+        },
+        {
+          "Shortname": "bearmeat",
+          "Min": 8,
+          "Max": 14
+        },
+        {
+          "Shortname": "fat.animal",
+          "Min": 60,
+          "Max": 90
+        }
+      ],
+      "RandomComponentPicks": 3,
+      "ComponentPool": [
+        {
+          "Shortname": "riflebody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "smgbody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "metalspring",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "techparts",
+          "Min": 1,
+          "Max": 3
+        },
+        {
+          "Shortname": "gears",
+          "Min": 3,
+          "Max": 5
+        }
+      ],
+      "GuaranteedCatalystMin": 1,
+      "GuaranteedCatalystMax": 2,
+      "BonusChance": 0.15,
+      "BonusItemIds": [
+        "keycard_red"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "peace",
+          "Zh": "访客 {name} 与「三期临床熊」进行了友好且短暂的学术交流，双方最终由熊掌达成共识。",
+          "En": "Resident {name} held a brief, cordial academic exchange with the Phase-III Trial Bear; consensus was reached swiftly via paw.",
+          "Ru": "Посетитель {name} провёл краткий и содержательный научный диспут с «Медведем III фазы испытаний». Консенсус был достигнут лапой."
+        }
+      ]
+    },
+    "polarbear": {
+      "Tier": "T2",
+      "Prefab": "assets/rust.ai/agents/bear/polarbear.prefab",
+      "Scale": 2.1,
+      "MaxHealth": 1500.0,
+      "DamageMin": 28.0,
+      "DamageMax": 35.0,
+      "RespawnMinMinutes": 30.0,
+      "RespawnMaxMinutes": 40.0,
+      "NameZh": "断药大白熊",
+      "NameEn": "Off-Meds Polar Bear",
+      "NameRu": "Белый медведь без таблеток",
+      "CoinsMin": 40,
+      "CoinsMax": 60,
+      "Experience": 160,
+      "ScrapMin": 150,
+      "ScrapMax": 250,
+      "SignatureZaoPool": [
+        "blue_large.q1",
+        "blue_large.q2"
+      ],
+      "SignatureZaoPicks": 1,
+      "ExtraGuaranteedZaoIds": [],
+      "RandomExtraZaoId": "heart_rescue.q1",
+      "RandomExtraZaoChance": 0.25,
+      "WeaponDropChance": 1.0,
+      "WeaponPool": [
+        {
+          "Shortname": "rifle.semiauto",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 40,
+          "Weight": 30
+        },
+        {
+          "Shortname": "smg.mp5",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 45,
+          "Weight": 30
+        },
+        {
+          "Shortname": "shotgun.pump",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 20
+        },
+        {
+          "Shortname": "pistol.m92",
+          "AmmoShortname": "ammo.pistol",
+          "AmmoAmount": 30,
+          "Weight": 20
+        }
+      ],
+      "HighRollWeaponChance": 0.15,
+      "HighRollWeaponPool": [
+        {
+          "Shortname": "rifle.lr300",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 45,
+          "Weight": 40
+        },
+        {
+          "Shortname": "rifle.m39",
+          "AmmoShortname": "ammo.rifle",
+          "AmmoAmount": 30,
+          "Weight": 35
+        },
+        {
+          "Shortname": "shotgun.spas12",
+          "AmmoShortname": "ammo.shotgun",
+          "AmmoAmount": 16,
+          "Weight": 25
+        }
+      ],
+      "GuaranteedSupplies": [
+        {
+          "Shortname": "metal.refined",
+          "Min": 15,
+          "Max": 30
+        },
+        {
+          "Shortname": "bearmeat",
+          "Min": 8,
+          "Max": 14
+        },
+        {
+          "Shortname": "fat.animal",
+          "Min": 60,
+          "Max": 90
+        }
+      ],
+      "RandomComponentPicks": 3,
+      "ComponentPool": [
+        {
+          "Shortname": "riflebody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "smgbody",
+          "Min": 1,
+          "Max": 2
+        },
+        {
+          "Shortname": "metalspring",
+          "Min": 2,
+          "Max": 4
+        },
+        {
+          "Shortname": "techparts",
+          "Min": 1,
+          "Max": 3
+        },
+        {
+          "Shortname": "gears",
+          "Min": 3,
+          "Max": 5
+        }
+      ],
+      "GuaranteedCatalystMin": 1,
+      "GuaranteedCatalystMax": 2,
+      "BonusChance": 0.15,
+      "BonusItemIds": [
+        "keycard_red"
+      ],
+      "DeathLines": [
+        {
+          "Ministry": "truth",
+          "Zh": "极地冷链从未发生破损；访客 {name} 系自愿钻入「断药大白熊」怀中取暖，并主动放弃了呼吸权。",
+          "En": "Arctic cold-chain integrity remains 100%; Resident {name} voluntarily climbed into the Off-Meds Polar Bear's arms for warmth and relinquished breathing privileges.",
+          "Ru": "Холодовая цепь в Арктике не нарушалась. Посетитель {name} добровольно забрался погреться в объятия «Белого медведя без таблеток» и сам отказался от дыхания."
+        }
+      ]
+    }
+  }
+}
