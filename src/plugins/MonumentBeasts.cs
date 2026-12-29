@@ -36,6 +36,10 @@ namespace Oxide.Plugins
             typeof(BasicAnimalFsm).GetField("fleeBelowHealthFraction", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly FieldInfo FsmFleeShotField =
             typeof(BasicAnimalFsm).GetField("fleeWhenShotBeyond", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo FsmChaseGiveUpField =
+            typeof(BasicAnimalFsm).GetField("chaseGiveUpSeconds", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly FieldInfo FsmCooldownField =
+            typeof(BasicAnimalFsm).GetField("cooldownSeconds", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly FieldInfo LivestockBreedingPausedField =
             typeof(LivestockAnimal).GetField("breedingPaused", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly FieldInfo SheepFleeceField =
@@ -759,6 +763,7 @@ namespace Oxide.Plugins
             public BaseCombatEntity Entity;
             public SenseComponent Senses;
             public RustNavMeshAgent NavAgent;
+            public FSMComponent Fsm;
             public LivestockAnimal Livestock;
             public MonumentSlot Slot;
             public string SpeciesKey;
@@ -1247,6 +1252,18 @@ namespace Oxide.Plugins
             combat.OwnerID = 0UL;
             combat.networkEntityScale = true;
             combat.transform.localScale = Vector3.one * scale;
+
+            // Configure BasicAnimalFsm BEFORE Spawn() because FSMComponent.InitShared() -> BuildAlive()
+            // snapshots fleeBelowHealthFraction & chaseGiveUpSeconds during Spawn().
+            BasicAnimalFsm basicFsm = combat.GetComponent<BasicAnimalFsm>();
+            if (basicFsm != null)
+            {
+                FsmFleeHpField?.SetValue(basicFsm, 0f);
+                FsmFleeShotField?.SetValue(basicFsm, 0f);
+                FsmChaseGiveUpField?.SetValue(basicFsm, 60f);
+                FsmCooldownField?.SetValue(basicFsm, 1.5f);
+            }
+
             combat.Spawn();
             combat.InitializeHealth(spec.MaxHealth, spec.MaxHealth);
             combat.SendNetworkUpdateImmediate();
@@ -1256,14 +1273,6 @@ namespace Oxide.Plugins
             {
                 SenseTeamField.SetValue(sense, EnsureSharedNeutralTeam());
                 sense.ClearTarget();
-            }
-
-            // Prevent cowardly vanilla fleeing at 30% HP or ranged hits
-            BasicAnimalFsm basicFsm = combat.GetComponent<BasicAnimalFsm>();
-            if (basicFsm != null)
-            {
-                FsmFleeHpField?.SetValue(basicFsm, 0f);
-                FsmFleeShotField?.SetValue(basicFsm, 0f);
             }
 
             // Disable vanilla domesticated livestock behaviors (Lead / Pet / Milk / Shear / Needs / Breeding)
@@ -1283,6 +1292,7 @@ namespace Oxide.Plugins
                 Entity = combat,
                 Senses = sense,
                 NavAgent = combat.GetComponent<RustNavMeshAgent>(),
+                Fsm = combat.GetComponent<FSMComponent>(),
                 Livestock = livestock,
                 Slot = slot,
                 SpeciesKey = speciesKey,
@@ -1594,9 +1604,10 @@ namespace Oxide.Plugins
                     continue;
                 }
 
+                bool reachable = !settings.AntiCheese.Enabled || IsPlayerReachable(beast, target, now);
                 if (settings.AntiCheese.Enabled)
                 {
-                    if (!IsPlayerReachable(beast, target, now))
+                    if (!reachable)
                     {
                         beast.UnreachableSeconds += dt;
                         if (beast.UnreachableSeconds >= settings.AntiCheese.UnreachableGraceSeconds)
@@ -1610,7 +1621,51 @@ namespace Oxide.Plugins
                     }
                 }
 
+                // Prevent cowardly vanilla flee / unreachable warp while actively fighting a reachable target
+                if (!beast.IsRetreating && reachable)
+                {
+                    SuppressFleeState(beast);
+                }
+
                 RefreshBeastHuds(beast, now);
+            }
+        }
+
+        private static void SuppressFleeState(ActiveBeast beast)
+        {
+            if (beast?.Fsm == null || beast.Fsm.CurrentState == null)
+            {
+                return;
+            }
+
+            FSMStateBase cur = beast.Fsm.CurrentState;
+            if (beast.Fsm is BasicAnimalFsm basic)
+            {
+                if (cur == basic.flee || cur == basic.roam || cur == basic.idle)
+                {
+                    basic.SetState(basic.chase);
+                }
+            }
+            else if (beast.Fsm is LivestockAnimalFSM livestock)
+            {
+                if (cur == livestock.flee || cur == livestock.turnAndRun || cur == livestock.roam)
+                {
+                    livestock.SetState(livestock.chargeRun);
+                }
+            }
+            else if (beast.Fsm is TigerFSM tiger)
+            {
+                if (cur == tiger.flee || cur == tiger.permaFlee || cur == tiger.attackUnreachable || cur == tiger.fastSneak)
+                {
+                    tiger.SetState(tiger.approach);
+                }
+            }
+            else if (beast.Fsm is CrocodileFSM croc)
+            {
+                if (cur == croc.flee)
+                {
+                    croc.SetState(croc.approach);
+                }
             }
         }
 
