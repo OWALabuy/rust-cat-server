@@ -1668,6 +1668,16 @@ namespace Oxide.Plugins
                 return true;
             }
 
+            // Prevent burn decay on home-lighting candles (vanilla IsAlwaysOn requires Creative.alwaysOnEnabled)
+            if (ready && settings != null && settings.Enabled &&
+                entity is Candle burnCandle && info?.Initiator == burnCandle &&
+                info.damageTypes != null && info.damageTypes.Has(DamageType.Decay) &&
+                IsProtectedFreeFuelLight(burnCandle))
+            {
+                info.damageTypes.ScaleAll(0f);
+                return true;
+            }
+
             // Track recent real combat hits for portable bench combat cooldown
             if (settings != null && settings.CombatBlockSeconds > 0f && entity is BasePlayer victim && !victim.IsNpc && victim.userID.IsSteamId() && info != null)
             {
@@ -2192,6 +2202,48 @@ namespace Oxide.Plugins
             return null;
         }
 
+        private bool IsProtectedFreeFuelLight(BaseEntity entity)
+        {
+            if (!ready || settings == null || !settings.Enabled || store == null) return false;
+            if (entity == null || entity.IsDestroyed || entity.net == null || !IsSupportedFuelLight(entity)) return false;
+
+            ulong netId = entity.net.ID.Value;
+            if (store.FreeFuelLightIds.Contains(netId)) return true;
+
+            if (entity.OwnerID != 0 && HasPrivilege(entity.OwnerID, PrivHomeLights))
+            {
+                store.FreeFuelLightIds.Add(netId);
+                dirty = true;
+                return true;
+            }
+
+            BuildingPrivlidge tc = entity.GetBuildingPrivilege();
+            if (tc != null && !tc.IsDestroyed && tc.authorizedPlayers != null)
+            {
+                foreach (ulong authId in tc.authorizedPlayers)
+                {
+                    if (HasPrivilege(authId, PrivHomeLights))
+                    {
+                        store.FreeFuelLightIds.Add(netId);
+                        dirty = true;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void OnLoseCondition(Item item, ref float amount)
+        {
+            if (!ready || settings == null || !settings.Enabled || amount <= 0f || item?.parent == null) return;
+            if (!(item.parent.entityOwner is TorchDeployableLightSource holder)) return;
+            if (IsProtectedFreeFuelLight(holder))
+            {
+                amount = 0f;
+            }
+        }
+
         private static bool IsOvenEmpty(BaseOven oven)
         {
             return oven?.inventory?.itemList == null || oven.inventory.itemList.Count == 0;
@@ -2270,8 +2322,7 @@ namespace Oxide.Plugins
 
             if (entity is Candle candle && IsSupportedFuelLight(candle))
             {
-                candle.SetAlwaysOn(true);
-                candle.SetFlag(BaseEntity.Flags.On, true);
+                candle.Ignite(candle.transform.position);
                 store.FreeFuelLightIds.Add(candle.net.ID.Value);
                 dirty = true;
                 return;
@@ -2279,7 +2330,6 @@ namespace Oxide.Plugins
 
             if (entity is TorchDeployableLightSource torchHolder && IsSupportedFuelLight(torchHolder))
             {
-                torchHolder.SetAlwaysOn(true);
                 store.FreeFuelLightIds.Add(torchHolder.net.ID.Value);
                 dirty = true;
                 return;
@@ -2432,12 +2482,14 @@ namespace Oxide.Plugins
                     }
                     else if (ent is Candle candle && IsSupportedFuelLight(candle))
                     {
-                        candle.SetAlwaysOn(true);
-                        candle.SetFlag(BaseEntity.Flags.On, true);
+                        candle.Ignite(candle.transform.position);
                     }
                     else if (ent is TorchDeployableLightSource torchHolder && IsSupportedFuelLight(torchHolder))
                     {
-                        torchHolder.SetAlwaysOn(true);
+                        if (torchHolder.CanIgnite())
+                        {
+                            torchHolder.Ignite(torchHolder.transform.position);
+                        }
                     }
                     else
                     {
@@ -2503,6 +2555,16 @@ namespace Oxide.Plugins
                         candidates.Add(ent);
                         if (oven.IsOn()) onCount++;
                     }
+                    else if (ent is Candle c && IsSupportedFuelLight(c))
+                    {
+                        candidates.Add(ent);
+                        if (c.IsOn()) onCount++;
+                    }
+                    else if (ent is TorchDeployableLightSource th && IsSupportedFuelLight(th) && th.HasFlag(TorchDeployableLightSource.HasTorch))
+                    {
+                        candidates.Add(ent);
+                        if (th.IsOn()) onCount++;
+                    }
                 }
                 Pool.FreeUnmanaged(ref found);
 
@@ -2522,6 +2584,37 @@ namespace Oxide.Plugins
                         oven.SendNetworkUpdateImmediate();
                         if (turnOn) store.FreeFuelLightIds.Add(oven.net.ID.Value);
                         else store.FreeFuelLightIds.Remove(oven.net.ID.Value);
+                        dirty = true;
+                        toggled++;
+                    }
+                    else if (ent is Candle c)
+                    {
+                        if (turnOn)
+                        {
+                            c.Ignite(c.transform.position);
+                            store.FreeFuelLightIds.Add(c.net.ID.Value);
+                        }
+                        else
+                        {
+                            c.SetFlag(BaseEntity.Flags.On, false);
+                            c.UpdateInvokes();
+                            store.FreeFuelLightIds.Remove(c.net.ID.Value);
+                        }
+                        dirty = true;
+                        toggled++;
+                    }
+                    else if (ent is TorchDeployableLightSource th)
+                    {
+                        if (turnOn)
+                        {
+                            if (th.CanIgnite()) th.Ignite(th.transform.position);
+                            store.FreeFuelLightIds.Add(th.net.ID.Value);
+                        }
+                        else
+                        {
+                            th.DoSplash(null, 10);
+                            store.FreeFuelLightIds.Remove(th.net.ID.Value);
+                        }
                         dirty = true;
                         toggled++;
                     }
@@ -2586,6 +2679,48 @@ namespace Oxide.Plugins
                 targetOven.SendNetworkUpdateImmediate();
                 if (nextOn) store.FreeFuelLightIds.Add(targetOven.net.ID.Value);
                 else store.FreeFuelLightIds.Remove(targetOven.net.ID.Value);
+                dirty = true;
+                SendReply(player, Msg(player, "LightToggledOne", Msg(player, nextOn ? "LightOn" : "LightOff")));
+                return;
+            }
+
+            if (target is Candle targetCandle && IsSupportedFuelLight(targetCandle))
+            {
+                bool nextOn = !targetCandle.IsOn();
+                if (nextOn)
+                {
+                    targetCandle.Ignite(targetCandle.transform.position);
+                    store.FreeFuelLightIds.Add(targetCandle.net.ID.Value);
+                }
+                else
+                {
+                    targetCandle.SetFlag(BaseEntity.Flags.On, false);
+                    targetCandle.UpdateInvokes();
+                    store.FreeFuelLightIds.Remove(targetCandle.net.ID.Value);
+                }
+                dirty = true;
+                SendReply(player, Msg(player, "LightToggledOne", Msg(player, nextOn ? "LightOn" : "LightOff")));
+                return;
+            }
+
+            if (target is TorchDeployableLightSource targetHolder && IsSupportedFuelLight(targetHolder))
+            {
+                if (!targetHolder.HasFlag(TorchDeployableLightSource.HasTorch))
+                {
+                    SendReply(player, Msg(player, "LightUnsupported"));
+                    return;
+                }
+                bool nextOn = !targetHolder.IsOn();
+                if (nextOn)
+                {
+                    targetHolder.Ignite(targetHolder.transform.position);
+                    store.FreeFuelLightIds.Add(targetHolder.net.ID.Value);
+                }
+                else
+                {
+                    targetHolder.DoSplash(null, 10);
+                    store.FreeFuelLightIds.Remove(targetHolder.net.ID.Value);
+                }
                 dirty = true;
                 SendReply(player, Msg(player, "LightToggledOne", Msg(player, nextOn ? "LightOn" : "LightOff")));
                 return;
