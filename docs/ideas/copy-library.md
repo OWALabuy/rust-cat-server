@@ -124,6 +124,26 @@
    - 野生动物击杀（友爱部 / 富裕部）：
      - `[友爱部] 访客 {name} 积极响应跨物种亲善号召，已自愿成为本地野生动物的温热口粮。` / `[Ministry of Love] Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife.`
      - `[富裕部] 喜讯：在访客 {name} 的无私投喂下，本岛肉食动物营养达标率提升至 100%。` / `[Ministry of Plenty] Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%.`
+   - 纪念碑变异异兽专属击杀（待实装联动 `CatFacilityFlavor`，严格仅用四大部抬头）：
+     - **零添加白羽鸡**（白鸡，超市 / 加油站）：
+       - `[真理部] 经测绘，超市门口的「零添加白羽鸡」完全符合禽类尺寸国标；访客 {name} 被啄死纯属自身个头严重缩水。`
+       - `[富裕部] 喜讯：本季度特供食材活性再创新高，访客 {name} 在加油站已被「零添加白羽鸡」反向装盘。`
+       - `[友爱部] 监控显示访客 {name} 遭一只白羽鸡追杀半条街并最终阵亡。为维护园区体面，本条录像已移入记忆洞。`
+       - `[和平部] 访客 {name} 向「零添加白羽鸡」挑起非对称冲突，因火力不足已由家禽礼貌送回睡袋。`
+     - **高产饲料猪 / 502抗撞羊**（采矿仓库）：
+       - `[富裕部] 访客 {name} 试图提前支取本季度猪肉指标，已被「高产饲料猪」就地否决并送回睡袋。`
+       - `[友爱部] 访客 {name} 用额头亲测了「502抗撞羊」的粘合强度，检验结果：头没羊硬。`
+     - **自愿加班牛**（港口 / 灯塔）：
+       - `[富裕部] 访客 {name} 在港口劝说「自愿加班牛」早点下班，因涉嫌煽动怠工被该劳模当场顶回睡袋。`
+     - **达标排放鳄**（污水处理厂）：
+       - `[真理部] 经核实，污水处理厂从未发生废水泄漏；访客 {name} 与「达标排放鳄」的肢体接触纯属生态友好互动。`
+     - **致幻大牡鹿**（卫星雷达 / 垃圾场）：
+       - `[友爱部] 访客 {name} 试图与「致幻大牡鹿」核对眼前是不是一片绿，已被鹿角顶回现实世界。`
+     - **情绪稳定豹**（水厂 / 发电厂）：
+       - `[友爱部] 访客 {name} 贸然打断了「情绪稳定豹」的百忧解疗程，现已深刻体会到什么叫情绪价值。`
+     - **三期临床熊 / 断药大白熊**（列车站 / 机场 / 极地基地）：
+       - `[和平部] 访客 {name} 与「三期临床熊」进行了友好且短暂的学术交流，双方最终由熊掌达成共识。`
+       - `[真理部] 极地冷链从未发生破损；访客 {name} 系自愿钻入「断药大白熊」怀中取暖，并主动放弃了呼吸权。`
    - 科学家 / 武直 / 坦克击杀（和平部）：
      - `[和平部] 访客 {name} 在与园区武装科学家的深度交流中，自愿放弃了继续呼吸的权利。` / `[Ministry of Peace] Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges.`
      - `[和平部] 访客 {name} 被大猫雇佣的正规重火力礼貌护送回睡袋，充分证明本服门票物超所值。` / `[Ministry of Peace] Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed.`
