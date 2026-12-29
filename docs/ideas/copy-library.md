@@ -124,26 +124,26 @@
    - 野生动物击杀（友爱部 / 富裕部）：
      - `[友爱部] 访客 {name} 积极响应跨物种亲善号召，已自愿成为本地野生动物的温热口粮。` / `[Ministry of Love] Visitor {name} championed interspecies harmony by volunteering as a warm meal for local wildlife.`
      - `[富裕部] 喜讯：在访客 {name} 的无私投喂下，本岛肉食动物营养达标率提升至 100%。` / `[Ministry of Plenty] Good news: thanks to Visitor {name}'s selfless donation, local predator nutrition targets have reached 100%.`
-   - 纪念碑变异异兽专属击杀（待实装联动 `CatFacilityFlavor`，严格仅用四大部抬头）：
-     - **零添加白羽鸡**（白鸡，超市 / 加油站）：
-       - `[真理部] 经测绘，超市门口的「零添加白羽鸡」完全符合禽类尺寸国标；访客 {name} 被啄死纯属自身个头严重缩水。`
-       - `[富裕部] 喜讯：本季度特供食材活性再创新高，访客 {name} 在加油站已被「零添加白羽鸡」反向装盘。`
-       - `[友爱部] 监控显示访客 {name} 遭一只白羽鸡追杀半条街并最终阵亡。为维护园区体面，本条录像已移入记忆洞。`
-       - `[和平部] 访客 {name} 向「零添加白羽鸡」挑起非对称冲突，因火力不足已由家禽礼貌送回睡袋。`
-     - **高产饲料猪 / 502抗撞羊**（采矿仓库）：
-       - `[富裕部] 访客 {name} 试图提前支取本季度猪肉指标，已被「高产饲料猪」就地否决并送回睡袋。`
-       - `[友爱部] 访客 {name} 用额头亲测了「502抗撞羊」的粘合强度，检验结果：头没羊硬。`
-     - **自愿加班牛**（港口 / 灯塔）：
-       - `[富裕部] 访客 {name} 在港口劝说「自愿加班牛」早点下班，因涉嫌煽动怠工被该劳模当场顶回睡袋。`
-     - **达标排放鳄**（污水处理厂）：
-       - `[真理部] 经核实，污水处理厂从未发生废水泄漏；访客 {name} 与「达标排放鳄」的肢体接触纯属生态友好互动。`
-     - **致幻大牡鹿**（卫星雷达 / 垃圾场）：
-       - `[友爱部] 访客 {name} 试图与「致幻大牡鹿」核对眼前是不是一片绿，已被鹿角顶回现实世界。`
-     - **情绪稳定豹**（水厂 / 发电厂）：
-       - `[友爱部] 访客 {name} 贸然打断了「情绪稳定豹」的百忧解疗程，现已深刻体会到什么叫情绪价值。`
-     - **三期临床熊 / 断药大白熊**（列车站 / 机场 / 极地基地）：
-       - `[和平部] 访客 {name} 与「三期临床熊」进行了友好且短暂的学术交流，双方最终由熊掌达成共识。`
-       - `[真理部] 极地冷链从未发生破损；访客 {name} 系自愿钻入「断药大白熊」怀中取暖，并主动放弃了呼吸权。`
+   - 纪念碑变异异兽专属击杀（待实装联动 `CatFacilityFlavor`，严格仅用四大部抬头，中英俄三语）：
+     - **零添加白羽鸡**（`Additive-Free Broiler` / `Бройлер без ГМО`，超市 / 加油站）：
+       - `[真理部] 经测绘，超市门口的「零添加白羽鸡」完全符合禽类尺寸国标；访客 {name} 被啄死纯属自身个头严重缩水。` / `[Ministry of Truth] Surveys confirm the Additive-Free Broiler outside the Supermarket meets all poultry size standards; Resident {name}'s demise is solely due to severe personal shrinkage.` / `[Министерство правды] Замеры подтвердили: «Бройлер без ГМО» у супермаркета полностью соответствует ГОСТу на птицу. Гибель посетителя {name} вызвана исключительно его собственным маломерием.`
+       - `[富裕部] 喜讯：本季度特供食材活性再创新高，访客 {name} 在加油站已被「零添加白羽鸡」反向装盘。` / `[Ministry of Plenty] Good news: quarterly poultry freshness has hit a new record. Resident {name} was plated by the Additive-Free Broiler at the gas station.` / `[Министерство изобилия] Радостная весть! Свежесть спецпродуктов бьёт рекорды: на заправке «Бройлер без ГМО» сам подал посетителя {name} к столу.`
+       - `[友爱部] 监控显示访客 {name} 遭一只白羽鸡追杀半条街并最终阵亡。为维护园区体面，本条录像已移入记忆洞。` / `[Ministry of Love] Surveillance shows Resident {name} was chased half a block by a chicken and lost. To preserve Facility dignity, the footage has been filed into the memory hole.` / `[Министерство любви] Камеры зафиксировали, как курица гнала посетителя {name} полквартала и победила. Ради сохранения достоинства комплекса запись отправлена в дыру памяти.`
+       - `[和平部] 访客 {name} 向「零添加白羽鸡」挑起非对称冲突，因火力不足已由家禽礼貌送回睡袋。` / `[Ministry of Peace] Resident {name} initiated an asymmetric engagement with the Additive-Free Broiler and was politely escorted back to their sleeping bag due to insufficient firepower.` / `[Министерство мира] Посетитель {name} вступил в асимметричный конфликт с «Бройлером без ГМО» и из-за нехватки огневой мощи был вежливо отправлен птицей в спальник.`
+     - **高产饲料猪**（`High-Yield Feed Boar` / `Высокопродуктивный кабан`）& **502抗撞羊**（`502-Reinforced Sheep` / `Овца на клее 502`，采矿仓库）：
+       - `[富裕部] 访客 {name} 试图提前支取本季度猪肉指标，已被「高产饲料猪」就地否决并送回睡袋。` / `[Ministry of Plenty] Resident {name} attempted an unauthorized early withdrawal from this quarter's pork quota and was promptly vetoed back to their sleeping bag by the High-Yield Feed Boar.` / `[Министерство изобилия] Посетитель {name} попытался досрочно изъять квартальную норму свинины, но «Высокопродуктивный кабан» наложил вето и отправил его в спальник.`
+       - `[友爱部] 访客 {name} 用额头亲测了「502抗撞羊」的粘合强度，检验结果：头没羊硬。` / `[Ministry of Love] Resident {name} field-tested the tensile strength of the 502-Reinforced Sheep with their forehead. Verdict: skull lost.` / `[Министерство любви] Посетитель {name} лбом проверил прочность сцепления «Овцы на клее 502». Заключение: череп уступил.`
+     - **自愿加班牛**（`Voluntary Overtime Bull` / `Бык-ударник`，港口 / 灯塔）：
+       - `[富裕部] 访客 {name} 在港口劝说「自愿加班牛」早点下班，因涉嫌煽动怠工被该劳模当场顶回睡袋。` / `[Ministry of Plenty] Resident {name} urged the Voluntary Overtime Bull at Harbor to clock out early and was gored straight back to their sleeping bag for inciting slacking.` / `[Министерство изобилия] В порту посетитель {name} посоветовал «Быку-ударнику» уйти со смены пораньше, за что был немедленно забодан в спальник за подстрекательство к саботажу.`
+     - **达标排放鳄**（`Compliant-Runoff Croc` / `Крокодил по нормам СанПиН`，污水处理厂）：
+       - `[真理部] 经核实，污水处理厂从未发生废水泄漏；访客 {name} 与「达标排放鳄」的肢体接触纯属生态友好互动。` / `[Ministry of Truth] Records confirm zero wastewater leaks at Water Treatment; Resident {name}'s physical contact with the Compliant-Runoff Croc was strictly an eco-friendly interaction.` / `[Министерство правды] По данным проверки, утечек сточных вод на очистных никогда не было. Контакт посетителя {name} с «Крокодилом по нормам СанПиН» признан экологически безопасным.`
+     - **致幻大牡鹿**（`LSD-Enhanced Stag` / `Олень под ЛСД`，卫星雷达 / 垃圾场）：
+       - `[友爱部] 访客 {name} 试图与「致幻大牡鹿」核对眼前是不是一片绿，已被鹿角顶回现实世界。` / `[Ministry of Love] Resident {name} tried to verify with the LSD-Enhanced Stag whether everything really looked green, and was antlered straight back to reality.` / `[Министерство любви] Посетитель {name} попытался сверить с «Оленем под ЛСД», действительно ли всё вокруг зелёное, и был рогами возвращён в реальность.`
+     - **情绪稳定豹**（`Emotionally Stable Panther` / `Эмоционально стабильная пантера`，水厂 / 发电厂）：
+       - `[友爱部] 访客 {name} 贸然打断了「情绪稳定豹」的百忧解疗程，现已深刻体会到什么叫情绪价值。` / `[Ministry of Love] Resident {name} rudely interrupted the Emotionally Stable Panther's Prozac session and received a thorough lesson in emotional labor.` / `[Министерство любви] Посетитель {name} бестактно прервал курс Прозака «Эмоционально стабильной пантеры» и в полной мере ощутил силу эмоциональной отдачи.`
+     - **三期临床熊**（`Phase-III Trial Bear` / `Медведь III фазы испытаний`）& **断药大白熊**（`Off-Meds Polar Bear` / `Белый медведь без таблеток`，列车站 / 机场 / 极地基地）：
+       - `[和平部] 访客 {name} 与「三期临床熊」进行了友好且短暂的学术交流，双方最终由熊掌达成共识。` / `[Ministry of Peace] Resident {name} held a brief, cordial academic exchange with the Phase-III Trial Bear; consensus was reached swiftly via paw.` / `[Министерство мира] Посетитель {name} провёл краткий и содержательный научный диспут с «Медведем III фазы испытаний». Консенсус был достигнут лапой.`
+       - `[真理部] 极地冷链从未发生破损；访客 {name} 系自愿钻入「断药大白熊」怀中取暖，并主动放弃了呼吸权。` / `[Ministry of Truth] Arctic cold-chain integrity remains 100%; Resident {name} voluntarily climbed into the Off-Meds Polar Bear's arms for warmth and relinquished breathing privileges.` / `[Министерство правды] Холодовая цепь в Арктике не нарушалась. Посетитель {name} добровольно забрался погреться в объятия «Белого медведя без таблеток» и сам отказался от дыхания.`
    - 科学家 / 武直 / 坦克击杀（和平部）：
      - `[和平部] 访客 {name} 在与园区武装科学家的深度交流中，自愿放弃了继续呼吸的权利。` / `[Ministry of Peace] Following an intensive exchange with armed Facility Scientists, Visitor {name} voluntarily surrendered breathing privileges.`
      - `[和平部] 访客 {name} 被大猫雇佣的正规重火力礼貌护送回睡袋，充分证明本服门票物超所值。` / `[Ministry of Peace] Visitor {name} was politely escorted back to their sleeping bag by licensed heavy ordnance—maximum ticket value confirmed.`
