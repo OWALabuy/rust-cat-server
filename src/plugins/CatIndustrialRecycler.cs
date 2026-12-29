@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CatIndustrialRecycler", "CatServer", "1.0.0")]
+    [Info("CatIndustrialRecycler", "OWALabuy", "1.0.0")]
     [Description("Dedicated industrial recycler item with built-in storage adaptor, split IO slots, and auto-start")]
     public class CatIndustrialRecycler : RustPlugin
     {

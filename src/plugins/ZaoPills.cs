@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "owalabuy", "2.3.0")]
+    [Info("ZaoPills", "OWALabuy", "2.3.0")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {

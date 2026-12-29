@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Kitty Raid Extensions", "KittyRaid contributors", "1.0.0")]
+    [Info("Kitty Raid Extensions", "OWALabuy", "1.0.0")]
     [Description("Private paid raids, public raid refill scheduling, and clean territory/loot protection over RaidableBases bridge v6.")]
     public sealed class KittyRaidExtensions : RustPlugin
     {

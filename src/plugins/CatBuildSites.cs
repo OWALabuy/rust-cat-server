@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Carbon.Plugins
 {
-    [Info("CatBuildSites", "CatServer", "1.1.0")]
+    [Info("CatBuildSites", "OWALabuy", "1.1.0")]
     [Description("Dynamic, reclaimable custom building sites (floating islands, airships, turbine citadels, rock bunkers, sea rigs) with 9 built-in presets, preview, and in-game micro-editor.")]
     public class CatBuildSites : CarbonPlugin
     {
