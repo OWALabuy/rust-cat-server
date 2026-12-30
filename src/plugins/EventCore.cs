@@ -601,7 +601,7 @@ namespace Oxide.Plugins
                 hit.DidHit = false;
                 hit.DoHitEffects = false;
             }
-            return false;
+            return true;
         }
 
         private object CheckLootAccess(BasePlayer player, ulong netId)

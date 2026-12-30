@@ -2837,7 +2837,7 @@ namespace Oxide.Plugins
         private object CanEntityTakeDamage(BaseEntity victim, HitInfo hit)
         {
             if (active == null || victim == null || hit == null) return null;
-            return EvaluateDamage(victim, hit);
+            return EvaluateDamage(victim, hit) == true ? (object)true : null;
         }
 
         private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit)
@@ -3227,7 +3227,7 @@ namespace Oxide.Plugins
 
             if (turretIds.Contains(turret.net.ID.Value))
             {
-                return active.Phase == TrainPhase.Combat && IsFighter(active, target as BasePlayer) ? null : (object)false;
+                return active.Phase == TrainPhase.Combat && IsFighter(active, target as BasePlayer) ? null : (object)true;
             }
 
             if (target?.net != null && active.Guards.ContainsKey(target.net.ID.Value))
@@ -3238,7 +3238,7 @@ namespace Oxide.Plugins
                 {
                     return null;
                 }
-                return false;
+                return true;
             }
 
             return null;
@@ -3261,7 +3261,7 @@ namespace Oxide.Plugins
         {
             if (activeHelis.Count == 0 || turret?._heliAI?.helicopterBase?.net == null) return null;
             if (!activeHelis.TryGetValue(turret._heliAI.helicopterBase.net.ID.Value, out HeliState hs)) return null;
-            if (hs.Dead || hs.Downed || turret._heliAI.IsDead || active == null || active.Phase != TrainPhase.Combat || !IsFighter(active, target as BasePlayer)) return false;
+            if (hs.Dead || hs.Downed || turret._heliAI.IsDead || active == null || active.Phase != TrainPhase.Combat || !IsFighter(active, target as BasePlayer)) return true;
             return null;
         }
 

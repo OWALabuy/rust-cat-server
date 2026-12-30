@@ -1837,7 +1837,7 @@ namespace Oxide.Plugins
         private object OnHelicopterTarget(HelicopterTurret turret, BaseCombatEntity target)
         {
             if (activeHeliNetId == 0UL || turret?._heliAI?.helicopterBase?.net == null || turret._heliAI.helicopterBase.net.ID.Value != activeHeliNetId) return null;
-            return active != null && !active.HeliDefeated && !turret._heliAI.IsDead && IsFighter(active, target as BasePlayer) ? null : (object)false;
+            return active != null && !active.HeliDefeated && !turret._heliAI.IsDead && IsFighter(active, target as BasePlayer) ? null : (object)true;
         }
 
         private object OnNpcTarget(NPCPlayer npc, BaseEntity target)

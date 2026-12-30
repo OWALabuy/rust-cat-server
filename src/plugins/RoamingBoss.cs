@@ -1540,11 +1540,11 @@ namespace Oxide.Plugins
             if (!activeEntityIds.Contains(id)) return null;
 
             // Passive until claimed by valid melee hit; only engage claimed team members in zone
-            if (!inCombat || claimMembers.Count == 0) return false;
+            if (!inCombat || claimMembers.Count == 0) return true;
             var player = target as BasePlayer;
-            if (player == null || player.IsNpc || !claimMembers.Contains(player.userID)) return false;
+            if (player == null || player.IsNpc || !claimMembers.Contains(player.userID)) return true;
             if ((player.transform.position - territoryPos).sqrMagnitude > settings.Territory.CombatRadius * settings.Territory.CombatRadius)
-                return false;
+                return true;
             return null;
         }
 

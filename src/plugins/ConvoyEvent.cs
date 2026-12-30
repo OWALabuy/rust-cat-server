@@ -3480,7 +3480,7 @@ namespace Oxide.Plugins
         private object CanEntityTakeDamage(BaseEntity victim, HitInfo hit)
         {
             if (active == null || victim == null || hit == null) return null;
-            return EvaluateDamage(victim, hit, false);
+            return EvaluateDamage(victim, hit, false) == true ? (object)true : null;
         }
 
         private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit)
@@ -3868,7 +3868,7 @@ namespace Oxide.Plugins
             {
                 return null;
             }
-            return false;
+            return true;
         }
 
         private object CanHelicopterTarget(PatrolHelicopterAI ai, BasePlayer player)
@@ -3888,7 +3888,7 @@ namespace Oxide.Plugins
         {
             if (activeHelis.Count == 0 || turret?._heliAI?.helicopterBase?.net == null) return null;
             if (!activeHelis.TryGetValue(turret._heliAI.helicopterBase.net.ID.Value, out HeliState hs)) return null;
-            if (hs.Dead || hs.Downed || turret._heliAI.IsDead || active == null || active.Phase != EventPhase.Battle || !IsFighter(active, target as BasePlayer)) return false;
+            if (hs.Dead || hs.Downed || turret._heliAI.IsDead || active == null || active.Phase != EventPhase.Battle || !IsFighter(active, target as BasePlayer)) return true;
             return null;
         }
 

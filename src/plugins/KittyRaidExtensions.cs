@@ -28,7 +28,6 @@ namespace Oxide.Plugins
 
         [PluginReference] private Plugin RaidableBases;
         [PluginReference] private Plugin Economics;
-        [PluginReference] private Plugin TruePVE;
         [PluginReference] private Plugin CatExperience;
 
         private PluginConfig settings;
@@ -462,8 +461,6 @@ namespace Oxide.Plugins
                 return;
             }
 
-            SyncDamageHookSubscription();
-
             pollTimer = timer.Every(1f, TickPollAndPublicRefill);
             zoneTimer = timer.Every(settings.ZoneCheckSeconds, EnforceZones);
             saveTimer = timer.Every(30f, () => SaveStore(false));
@@ -482,16 +479,6 @@ namespace Oxide.Plugins
         private void OnServerSave()
         {
             SaveStore(false);
-        }
-
-        private void OnPluginLoaded(Plugin plugin)
-        {
-            if (plugin != null && plugin.Name == "TruePVE") SyncDamageHookSubscription();
-        }
-
-        private void OnPluginUnloaded(Plugin plugin)
-        {
-            if (plugin != null && plugin.Name == "TruePVE") SyncDamageHookSubscription();
         }
 
         private void Unload()
@@ -539,20 +526,6 @@ namespace Oxide.Plugins
                         busyPlayers.Clear();
                     }
                 }
-            }
-        }
-
-        private void SyncDamageHookSubscription()
-        {
-            if (TruePVE != null && TruePVE.IsLoaded)
-            {
-                Subscribe(nameof(CanEntityTakeDamage));
-                Unsubscribe(nameof(OnEntityTakeDamage));
-            }
-            else
-            {
-                Unsubscribe(nameof(CanEntityTakeDamage));
-                Subscribe(nameof(OnEntityTakeDamage));
             }
         }
 
@@ -1532,10 +1505,7 @@ namespace Oxide.Plugins
             return null;
         }
 
-        private object CanEntityTakeDamage(BaseEntity victim, HitInfo hit) => BlockUnauthorizedDamage(victim, hit);
-        private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit) => BlockUnauthorizedDamage(victim, hit);
-
-        private object BlockUnauthorizedDamage(BaseEntity victim, HitInfo hit)
+        private object OnEntityTakeDamage(BaseCombatEntity victim, HitInfo hit)
         {
             if (activeZones.Count == 0 || victim == null || hit == null) return null;
 
@@ -1551,7 +1521,7 @@ namespace Oxide.Plugins
             hit.DidHit = false;
             hit.DoHitEffects = false;
             NotifyDenied(attacker, Msg(attacker, "BaseLocked"));
-            return false;
+            return true;
         }
 
         #endregion
