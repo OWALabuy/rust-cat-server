@@ -73,7 +73,9 @@ namespace Oxide.Plugins
             plan.LootScale = clamped;
             if (clamped >= 0.999f) return;
 
-            var groups = new[] { plan.Box, plan.GuaranteedBox, plan.Cupboard, plan.Furnace, plan.Fridge, plan.Locker, plan.Explosives };
+            // Keep plan.Explosives at 100% so public raids always refund raiding explosives fairly;
+            // only scale non-explosive loot groups and overall slot budget.
+            var groups = new[] { plan.Box, plan.GuaranteedBox, plan.Cupboard, plan.Furnace, plan.Fridge, plan.Locker };
             foreach (var group in groups)
             {
                 if (group == null) continue;

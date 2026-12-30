@@ -86,11 +86,11 @@
       "nightmare": 1
     },
     "LootScales": {
-      "easy": 0.75,
-      "normal": 0.7,
-      "hard": 0.6,
-      "expert": 0.5,
-      "nightmare": 0.45
+      "easy": 1.0,
+      "normal": 0.9,
+      "hard": 0.75,
+      "expert": 0.65,
+      "nightmare": 0.6
     },
     "RefillMinSeconds": 300,
     "RefillMaxSeconds": 600,

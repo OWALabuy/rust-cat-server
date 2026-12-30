@@ -77,11 +77,11 @@ namespace Oxide.Plugins
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, float> LootScales = new Dictionary<string, float>
             {
-                ["easy"] = 0.75f,
-                ["normal"] = 0.70f,
-                ["hard"] = 0.60f,
-                ["expert"] = 0.50f,
-                ["nightmare"] = 0.45f
+                ["easy"] = 1.0f,
+                ["normal"] = 0.90f,
+                ["hard"] = 0.75f,
+                ["expert"] = 0.65f,
+                ["nightmare"] = 0.60f
             };
             public int RefillMinSeconds = 300;
             public int RefillMaxSeconds = 600;
@@ -202,11 +202,11 @@ namespace Oxide.Plugins
             {
                 settings.Public.LootScales = new Dictionary<string, float>
                 {
-                    ["easy"] = 0.75f,
-                    ["normal"] = 0.70f,
-                    ["hard"] = 0.60f,
-                    ["expert"] = 0.50f,
-                    ["nightmare"] = 0.45f
+                    ["easy"] = 1.0f,
+                    ["normal"] = 0.90f,
+                    ["hard"] = 0.75f,
+                    ["expert"] = 0.65f,
+                    ["nightmare"] = 0.60f
                 };
             }
             foreach (string key in new List<string>(settings.Public.LootScales.Keys))
