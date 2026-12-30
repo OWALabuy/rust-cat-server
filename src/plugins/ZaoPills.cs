@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "2.3.0")]
+    [Info("ZaoPills", "OWALabuy", "2.4.0")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -109,7 +109,7 @@ namespace Oxide.Plugins
         {
             "sleep_bag", "durability", "night_vision", "deep_breath",
             "blue_small", "blue_mid", "blue_large", "huazi",
-            "heart_rescue", "prozac", "sodium_nitrite", "broken_glass", "tools"
+            "heart_rescue", "prozac", "adrenaline", "sodium_nitrite", "broken_glass", "tools"
         };
 
         private static readonly HashSet<string> KnownOrganTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -132,6 +132,7 @@ namespace Oxide.Plugins
             ["family.huazi"] = "Huazi Cigs",
             ["family.heart_rescue"] = "Heart Rescue Pill",
             ["family.prozac"] = "Prozac",
+            ["family.adrenaline"] = "Adrenaline",
             ["family.sodium_nitrite"] = "Sodium Nitrite",
             ["family.broken_glass"] = "Broken Glass",
             ["family.tools"] = "Harvest Tools",
@@ -497,7 +498,20 @@ namespace Oxide.Plugins
             ["msg.overtime_brew.summary"] = "Overtime Shift",
             ["msg.overtime_brew.warning60"] = "{drug_name} expires in 60s—watch lighting and tool wear.",
             ["msg.overtime_brew.warning15"] = "{drug_name} expires in 15s!",
-            ["msg.overtime_brew.description"] = "Ministry of Plenty night-shift ration: zero caffeine, 100% devotion to Big Cat. Legal in daylight, extreme sport after dark."
+            ["msg.overtime_brew.description"] = "Ministry of Plenty night-shift ration: zero caffeine, 100% devotion to Big Cat. Legal in daylight, extreme sport after dark.",
+            ["item.adrenaline.q1"] = "Crude Adrenaline",
+            ["item.adrenaline.q2"] = "Standard Adrenaline",
+            ["item.adrenaline.q3"] = "Refined Adrenaline",
+            ["item.adrenaline.q4"] = "Pure Adrenaline",
+            ["facts.adrenaline"] = "Lifesteals {0}% of actual gun/bow/melee damage against living hostile targets (cap {1} HP/s; excludes explosives, fire splash, Heli & Bradley); drains {2} food & {3} water every 5s",
+            ["adrenaline.row"] = "Lifesteal {0}% (cap {1} HP/s) · Faster food & water drain",
+            ["msg.adrenaline.summary"] = "Combat lifesteal (drains food & water)",
+            ["msg.adrenaline.warning60"] = "{drug_name} wears off in 60s—find cover and top up HP and water.",
+            ["msg.adrenaline.warning15"] = "{drug_name} expires in 15s!",
+            ["msg.adrenaline.q1.description"] = "Heart pounding like I just stole a fish. Better keep shooting while the rush lasts—mouth's getting dry though.",
+            ["msg.adrenaline.q2.description"] = "Every hit patches me right back up. Only downside is wanting two whole roast bears halfway through Oil Rig.",
+            ["msg.adrenaline.q3.description"] = "Ministry of Peace combat special. As long as the barrel stays hot, the HP bar won't drop—just pack a water jug, meow.",
+            ["msg.adrenaline.q4.description"] = "240 BPM and climbing. Trading gunfire somehow leaves me healthier than before—though my stomach is filing an urgent complaint."
         };
 
         private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
@@ -513,6 +527,7 @@ namespace Oxide.Plugins
             ["family.huazi"] = "华子",
             ["family.heart_rescue"] = "速效救心丸",
             ["family.prozac"] = "百忧解",
+            ["family.adrenaline"] = "肾上腺素",
             ["family.sodium_nitrite"] = "亚硝酸钠",
             ["family.broken_glass"] = "碎玻璃",
             ["family.tools"] = "采集工具",
@@ -802,7 +817,20 @@ namespace Oxide.Plugins
             ["msg.overtime_brew.summary"] = "加班状态",
             ["msg.overtime_brew.warning60"] = "{drug_name} 将在 60 秒后消退，注意光线与工具耐久。",
             ["msg.overtime_brew.warning15"] = "{drug_name} 仅剩 15 秒！",
-            ["msg.overtime_brew.description"] = "富裕部夜班专供：不含咖啡因，纯靠对大猫的爱发电。大白天喝不违法，但晚上喝才叫极限运动。"
+            ["msg.overtime_brew.description"] = "富裕部夜班专供：不含咖啡因，纯靠对大猫的爱发电。大白天喝不违法，但晚上喝才叫极限运动。",
+            ["item.adrenaline.q1"] = "粗制肾上腺素",
+            ["item.adrenaline.q2"] = "标准肾上腺素",
+            ["item.adrenaline.q3"] = "精制肾上腺素",
+            ["item.adrenaline.q4"] = "至纯肾上腺素",
+            ["facts.adrenaline"] = "枪械/弓/近战命中合法活体敌人按实际伤害 {0}% 回血（上限 {1} HP/秒；排除爆炸物、火焰溅射及武直/坦克）；每 5 秒额外消耗 {2} 饱食 / {3} 水分",
+            ["adrenaline.row"] = "攻击吸血 {0}%（上限 {1} HP/秒）· 饱食/水分消耗加快",
+            ["msg.adrenaline.summary"] = "战斗吸血（加速消耗食水）",
+            ["msg.adrenaline.warning60"] = "{drug_name} 还有 60 秒退劲，记得找掩体补血补水。",
+            ["msg.adrenaline.warning15"] = "{drug_name} 仅剩 15 秒！",
+            ["msg.adrenaline.q1.description"] = "心跳快得像刚偷完小鱼干 趁着上头赶紧多射两箭 就是嘴有点干",
+            ["msg.adrenaline.q2.description"] = "打中一下回一口血 越打越精神 唯一的问题是打完半个油井想啃两头烤熊",
+            ["msg.adrenaline.q3.description"] = "和平部特调狂暴针 只要枪口还在冒火 血条就掉不下去 记得兜里揣壶水喵",
+            ["msg.adrenaline.q4.description"] = "心跳飙到每分钟两百四 站在火力网里对射反而越打越满血——就是胃和膀胱都在疯狂报警"
         };
 
         private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
@@ -818,6 +846,7 @@ namespace Oxide.Plugins
             ["family.huazi"] = "Сигареты «Хуацзы»",
             ["family.heart_rescue"] = "Сердечная пилюля",
             ["family.prozac"] = "Прозак",
+            ["family.adrenaline"] = "Адреналин",
             ["family.sodium_nitrite"] = "Нитрит натрия",
             ["family.broken_glass"] = "Битое стекло",
             ["family.tools"] = "Инструменты",
@@ -1183,7 +1212,20 @@ namespace Oxide.Plugins
             ["msg.overtime_brew.summary"] = "Сверхурочная смена",
             ["msg.overtime_brew.warning60"] = "{drug_name} закончится через 60 сек — следите за темнотой и инструментами.",
             ["msg.overtime_brew.warning15"] = "{drug_name} закончится через 15 сек!",
-            ["msg.overtime_brew.description"] = "Паёк Министерства изобилия: без кофеина, чистая преданность Большому Коту. Днём пить не запрещено, но настоящий экстрим начинается после заката."
+            ["msg.overtime_brew.description"] = "Паёк Министерства изобилия: без кофеина, чистая преданность Большому Коту. Днём пить не запрещено, но настоящий экстрим начинается после заката.",
+            ["item.adrenaline.q1"] = "Сырой адреналин",
+            ["item.adrenaline.q2"] = "Стандартный адреналин",
+            ["item.adrenaline.q3"] = "Очищенный адреналин",
+            ["item.adrenaline.q4"] = "Чистый адреналин",
+            ["facts.adrenaline"] = "Вампиризм {0}% от фактического урона из оружия/лука/ближнего боя по живым врагам (лимит {1} ХП/с; без взрывчатки, огня, вертолёта и танка); расход еды -{2} и воды -{3} каждые 5 с",
+            ["adrenaline.row"] = "Вампиризм {0}% (лимит {1} ХП/с) · Ускоренный расход еды и воды",
+            ["msg.adrenaline.summary"] = "Боевой вампиризм (расход еды и воды)",
+            ["msg.adrenaline.warning60"] = "«{drug_name}» закончится через 60 с — найдите укрытие и пополните ХП и воду.",
+            ["msg.adrenaline.warning15"] = "«{drug_name}» закончится через 15 с!",
+            ["msg.adrenaline.q1.description"] = "Сердце колотится, будто только что стащил рыбку. Надо стрелять, пока прёт — правда, во рту уже пересохло.",
+            ["msg.adrenaline.q2.description"] = "Попал — подлечился, чем дольше бой, тем бодрее. Один минус: на полпути к Нефтянке хочется съесть двух жареных медведей.",
+            ["msg.adrenaline.q3.description"] = "Боевой спецзаказ Министерства мира. Пока ствол горячий, полоска ХП не падает — только флягу не забудь, мяу.",
+            ["msg.adrenaline.q4.description"] = "Пульс 240 и растёт. В перестрелке ХП только прибавляется — зато желудок уже бьёт во все колокола."
         };
 
         // Exact names of previously issued shop items, scoped to the same item ID.
@@ -1650,8 +1692,27 @@ namespace Oxide.Plugins
             public float DurabilityReduction;
             public float DurabilityRepairFraction;
             public double DurabilityRepairPhase;
+            public float LifestealRatio;
+            public float LifestealCapPerSec;
+            public float LifestealCaloriesPer5s;
+            public float LifestealHydrationPer5s;
             [JsonIgnore] public double OvertimeRegenPhase;
+            [JsonIgnore] public double LifestealDrainPhase;
             public HashSet<string> RemindersSent = new HashSet<string>();
+        }
+
+        private struct AdrenalineCache
+        {
+            public float Ratio;
+            public float CapPerSec;
+        }
+
+        private sealed class PendingLifestealTarget
+        {
+            public BaseCombatEntity Entity;
+            public float StartHp;
+            public float TotalExpected;
+            public Dictionary<ulong, float> Attackers = new Dictionary<ulong, float>();
         }
 
         private sealed class PendingRespawn
@@ -1747,6 +1808,11 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> sleepBagPlayers = new HashSet<ulong>();
         private readonly HashSet<ulong> durabilityPlayers = new HashSet<ulong>();
         private readonly Dictionary<ulong, int> moodCalmPlayers = new Dictionary<ulong, int>();
+        private readonly Dictionary<ulong, AdrenalineCache> adrenalinePlayers = new Dictionary<ulong, AdrenalineCache>();
+        private readonly Dictionary<ulong, double> adrenalineWindowStart = new Dictionary<ulong, double>();
+        private readonly Dictionary<ulong, float> adrenalineWindowHealed = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, PendingLifestealTarget> adrenalinePendingTargets = new Dictionary<ulong, PendingLifestealTarget>();
+        private bool adrenalineFlushScheduled;
         private readonly List<string> advanceGroupKeysBuffer = new List<string>(8);
         private readonly HashSet<ulong> overtimePlayers = new HashSet<ulong>();
         private readonly HashSet<string> overtimeGatherTools = new HashSet<string>(StringComparer.Ordinal);
@@ -2295,6 +2361,11 @@ namespace Oxide.Plugins
                 sleepBagPlayers.Clear();
                 durabilityPlayers.Clear();
                 moodCalmPlayers.Clear();
+                adrenalinePlayers.Clear();
+                adrenalineWindowStart.Clear();
+                adrenalineWindowHealed.Clear();
+                adrenalinePendingTargets.Clear();
+                adrenalineFlushScheduled = false;
                 overtimePlayers.Clear();
                 overtimeSettledNodes.Clear();
                 lastOvertimeNight = null;
@@ -3652,6 +3723,7 @@ namespace Oxide.Plugins
             sleepBagPlayers.Clear();
             durabilityPlayers.Clear();
             moodCalmPlayers.Clear();
+            adrenalinePlayers.Clear();
             overtimePlayers.Clear();
 
             if (state?.Effects == null) return;
@@ -3667,6 +3739,7 @@ namespace Oxide.Plugins
             sleepBagPlayers.Remove(playerId);
             durabilityPlayers.Remove(playerId);
             moodCalmPlayers.Remove(playerId);
+            adrenalinePlayers.Remove(playerId);
             overtimePlayers.Remove(playerId);
 
             if (groups == null) state.Effects.TryGetValue(playerId, out groups);
@@ -3674,6 +3747,7 @@ namespace Oxide.Plugins
 
             float bestHp = 0f;
             int bestCalmTier = 0;
+            AdrenalineCache bestAdrenaline = default;
             foreach (var active in groups.Values)
             {
                 if (active == null || active.Remaining <= 0d) continue;
@@ -3689,11 +3763,20 @@ namespace Oxide.Plugins
                     durabilityPlayers.Add(playerId);
                 if (active.MoodCalmTier > bestCalmTier)
                     bestCalmTier = active.MoodCalmTier;
+                if (active.LifestealRatio > bestAdrenaline.Ratio && !float.IsNaN(active.LifestealRatio) && !float.IsInfinity(active.LifestealRatio))
+                {
+                    bestAdrenaline = new AdrenalineCache
+                    {
+                        Ratio = active.LifestealRatio,
+                        CapPerSec = active.LifestealCapPerSec
+                    };
+                }
                 if (active.OvertimeShift)
                     overtimePlayers.Add(playerId);
             }
             if (bestHp > 0f) maxHealthOverrides[playerId] = bestHp;
             if (bestCalmTier > 0) moodCalmPlayers[playerId] = bestCalmTier;
+            if (bestAdrenaline.Ratio > 0f) adrenalinePlayers[playerId] = bestAdrenaline;
         }
 
         private static int CompareEffectPriority(int strength, int quality, ActiveDrug current)
@@ -3732,6 +3815,10 @@ namespace Oxide.Plugins
                     case "night_vision": active.VisionMode = ef.Mode; break;
                     case "mood_calm": active.MoodCalmTier = Mathf.Clamp(Mathf.RoundToInt(ef.NumericValue), 1, 4); break;
                     case "overtime_shift": active.OvertimeShift = ef.NumericValue > 0f; break;
+                    case "lifesteal_ratio": active.LifestealRatio = ef.NumericValue; break;
+                    case "lifesteal_cap_per_sec": active.LifestealCapPerSec = ef.NumericValue; break;
+                    case "lifesteal_calories_per_5s": active.LifestealCaloriesPer5s = ef.NumericValue; break;
+                    case "lifesteal_hydration_per_5s": active.LifestealHydrationPer5s = ef.NumericValue; break;
                     default: return null;
                 }
             }
@@ -3934,6 +4021,8 @@ namespace Oxide.Plugins
                     AdvanceDurabilityRepair(player, active, elapsed);
                 else if (group == "overtime_shift")
                     AdvanceOvertimeRegen(player, active, elapsed);
+                else if (group == "adrenaline")
+                    AdvanceAdrenalineDrain(player, active, elapsed);
 
                 if (uiProfilesById.TryGetValue(active.UiProfile, out var prof) && prof.Reminders.Count > 0)
                 {
@@ -4113,6 +4202,7 @@ namespace Oxide.Plugins
                 ? L(player, "time.hours", (sec / 3600).ToString(numbers))
                 : L(player, "time.minutes", (sec / 60f).ToString("0.#", numbers));
             var facts = new List<string>();
+            float lsRatio = 0f, lsCap = 0f, lsCal = 0f, lsHyd = 0f;
             foreach (var ef in drug.Effects)
             {
                 switch (ef.EffectKind)
@@ -4124,6 +4214,10 @@ namespace Oxide.Plugins
                     case "durability_repair": facts.Add(L(player, "facts.durability_repair", (ef.NumericValue * 100f).ToString("0.#", numbers))); break;
                     case "night_vision": facts.Add(L(player, ef.Mode == "green_daylight" ? "facts.night_green" : "facts.night_clear")); break;
                     case "mood_calm": facts.Add(L(player, "facts.prozac." + Mathf.Clamp(Mathf.RoundToInt(ef.NumericValue), 1, 4))); break;
+                    case "lifesteal_ratio": lsRatio = ef.NumericValue; break;
+                    case "lifesteal_cap_per_sec": lsCap = ef.NumericValue; break;
+                    case "lifesteal_calories_per_5s": lsCal = ef.NumericValue; break;
+                    case "lifesteal_hydration_per_5s": lsHyd = ef.NumericValue; break;
                     case "overtime_shift":
                         facts.Add(L(player, "facts.overtime_brew",
                             config.Settings.OvertimeNightGatherSpeedMultiplier.ToString("0.#", numbers),
@@ -4131,6 +4225,14 @@ namespace Oxide.Plugins
                             config.Settings.OvertimeNightCoinAmount.ToString("0.##", numbers)));
                         break;
                 }
+            }
+            if (lsRatio > 0f)
+            {
+                facts.Add(L(player, "facts.adrenaline",
+                    (lsRatio * 100f).ToString("0.#", numbers),
+                    lsCap.ToString("0.#", numbers),
+                    lsCal.ToString("0.#", numbers),
+                    lsHyd.ToString("0.#", numbers)));
             }
             facts.Add(L(player, "facts.duration", duration));
             return string.Join(L(player, "facts.sep"), facts);
@@ -4375,6 +4477,179 @@ namespace Oxide.Plugins
                 player.metabolism.hydration.Add(config.Settings.OvertimeHydrationPer5s);
         }
 
+        // --- Adrenaline (Combat Lifesteal + Accelerated Food/Water Drain) ---
+
+        private void AdvanceAdrenalineDrain(BasePlayer player, ActiveDrug active, double elapsed)
+        {
+            if (player == null || !player.IsConnected || player.IsDead() || player.IsSleeping() || player.metabolism == null || active.Remaining <= 0d)
+            {
+                active.LifestealDrainPhase = 0d;
+                return;
+            }
+            if (elapsed <= 0d || double.IsNaN(elapsed) || double.IsInfinity(elapsed)) return;
+            double total = active.LifestealDrainPhase + elapsed;
+            int ticks = (int)(total / 5d);
+            active.LifestealDrainPhase = total % 5d;
+            if (ticks <= 0) return;
+
+            bool changed = false;
+            if (active.LifestealCaloriesPer5s > 0f && player.metabolism.calories.value > 0f)
+            {
+                float nextCal = Mathf.Max(0f, player.metabolism.calories.value - active.LifestealCaloriesPer5s * ticks);
+                if (nextCal != player.metabolism.calories.value)
+                {
+                    player.metabolism.calories.value = nextCal;
+                    changed = true;
+                }
+            }
+            if (active.LifestealHydrationPer5s > 0f && player.metabolism.hydration.value > 0f)
+            {
+                float nextHyd = Mathf.Max(0f, player.metabolism.hydration.value - active.LifestealHydrationPer5s * ticks);
+                if (nextHyd != player.metabolism.hydration.value)
+                {
+                    player.metabolism.hydration.value = nextHyd;
+                    changed = true;
+                }
+            }
+            if (changed) player.metabolism.SendChanges();
+        }
+
+        private static bool IsValidAdrenalineTarget(BaseCombatEntity entity)
+        {
+            if (entity == null || entity.IsDestroyed || entity.IsDead()) return false;
+            if (entity is BasePlayer bp)
+            {
+                if (!bp.IsNpc) return false;
+                if (bp is NPCTalking || bp is NPCShopKeeper || bp is BanditGuard) return false;
+                if (bp.InSafeZone()) return false;
+                return true;
+            }
+            if (entity is FarmableAnimal || entity is RidableHorse) return false;
+            if (entity is Rust.Ai.Gen2.LivestockAnimal livestock && (livestock.OwnerID != 0UL || !livestock.IsAdult()))
+                return false;
+            return entity is BaseAnimalNPC || entity is BaseNpc || entity is Rust.Ai.Gen2.BaseNPC2 || entity is SimpleShark;
+        }
+
+        private float GetAdrenalineDirectDamage(HitInfo hit)
+        {
+            if (hit == null || hit.damageTypes == null) return 0f;
+            // Exclude explosives and fire/flame splash (including explosive/incendiary ammo, rockets, grenades, flamethrower)
+            if (hit.damageTypes.Has(Rust.DamageType.Explosion) || hit.damageTypes.Has(Rust.DamageType.Heat))
+                return 0f;
+            // Exclude Cat Claw live organ harvester (always 0 real damage)
+            if (hit.Weapon is BaseMelee melee && MatchesItem(melee.GetItem(), CatClawItemId))
+                return 0f;
+
+            float direct = hit.damageTypes.Get(Rust.DamageType.Bullet)
+                + hit.damageTypes.Get(Rust.DamageType.Arrow)
+                + hit.damageTypes.Get(Rust.DamageType.Slash)
+                + hit.damageTypes.Get(Rust.DamageType.Blunt)
+                + hit.damageTypes.Get(Rust.DamageType.Stab);
+            return direct > 0.01f ? direct : 0f;
+        }
+
+        private void TryRecordAdrenalineHit(BaseCombatEntity entity, HitInfo hit)
+        {
+            if (adrenalinePlayers.Count == 0 || hit?.InitiatorPlayer == null) return;
+            BasePlayer attacker = hit.InitiatorPlayer;
+            if (attacker.IsNpc || !attacker.IsConnected || attacker.IsDead() || attacker.IsWounded()) return;
+            if (!adrenalinePlayers.TryGetValue(attacker.userID, out var cache) || cache.Ratio <= 0f) return;
+            if (attacker.health >= attacker.MaxHealth() - 0.01f) return;
+
+            if (cache.CapPerSec > 0f && adrenalineWindowStart.TryGetValue(attacker.userID, out double winStart))
+            {
+                if (Time.realtimeSinceStartupAsDouble - winStart < 1.0d &&
+                    adrenalineWindowHealed.TryGetValue(attacker.userID, out float used) &&
+                    used >= cache.CapPerSec - 0.01f)
+                {
+                    return;
+                }
+            }
+
+            if (entity == attacker || !IsValidAdrenalineTarget(entity)) return;
+            ulong targetId = entity.net?.ID.Value ?? 0UL;
+            if (targetId == 0UL || entity.health <= 0f) return;
+
+            float directDmg = GetAdrenalineDirectDamage(hit);
+            if (directDmg <= 0.01f) return;
+
+            if (!adrenalinePendingTargets.TryGetValue(targetId, out var pending))
+            {
+                pending = new PendingLifestealTarget
+                {
+                    Entity = entity,
+                    StartHp = entity.health
+                };
+                adrenalinePendingTargets[targetId] = pending;
+            }
+            pending.TotalExpected += directDmg;
+            if (pending.Attackers.TryGetValue(attacker.userID, out float prev))
+                pending.Attackers[attacker.userID] = prev + directDmg;
+            else
+                pending.Attackers[attacker.userID] = directDmg;
+
+            if (!adrenalineFlushScheduled)
+            {
+                adrenalineFlushScheduled = true;
+                NextTick(FlushAdrenalinePendingTargets);
+            }
+        }
+
+        private void FlushAdrenalinePendingTargets()
+        {
+            adrenalineFlushScheduled = false;
+            if (!ready || adrenalinePendingTargets.Count == 0)
+            {
+                adrenalinePendingTargets.Clear();
+                return;
+            }
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            foreach (var entry in adrenalinePendingTargets.Values)
+            {
+                if (entry == null || entry.TotalExpected <= 0.01f || entry.Attackers.Count == 0) continue;
+                float hpAfter = (entry.Entity == null || entry.Entity.IsDestroyed || entry.Entity.IsDead())
+                    ? 0f
+                    : entry.Entity.health;
+                float actualLoss = Mathf.Max(0f, entry.StartHp - hpAfter);
+                if (actualLoss <= 0.01f) continue;
+
+                foreach (var kv in entry.Attackers)
+                {
+                    ulong attackerId = kv.Key;
+                    float expected = kv.Value;
+                    if (expected <= 0.01f) continue;
+                    if (!adrenalinePlayers.TryGetValue(attackerId, out var cache) || cache.Ratio <= 0f) continue;
+
+                    BasePlayer attacker = BasePlayer.FindByID(attackerId);
+                    if (attacker == null || !attacker.IsConnected || attacker.IsDead() || attacker.IsWounded()) continue;
+                    float missingHp = Mathf.Max(0f, attacker.MaxHealth() - attacker.health);
+                    if (missingHp <= 0.01f) continue;
+
+                    float share = entry.Attackers.Count == 1
+                        ? actualLoss
+                        : actualLoss * (expected / entry.TotalExpected);
+                    float effectiveDmg = Mathf.Min(share, expected);
+                    float wantHeal = effectiveDmg * cache.Ratio;
+                    if (wantHeal <= 0.01f) continue;
+
+                    if (!adrenalineWindowStart.TryGetValue(attackerId, out double winStart) || now - winStart >= 1.0d)
+                    {
+                        adrenalineWindowStart[attackerId] = now;
+                        adrenalineWindowHealed[attackerId] = 0f;
+                    }
+                    float used = adrenalineWindowHealed.TryGetValue(attackerId, out float u) ? u : 0f;
+                    float remainingCap = cache.CapPerSec > 0f ? Mathf.Max(0f, cache.CapPerSec - used) : wantHeal;
+                    float grant = Mathf.Min(wantHeal, Mathf.Min(remainingCap, missingHp));
+                    if (grant <= 0.01f) continue;
+
+                    attacker.Heal(grant);
+                    adrenalineWindowHealed[attackerId] = used + grant;
+                }
+            }
+            adrenalinePendingTargets.Clear();
+        }
+
         private static void ApplyOvertimeNightWarmth(BasePlayer player)
         {
             if (player?.metabolism == null || player.IsDead()) return;
@@ -4615,6 +4890,12 @@ namespace Oxide.Plugins
             if (active.GroupId == "mood_calm" && active.MoodCalmTier > 0)
             {
                 summary = L(player, "facts.prozac." + Mathf.Clamp(active.MoodCalmTier, 1, 4));
+            }
+            if (active.GroupId == "adrenaline" && active.LifestealRatio > 0f)
+            {
+                summary = L(player, "adrenaline.row",
+                    (active.LifestealRatio * 100f).ToString("0.#", numbers),
+                    active.LifestealCapPerSec.ToString("0.#", numbers));
             }
             if (active.GroupId == "overtime_shift")
             {
@@ -7116,8 +7397,8 @@ namespace Oxide.Plugins
                 }
             }
 
-            // Underwater breathing: nullify drowned damage
-            if (entity is BasePlayer victim)
+            // Real player victim effects (NPC scientists/dwellers bypass this branch)
+            if (entity is BasePlayer victim && !victim.IsNpc)
             {
                 if (freeBreathingPlayers.Count > 0 && freeBreathingPlayers.Contains(victim.userID) &&
                     hit.damageTypes != null && hit.damageTypes.Has(Rust.DamageType.Drowned))
@@ -7166,6 +7447,10 @@ namespace Oxide.Plugins
                     TrySendCombatBlueSampleHint(victim, hit);
                 return null;
             }
+
+            // Adrenaline combat lifesteal (O(1) fast exit when no player has active adrenaline)
+            if (adrenalinePlayers.Count > 0)
+                TryRecordAdrenalineHit(entity, hit);
 
             // Cat claw live organ harvest
             if (catClawHolders.Count == 0 || hit.InitiatorPlayer == null || !catClawHolders.Contains(hit.InitiatorPlayer.userID))
@@ -8041,6 +8326,18 @@ namespace Oxide.Plugins
                 {
                     state.CorpseSources.Remove(cid);
                     stateDirty = true;
+                }
+            }
+            if (adrenalineWindowStart.Count > 0)
+            {
+                double nowDouble = Time.realtimeSinceStartupAsDouble;
+                foreach (ulong uid in adrenalineWindowStart.Keys.ToArray())
+                {
+                    if (!adrenalinePlayers.ContainsKey(uid) && nowDouble - adrenalineWindowStart[uid] >= 5d)
+                    {
+                        adrenalineWindowStart.Remove(uid);
+                        adrenalineWindowHealed.Remove(uid);
+                    }
                 }
             }
         }

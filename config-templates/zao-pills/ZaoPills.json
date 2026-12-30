@@ -798,6 +798,54 @@
       "icon_key": "",
       "description_key": "overtime_brew.description",
       "menu_family": "overtime_brew"
+    },
+    {
+      "item_id": "adrenaline.q1",
+      "display_name": "粗制肾上腺素",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000057,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.adrenaline.q1",
+      "description_key": "adrenaline.q1.description",
+      "menu_family": "adrenaline"
+    },
+    {
+      "item_id": "adrenaline.q2",
+      "display_name": "标准肾上腺素",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000058,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.adrenaline.q2",
+      "description_key": "adrenaline.q2.description",
+      "menu_family": "adrenaline"
+    },
+    {
+      "item_id": "adrenaline.q3",
+      "display_name": "精制肾上腺素",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000059,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.adrenaline.q3",
+      "description_key": "adrenaline.q3.description",
+      "menu_family": "adrenaline"
+    },
+    {
+      "item_id": "adrenaline.q4",
+      "display_name": "至纯肾上腺素",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000060,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.adrenaline.q4",
+      "description_key": "adrenaline.q4.description",
+      "menu_family": "adrenaline"
     }
   ],
   "drugs": [
@@ -1130,6 +1178,46 @@
       "duration_seconds": 900,
       "ui_profile_id": "overtime_shift",
       "source_policy": "loot_only"
+    },
+    {
+      "drug_id": "adrenaline.q1",
+      "item_id": "adrenaline.q1",
+      "group_id": "adrenaline",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 900,
+      "ui_profile_id": "adrenaline",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "adrenaline.q2",
+      "item_id": "adrenaline.q2",
+      "group_id": "adrenaline",
+      "strength_rank": 1,
+      "quality_rank": 2,
+      "duration_seconds": 1800,
+      "ui_profile_id": "adrenaline",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "adrenaline.q3",
+      "item_id": "adrenaline.q3",
+      "group_id": "adrenaline",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 2700,
+      "ui_profile_id": "adrenaline",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "adrenaline.q4",
+      "item_id": "adrenaline.q4",
+      "group_id": "adrenaline",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 3600,
+      "ui_profile_id": "adrenaline",
+      "source_policy": "normal"
     }
   ],
   "drug_effects": [
@@ -1370,6 +1458,118 @@
       "effect_kind": "overtime_shift",
       "numeric_value": 1.0,
       "mode": "day_night"
+    },
+    {
+      "effect_id": "adrenaline.q1.ratio",
+      "drug_id": "adrenaline.q1",
+      "effect_kind": "lifesteal_ratio",
+      "numeric_value": 0.04,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "adrenaline.q1.cap",
+      "drug_id": "adrenaline.q1",
+      "effect_kind": "lifesteal_cap_per_sec",
+      "numeric_value": 15.0,
+      "mode": "hp_per_sec"
+    },
+    {
+      "effect_id": "adrenaline.q1.cal",
+      "drug_id": "adrenaline.q1",
+      "effect_kind": "lifesteal_calories_per_5s",
+      "numeric_value": 2.0,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q1.hyd",
+      "drug_id": "adrenaline.q1",
+      "effect_kind": "lifesteal_hydration_per_5s",
+      "numeric_value": 1.5,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q2.ratio",
+      "drug_id": "adrenaline.q2",
+      "effect_kind": "lifesteal_ratio",
+      "numeric_value": 0.07,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "adrenaline.q2.cap",
+      "drug_id": "adrenaline.q2",
+      "effect_kind": "lifesteal_cap_per_sec",
+      "numeric_value": 30.0,
+      "mode": "hp_per_sec"
+    },
+    {
+      "effect_id": "adrenaline.q2.cal",
+      "drug_id": "adrenaline.q2",
+      "effect_kind": "lifesteal_calories_per_5s",
+      "numeric_value": 2.5,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q2.hyd",
+      "drug_id": "adrenaline.q2",
+      "effect_kind": "lifesteal_hydration_per_5s",
+      "numeric_value": 2.0,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q3.ratio",
+      "drug_id": "adrenaline.q3",
+      "effect_kind": "lifesteal_ratio",
+      "numeric_value": 0.11,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "adrenaline.q3.cap",
+      "drug_id": "adrenaline.q3",
+      "effect_kind": "lifesteal_cap_per_sec",
+      "numeric_value": 50.0,
+      "mode": "hp_per_sec"
+    },
+    {
+      "effect_id": "adrenaline.q3.cal",
+      "drug_id": "adrenaline.q3",
+      "effect_kind": "lifesteal_calories_per_5s",
+      "numeric_value": 3.5,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q3.hyd",
+      "drug_id": "adrenaline.q3",
+      "effect_kind": "lifesteal_hydration_per_5s",
+      "numeric_value": 2.5,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q4.ratio",
+      "drug_id": "adrenaline.q4",
+      "effect_kind": "lifesteal_ratio",
+      "numeric_value": 0.15,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "adrenaline.q4.cap",
+      "drug_id": "adrenaline.q4",
+      "effect_kind": "lifesteal_cap_per_sec",
+      "numeric_value": 80.0,
+      "mode": "hp_per_sec"
+    },
+    {
+      "effect_id": "adrenaline.q4.cal",
+      "drug_id": "adrenaline.q4",
+      "effect_kind": "lifesteal_calories_per_5s",
+      "numeric_value": 4.5,
+      "mode": "per_5s"
+    },
+    {
+      "effect_id": "adrenaline.q4.hyd",
+      "drug_id": "adrenaline.q4",
+      "effect_kind": "lifesteal_hydration_per_5s",
+      "numeric_value": 3.0,
+      "mode": "per_5s"
     }
   ],
   "recipes": [
@@ -1586,6 +1786,26 @@
     {
       "recipe_id": "prozac.q4",
       "output_item_id": "prozac.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "adrenaline.q1",
+      "output_item_id": "adrenaline.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "adrenaline.q2",
+      "output_item_id": "adrenaline.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "adrenaline.q3",
+      "output_item_id": "adrenaline.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "adrenaline.q4",
+      "output_item_id": "adrenaline.q4",
       "output_count": 1
     }
   ],
@@ -2289,6 +2509,81 @@
       "recipe_id": "prozac.q4",
       "input_item_id": "neural_catalyst",
       "amount": 2
+    },
+    {
+      "recipe_id": "adrenaline.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 4
+    },
+    {
+      "recipe_id": "adrenaline.q1",
+      "input_item_id": "bio_concentrate",
+      "amount": 2
+    },
+    {
+      "recipe_id": "adrenaline.q1",
+      "input_item_id": "syringe.medical",
+      "amount": 2
+    },
+    {
+      "recipe_id": "adrenaline.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 6
+    },
+    {
+      "recipe_id": "adrenaline.q2",
+      "input_item_id": "bio_concentrate",
+      "amount": 4
+    },
+    {
+      "recipe_id": "adrenaline.q2",
+      "input_item_id": "ordinary_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "adrenaline.q2",
+      "input_item_id": "syringe.medical",
+      "amount": 4
+    },
+    {
+      "recipe_id": "adrenaline.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 10
+    },
+    {
+      "recipe_id": "adrenaline.q3",
+      "input_item_id": "bio_concentrate",
+      "amount": 6
+    },
+    {
+      "recipe_id": "adrenaline.q3",
+      "input_item_id": "ordinary_heart",
+      "amount": 2
+    },
+    {
+      "recipe_id": "adrenaline.q3",
+      "input_item_id": "neural_catalyst",
+      "amount": 1
+    },
+    {
+      "recipe_id": "adrenaline.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 16
+    },
+    {
+      "recipe_id": "adrenaline.q4",
+      "input_item_id": "bio_concentrate",
+      "amount": 10
+    },
+    {
+      "recipe_id": "adrenaline.q4",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "adrenaline.q4",
+      "input_item_id": "neural_catalyst",
+      "amount": 2
     }
   ],
   "buff_ui_profiles": [
@@ -2347,6 +2642,14 @@
       "cancel_title_key": "",
       "cancel_body_key": "",
       "summary_key": "overtime_brew.summary"
+    },
+    {
+      "profile_id": "adrenaline",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "adrenaline.summary"
     }
   ],
   "buff_reminders": [
@@ -2409,6 +2712,18 @@
       "profile_id": "overtime_shift",
       "seconds_before_end": 15,
       "message_key": "overtime_brew.warning15"
+    },
+    {
+      "reminder_id": "adrenaline.60",
+      "profile_id": "adrenaline",
+      "seconds_before_end": 60,
+      "message_key": "adrenaline.warning60"
+    },
+    {
+      "reminder_id": "adrenaline.15",
+      "profile_id": "adrenaline",
+      "seconds_before_end": 15,
+      "message_key": "adrenaline.warning15"
     }
   ],
   "messages": {
@@ -2502,7 +2817,14 @@
     "overtime_brew.summary": "加班状态",
     "overtime_brew.warning60": "{drug_name} 将在 60 秒后消退，注意光线与工具耐久。",
     "overtime_brew.warning15": "{drug_name} 仅剩 15 秒！",
-    "overtime_brew.description": "富裕部夜班专供：不含咖啡因，纯靠对大猫的爱发电。大白天喝不违法，但晚上喝才叫极限运动。"
+    "overtime_brew.description": "富裕部夜班专供：不含咖啡因，纯靠对大猫的爱发电。大白天喝不违法，但晚上喝才叫极限运动。",
+    "adrenaline.q1.description": "心跳快得像刚偷完小鱼干 趁着上头赶紧多射两箭 就是嘴有点干",
+    "adrenaline.q2.description": "打中一下回一口血 越打越精神 唯一的问题是打完半个油井想啃两头烤熊",
+    "adrenaline.q3.description": "和平部特调狂暴针 只要枪口还在冒火 血条就掉不下去 记得兜里揣壶水喵",
+    "adrenaline.q4.description": "心跳飙到每分钟两百四 站在火力网里对射反而越打越满血——就是胃和膀胱都在疯狂报警",
+    "adrenaline.summary": "战斗吸血（加速消耗食水）",
+    "adrenaline.warning60": "{drug_name} 还有 60 秒退劲，记得找掩体补血补水。",
+    "adrenaline.warning15": "{drug_name} 仅剩 15 秒！"
   },
   "material_sources": [
     {
