@@ -633,9 +633,9 @@ namespace Oxide.Plugins
                         new DeathLineSpec
                         {
                             Ministry = "love",
-                            Zh = "访客 {name} 贸然打断了「情绪稳定豹」的百忧解疗程，现已深刻体会到什么叫情绪价值。",
-                            En = "Resident {name} rudely interrupted the Emotionally Stable Panther's Prozac session and received a thorough lesson in emotional labor.",
-                            Ru = "Посетитель {name} бестактно прервал курс Прозака «Эмоционально стабильной пантеры» и в полной мере ощутил силу эмоциональной отдачи."
+                            Zh = "情绪稳定豹在听证会上哭诉：“经过半年的精神病治疗，我的咬人冲动已经下降了很多，直到访客 {name} 不长眼用枪打断了我的百忧解疗程。”",
+                            En = "The Emotionally Stable Panther testified in tears: \"After six months of therapy, my urge to bite had dropped way down—until Resident {name} rudely interrupted my Prozac session with a gun.\"",
+                            Ru = "«Эмоционально стабильная пантера» в слезах заявила на слушании: «За полгода терапии моё желание кусаться заметно снизилось — пока посетитель {name} не прервал мой курс Прозака выстрелом»."
                         }
                     }
                 },
