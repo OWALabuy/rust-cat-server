@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ZaoPills", "OWALabuy", "2.4.0")]
+    [Info("ZaoPills", "OWALabuy", "2.5.0")]
     [Description("吃枣药丸：材料采集、化学极乐合成与多种特色药品玩法")]
     public class ZaoPills : RustPlugin
     {
@@ -76,6 +76,9 @@ namespace Oxide.Plugins
         private static readonly FieldInfo TerrainPathDungeonBaseEntrancesField = AccessTools.Field(typeof(TerrainPath), "DungeonBaseEntrances");
         private static readonly FieldInfo TerrainPathDungeonGridCellsField = AccessTools.Field(typeof(TerrainPath), "DungeonGridCells");
         private static readonly Regex ValidIconKeyRegex = new Regex("^[a-zA-Z0-9_.-]+$", RegexOptions.Compiled);
+        private static readonly Regex HalfStepLaughRegex = new Regex(
+            @"(哈哈|嘻嘻|呵呵|嘿嘿|噗嗤?|笑|233+|😂|🤣|😆|😁|😄|😃|😹|(?<![a-zA-Z])(?:haha+|hehe+|hihi+|lol+|lmao+|rofl+|xd+|xswl)(?![a-zA-Z])|хах|ахах|хех|лол|ржу|смех|смеюс|смешн)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Dictionary<string, string> WildPlantCrops = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -109,7 +112,7 @@ namespace Oxide.Plugins
         {
             "sleep_bag", "durability", "night_vision", "deep_breath",
             "blue_small", "blue_mid", "blue_large", "huazi",
-            "heart_rescue", "prozac", "adrenaline", "sodium_nitrite", "broken_glass", "tools"
+            "heart_rescue", "prozac", "adrenaline", "half_step", "sodium_nitrite", "broken_glass", "tools"
         };
 
         private static readonly HashSet<string> KnownOrganTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -133,6 +136,7 @@ namespace Oxide.Plugins
             ["family.heart_rescue"] = "Heart Rescue Pill",
             ["family.prozac"] = "Prozac",
             ["family.adrenaline"] = "Adrenaline",
+            ["family.half_step"] = "Half-Step Smile",
             ["family.sodium_nitrite"] = "Sodium Nitrite",
             ["family.broken_glass"] = "Broken Glass",
             ["family.tools"] = "Harvest Tools",
@@ -511,7 +515,23 @@ namespace Oxide.Plugins
             ["msg.adrenaline.q1.description"] = "Heart pounding like I just stole a fish. Better keep shooting while the rush lasts—mouth's getting dry though.",
             ["msg.adrenaline.q2.description"] = "Every hit patches me right back up. Only downside is wanting two whole roast bears halfway through Oil Rig.",
             ["msg.adrenaline.q3.description"] = "Ministry of Peace combat special. As long as the barrel stays hot, the HP bar won't drop—just pack a water jug, meow.",
-            ["msg.adrenaline.q4.description"] = "240 BPM and climbing. Trading gunfire somehow leaves me healthier than before—though my stomach is filing an urgent complaint."
+            ["msg.adrenaline.q4.description"] = "240 BPM and climbing. Trading gunfire somehow leaves me healthier than before—though my stomach is filing an urgent complaint.",
+            ["item.half_step.q1"] = "Crude Half-Step Smile",
+            ["item.half_step.q2"] = "Standard Half-Step Smile",
+            ["item.half_step.q3"] = "Refined Half-Step Smile",
+            ["item.half_step.q4"] = "Pure Half-Step Smile",
+            ["facts.half_step"] = "Reduces combat damage by {0}% while standing still on foot; drops to {1}% while moving, jumping, swimming, or mounted (excludes fall, drowning, suicide & ambient hazards)",
+            ["half_step.row"] = "Standing -{0}% dmg · Moving/Mounted -{1}% dmg",
+            ["msg.half_step.summary"] = "Stand-still damage reduction",
+            ["msg.half_step.warning60"] = "{drug_name} wears off in 60s—get ready to unglue your feet and find cover.",
+            ["msg.half_step.warning15"] = "{drug_name} expires in 15s—about to get squishy!",
+            ["msg.half_step.q1.description"] = "Essential gear for standing your ground. Keep both feet planted and bullets barely tickle.",
+            ["msg.half_step.q2.description"] = "Squatting on Oil Rig stairs eating a full mag without flinching—just whatever you do, don't take a step, meow.",
+            ["msg.half_step.q3.description"] = "Ministry of Love deadpan formula. Plant your feet and you're armored like HQM; start running and you're back to tissue paper.",
+            ["msg.half_step.q4.description"] = "No stepping, no laughing, no hopping in a mini—and I can stone-face a Patrol Heli rocket barrage right to the whiskers.",
+            ["half_step.laugh.1"] = "[Ministry of Love Notice] Laughter detected while under Half-Step Smile. Given your good behavior, the instant-detonation clause is suspended this once—please resume a deadpan expression.",
+            ["half_step.laugh.2"] = "[Ministry of Truth Revision] You did not just laugh. That chat message has been filed as a \"routine facial twitch\" so the Half-Step Smile instant-detonation clause need not be enforced.",
+            ["half_step.laugh.3"] = "[Ministry of Peace Dispatch] Stay serious! Laughing in chat while on Half-Step Smile has been logged by enemy scientists as battlefield taunting."
         };
 
         private static readonly Dictionary<string, string> DefaultZh = new Dictionary<string, string>
@@ -528,6 +548,7 @@ namespace Oxide.Plugins
             ["family.heart_rescue"] = "速效救心丸",
             ["family.prozac"] = "百忧解",
             ["family.adrenaline"] = "肾上腺素",
+            ["family.half_step"] = "含笑半步癫",
             ["family.sodium_nitrite"] = "亚硝酸钠",
             ["family.broken_glass"] = "碎玻璃",
             ["family.tools"] = "采集工具",
@@ -830,7 +851,23 @@ namespace Oxide.Plugins
             ["msg.adrenaline.q1.description"] = "心跳快得像刚偷完小鱼干 趁着上头赶紧多射两箭 就是嘴有点干",
             ["msg.adrenaline.q2.description"] = "打中一下回一口血 越打越精神 唯一的问题是打完半个油井想啃两头烤熊",
             ["msg.adrenaline.q3.description"] = "和平部特调狂暴针 只要枪口还在冒火 血条就掉不下去 记得兜里揣壶水喵",
-            ["msg.adrenaline.q4.description"] = "心跳飙到每分钟两百四 站在火力网里对射反而越打越满血——就是胃和膀胱都在疯狂报警"
+            ["msg.adrenaline.q4.description"] = "心跳飙到每分钟两百四 站在火力网里对射反而越打越满血——就是胃和膀胱都在疯狂报警",
+            ["item.half_step.q1"] = "粗制含笑半步癫",
+            ["item.half_step.q2"] = "标准含笑半步癫",
+            ["item.half_step.q3"] = "精制含笑半步癫",
+            ["item.half_step.q4"] = "至纯含笑半步癫",
+            ["facts.half_step"] = "双脚站稳时战斗减伤 {0}%；移动、跳跃、游泳或乘坐载具时破功降至 {1}%（不含摔落、溺水、自杀及环境负面状态）",
+            ["half_step.row"] = "站桩减伤 {0}% · 移动/载具破功 {1}%",
+            ["msg.half_step.summary"] = "站桩高额减伤（移动/载具破功）",
+            ["msg.half_step.warning60"] = "{drug_name} 还有 60 秒消退，准备松开脚底板找掩体。",
+            ["msg.half_step.warning15"] = "{drug_name} 仅剩 15 秒，马上变脆！",
+            ["msg.half_step.q1.description"] = "居家旅行站桩必备 只要管住腿别乱跑 子弹打在身上只算挠痒痒",
+            ["msg.half_step.q2.description"] = "唐伯虎看了都说离谱 蹲在油井楼梯口架枪硬吃一梭子——唯一要求是千万别挪步喵",
+            ["msg.half_step.q3.description"] = "友爱部严选面瘫定身丸 双脚钉死在地上就硬如高金墙 跑起来就只剩一层薄脆糖衣",
+            ["msg.half_step.q4.description"] = "只要我不迈步、不发笑、不上飞机 武装直升机的火箭弹砸脸上本喵也能板着脸接住",
+            ["half_step.laugh.1"] = "【友爱部纪律提醒】监测到你在「含笑半步癫」药效期间发笑——鉴于你近期表现良好，本次暂缓执行当场暴毙条款，请立即恢复面瘫。",
+            ["half_step.laugh.2"] = "【真理部修订公告】你刚才并未发笑。该条聊天记录已归档为“面部神经正常抽搐”，以避免触发「含笑半步癫」当场暴毙条款。",
+            ["half_step.laugh.3"] = "【和平部战地通告】严肃点！服了含笑半步癫还在频道里乐出声，对面科学家已将此行为认定为战场挑衅。"
         };
 
         private static readonly Dictionary<string, string> DefaultRu = new Dictionary<string, string>
@@ -847,6 +884,7 @@ namespace Oxide.Plugins
             ["family.heart_rescue"] = "Сердечная пилюля",
             ["family.prozac"] = "Прозак",
             ["family.adrenaline"] = "Адреналин",
+            ["family.half_step"] = "Улыбка на полшага",
             ["family.sodium_nitrite"] = "Нитрит натрия",
             ["family.broken_glass"] = "Битое стекло",
             ["family.tools"] = "Инструменты",
@@ -1225,7 +1263,23 @@ namespace Oxide.Plugins
             ["msg.adrenaline.q1.description"] = "Сердце колотится, будто только что стащил рыбку. Надо стрелять, пока прёт — правда, во рту уже пересохло.",
             ["msg.adrenaline.q2.description"] = "Попал — подлечился, чем дольше бой, тем бодрее. Один минус: на полпути к Нефтянке хочется съесть двух жареных медведей.",
             ["msg.adrenaline.q3.description"] = "Боевой спецзаказ Министерства мира. Пока ствол горячий, полоска ХП не падает — только флягу не забудь, мяу.",
-            ["msg.adrenaline.q4.description"] = "Пульс 240 и растёт. В перестрелке ХП только прибавляется — зато желудок уже бьёт во все колокола."
+            ["msg.adrenaline.q4.description"] = "Пульс 240 и растёт. В перестрелке ХП только прибавляется — зато желудок уже бьёт во все колокола.",
+            ["item.half_step.q1"] = "Сырая «Улыбка на полшага»",
+            ["item.half_step.q2"] = "Стандартная «Улыбка на полшага»",
+            ["item.half_step.q3"] = "Очищенная «Улыбка на полшага»",
+            ["item.half_step.q4"] = "Чистая «Улыбка на полшага»",
+            ["facts.half_step"] = "Снижает боевой урон на {0}% стоя на месте; при движении, прыжке, плавании или в транспорте падает до {1}% (без падения, утопления, суицида и среды)",
+            ["half_step.row"] = "Стоя -{0}% урона · В движении/транспорте -{1}%",
+            ["msg.half_step.summary"] = "Снижение урона стоя на месте",
+            ["msg.half_step.warning60"] = "«{drug_name}» закончится через 60 с — пора отрывать ноги от земли и искать укрытие.",
+            ["msg.half_step.warning15"] = "«{drug_name}» закончится через 15 с — броня скоро спадёт!",
+            ["msg.half_step.q1.description"] = "Незаменимая штука для обороны. Не сходи с места — и пули будут лишь щекотать.",
+            ["msg.half_step.q2.description"] = "Присел на лестнице Нефтянки и впитал целый магазин — главное, ни полшага в сторону, мяу.",
+            ["msg.half_step.q3.description"] = "Каменный рецепт Министерства любви. Стоишь — крепок как МВК-стена; побежал — снова хрупкий как бумага.",
+            ["msg.half_step.q4.description"] = "Ни шагу, ни смешка, ни миникоптера — и я с каменной мордой выдержу даже залп ракет с вертолёта.",
+            ["half_step.laugh.1"] = "[Уведомление Министерства любви] Зафиксирован смех под действием «Улыбки на полшага». С учётом примерного поведения детонация отложена — немедленно верните каменное выражение лица.",
+            ["half_step.laugh.2"] = "[Поправка Министерства правды] Вы только что не смеялись. Сообщение занесено в архив как «плановый лицевой тик», чтобы не приводить в исполнение пункт о мгновенной детонации.",
+            ["half_step.laugh.3"] = "[Сводка Министерства мира] Серьёзнее! Смех в чате под «Улыбкой на полшага» уже зафиксирован учёными как боевая провокация."
         };
 
         // Exact names of previously issued shop items, scoped to the same item ID.
@@ -1459,6 +1513,10 @@ namespace Oxide.Plugins
             [JsonProperty("starter_sample_enabled")] public bool StarterSampleEnabled = true;
             [JsonProperty("starter_sample_lsd_id")] public string StarterSampleLsdId = "night_vision.q1";
             [JsonProperty("starter_sample_blue_id")] public string StarterSampleBlueId = "blue_small.q1";
+
+            // Half-Step Smile (stand-still damage reduction + laugh easter egg)
+            [JsonProperty("half_step_stand_max_speed")] public float HalfStepStandMaxSpeed = 0.35f;
+            [JsonProperty("half_step_laugh_cooldown_seconds")] public float HalfStepLaughCooldownSeconds = 30f;
         }
 
         private sealed class ItemDef
@@ -1696,6 +1754,8 @@ namespace Oxide.Plugins
             public float LifestealCapPerSec;
             public float LifestealCaloriesPer5s;
             public float LifestealHydrationPer5s;
+            public float DamageReductionStand;
+            public float DamageReductionMove;
             [JsonIgnore] public double OvertimeRegenPhase;
             [JsonIgnore] public double LifestealDrainPhase;
             public HashSet<string> RemindersSent = new HashSet<string>();
@@ -1705,6 +1765,12 @@ namespace Oxide.Plugins
         {
             public float Ratio;
             public float CapPerSec;
+        }
+
+        private struct HalfStepCache
+        {
+            public float StandReduction;
+            public float MoveReduction;
         }
 
         private sealed class PendingLifestealTarget
@@ -1813,6 +1879,8 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, float> adrenalineWindowHealed = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, PendingLifestealTarget> adrenalinePendingTargets = new Dictionary<ulong, PendingLifestealTarget>();
         private bool adrenalineFlushScheduled;
+        private readonly Dictionary<ulong, HalfStepCache> halfStepPlayers = new Dictionary<ulong, HalfStepCache>();
+        private readonly Dictionary<ulong, double> halfStepLaughCooldownUntil = new Dictionary<ulong, double>();
         private readonly List<string> advanceGroupKeysBuffer = new List<string>(8);
         private readonly HashSet<ulong> overtimePlayers = new HashSet<ulong>();
         private readonly HashSet<string> overtimeGatherTools = new HashSet<string>(StringComparer.Ordinal);
@@ -2366,6 +2434,8 @@ namespace Oxide.Plugins
                 adrenalineWindowHealed.Clear();
                 adrenalinePendingTargets.Clear();
                 adrenalineFlushScheduled = false;
+                halfStepPlayers.Clear();
+                halfStepLaughCooldownUntil.Clear();
                 overtimePlayers.Clear();
                 overtimeSettledNodes.Clear();
                 lastOvertimeNight = null;
@@ -3724,6 +3794,7 @@ namespace Oxide.Plugins
             durabilityPlayers.Clear();
             moodCalmPlayers.Clear();
             adrenalinePlayers.Clear();
+            halfStepPlayers.Clear();
             overtimePlayers.Clear();
 
             if (state?.Effects == null) return;
@@ -3740,6 +3811,7 @@ namespace Oxide.Plugins
             durabilityPlayers.Remove(playerId);
             moodCalmPlayers.Remove(playerId);
             adrenalinePlayers.Remove(playerId);
+            halfStepPlayers.Remove(playerId);
             overtimePlayers.Remove(playerId);
 
             if (groups == null) state.Effects.TryGetValue(playerId, out groups);
@@ -3748,6 +3820,7 @@ namespace Oxide.Plugins
             float bestHp = 0f;
             int bestCalmTier = 0;
             AdrenalineCache bestAdrenaline = default;
+            HalfStepCache bestHalfStep = default;
             foreach (var active in groups.Values)
             {
                 if (active == null || active.Remaining <= 0d) continue;
@@ -3771,12 +3844,21 @@ namespace Oxide.Plugins
                         CapPerSec = active.LifestealCapPerSec
                     };
                 }
+                if (active.DamageReductionStand > bestHalfStep.StandReduction && !float.IsNaN(active.DamageReductionStand) && !float.IsInfinity(active.DamageReductionStand))
+                {
+                    bestHalfStep = new HalfStepCache
+                    {
+                        StandReduction = active.DamageReductionStand,
+                        MoveReduction = active.DamageReductionMove
+                    };
+                }
                 if (active.OvertimeShift)
                     overtimePlayers.Add(playerId);
             }
             if (bestHp > 0f) maxHealthOverrides[playerId] = bestHp;
             if (bestCalmTier > 0) moodCalmPlayers[playerId] = bestCalmTier;
             if (bestAdrenaline.Ratio > 0f) adrenalinePlayers[playerId] = bestAdrenaline;
+            if (bestHalfStep.StandReduction > 0f || bestHalfStep.MoveReduction > 0f) halfStepPlayers[playerId] = bestHalfStep;
         }
 
         private static int CompareEffectPriority(int strength, int quality, ActiveDrug current)
@@ -3819,6 +3901,8 @@ namespace Oxide.Plugins
                     case "lifesteal_cap_per_sec": active.LifestealCapPerSec = ef.NumericValue; break;
                     case "lifesteal_calories_per_5s": active.LifestealCaloriesPer5s = ef.NumericValue; break;
                     case "lifesteal_hydration_per_5s": active.LifestealHydrationPer5s = ef.NumericValue; break;
+                    case "damage_reduction_stand": active.DamageReductionStand = ef.NumericValue; break;
+                    case "damage_reduction_move": active.DamageReductionMove = ef.NumericValue; break;
                     default: return null;
                 }
             }
@@ -4203,6 +4287,7 @@ namespace Oxide.Plugins
                 : L(player, "time.minutes", (sec / 60f).ToString("0.#", numbers));
             var facts = new List<string>();
             float lsRatio = 0f, lsCap = 0f, lsCal = 0f, lsHyd = 0f;
+            float hsStand = 0f, hsMove = 0f;
             foreach (var ef in drug.Effects)
             {
                 switch (ef.EffectKind)
@@ -4218,6 +4303,8 @@ namespace Oxide.Plugins
                     case "lifesteal_cap_per_sec": lsCap = ef.NumericValue; break;
                     case "lifesteal_calories_per_5s": lsCal = ef.NumericValue; break;
                     case "lifesteal_hydration_per_5s": lsHyd = ef.NumericValue; break;
+                    case "damage_reduction_stand": hsStand = ef.NumericValue; break;
+                    case "damage_reduction_move": hsMove = ef.NumericValue; break;
                     case "overtime_shift":
                         facts.Add(L(player, "facts.overtime_brew",
                             config.Settings.OvertimeNightGatherSpeedMultiplier.ToString("0.#", numbers),
@@ -4233,6 +4320,12 @@ namespace Oxide.Plugins
                     lsCap.ToString("0.#", numbers),
                     lsCal.ToString("0.#", numbers),
                     lsHyd.ToString("0.#", numbers)));
+            }
+            if (hsStand > 0f || hsMove > 0f)
+            {
+                facts.Add(L(player, "facts.half_step",
+                    (hsStand * 100f).ToString("0.#", numbers),
+                    (hsMove * 100f).ToString("0.#", numbers)));
             }
             facts.Add(L(player, "facts.duration", duration));
             return string.Join(L(player, "facts.sep"), facts);
@@ -4650,6 +4743,60 @@ namespace Oxide.Plugins
             adrenalinePendingTargets.Clear();
         }
 
+        // --- Half-Step Smile (Stand-Still Damage Reduction + Laugh Easter Egg) ---
+
+        private void ApplyHalfStepDamageReduction(BasePlayer victim, HitInfo hit)
+        {
+            if (halfStepPlayers.Count == 0 || victim == null || hit?.damageTypes == null) return;
+            if (!halfStepPlayers.TryGetValue(victim.userID, out var cache)) return;
+
+            bool isSuicide = hit.damageTypes.Has(Rust.DamageType.Suicide) ||
+                respawnInProgress.Contains(victim.userID) || state.PendingRespawns.ContainsKey(victim.userID);
+            if (isSuicide) return;
+
+            float maxStandSpeed = Math.Max(0.05f, config.Settings.HalfStepStandMaxSpeed);
+            bool broken = victim.isMounted || victim.IsSwimming() || !victim.IsOnGround() || victim.estimatedSpeed2D > maxStandSpeed;
+            float reduction = Mathf.Clamp(broken ? cache.MoveReduction : cache.StandReduction, 0f, 0.90f);
+            if (reduction <= 0.0001f) return;
+
+            float mult = 1f - reduction;
+            hit.damageTypes.Scale(Rust.DamageType.Bullet, mult);
+            hit.damageTypes.Scale(Rust.DamageType.Arrow, mult);
+            hit.damageTypes.Scale(Rust.DamageType.Slash, mult);
+            hit.damageTypes.Scale(Rust.DamageType.Blunt, mult);
+            hit.damageTypes.Scale(Rust.DamageType.Stab, mult);
+            hit.damageTypes.Scale(Rust.DamageType.Bite, mult);
+            hit.damageTypes.Scale(Rust.DamageType.Explosion, mult);
+            if (hit.Initiator != null)
+                hit.damageTypes.Scale(Rust.DamageType.Heat, mult);
+        }
+
+        private void OnPlayerChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel)
+        {
+            if (!ready || halfStepPlayers.Count == 0 || player == null || player.IsNpc || !player.IsConnected || string.IsNullOrEmpty(message))
+                return;
+            if (message[0] == '/' || !halfStepPlayers.ContainsKey(player.userID))
+                return;
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (halfStepLaughCooldownUntil.TryGetValue(player.userID, out double until) && now < until)
+                return;
+            if (!HalfStepLaughRegex.IsMatch(message))
+                return;
+
+            halfStepLaughCooldownUntil[player.userID] = now + Math.Max(1f, config.Settings.HalfStepLaughCooldownSeconds);
+            int pick = UnityEngine.Random.Range(1, 4);
+            string key = "half_step.laugh." + pick;
+            ulong uid = player.userID;
+            NextTick(() =>
+            {
+                if (!ready) return;
+                BasePlayer target = BasePlayer.FindByID(uid);
+                if (target != null && target.IsConnected)
+                    Notice(target, L(target, key));
+            });
+        }
+
         private static void ApplyOvertimeNightWarmth(BasePlayer player)
         {
             if (player?.metabolism == null || player.IsDead()) return;
@@ -4896,6 +5043,12 @@ namespace Oxide.Plugins
                 summary = L(player, "adrenaline.row",
                     (active.LifestealRatio * 100f).ToString("0.#", numbers),
                     active.LifestealCapPerSec.ToString("0.#", numbers));
+            }
+            if (active.GroupId == "half_step" && (active.DamageReductionStand > 0f || active.DamageReductionMove > 0f))
+            {
+                summary = L(player, "half_step.row",
+                    (active.DamageReductionStand * 100f).ToString("0.#", numbers),
+                    (active.DamageReductionMove * 100f).ToString("0.#", numbers));
             }
             if (active.GroupId == "overtime_shift")
             {
@@ -7442,6 +7595,10 @@ namespace Oxide.Plugins
                         return true;
                 }
 
+                // Half-Step Smile (stand-still combat damage reduction, reduced while moving/mounted)
+                if (halfStepPlayers.Count > 0)
+                    ApplyHalfStepDamageReduction(victim, hit);
+
                 // Contextual one-shot starter blue pill hint on first real combat hit
                 if (pendingCombatHintPlayers.Count > 0)
                     TrySendCombatBlueSampleHint(victim, hit);
@@ -8338,6 +8495,15 @@ namespace Oxide.Plugins
                         adrenalineWindowStart.Remove(uid);
                         adrenalineWindowHealed.Remove(uid);
                     }
+                }
+            }
+            if (halfStepLaughCooldownUntil.Count > 0)
+            {
+                double nowDouble = Time.realtimeSinceStartupAsDouble;
+                foreach (ulong uid in halfStepLaughCooldownUntil.Keys.ToArray())
+                {
+                    if (!halfStepPlayers.ContainsKey(uid) && nowDouble >= halfStepLaughCooldownUntil[uid])
+                        halfStepLaughCooldownUntil.Remove(uid);
                 }
             }
         }

@@ -52,7 +52,9 @@
     ],
     "starter_sample_enabled": true,
     "starter_sample_lsd_id": "night_vision.q1",
-    "starter_sample_blue_id": "blue_small.q1"
+    "starter_sample_blue_id": "blue_small.q1",
+    "half_step_stand_max_speed": 0.35,
+    "half_step_laugh_cooldown_seconds": 30.0
   },
   "items": [
     {
@@ -846,6 +848,54 @@
       "icon_key": "zao.adrenaline.q4",
       "description_key": "adrenaline.q4.description",
       "menu_family": "adrenaline"
+    },
+    {
+      "item_id": "half_step.q1",
+      "display_name": "粗制含笑半步癫",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000061,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.half_step.q1",
+      "description_key": "half_step.q1.description",
+      "menu_family": "half_step"
+    },
+    {
+      "item_id": "half_step.q2",
+      "display_name": "标准含笑半步癫",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000062,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.half_step.q2",
+      "description_key": "half_step.q2.description",
+      "menu_family": "half_step"
+    },
+    {
+      "item_id": "half_step.q3",
+      "display_name": "精制含笑半步癫",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000063,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.half_step.q3",
+      "description_key": "half_step.q3.description",
+      "menu_family": "half_step"
+    },
+    {
+      "item_id": "half_step.q4",
+      "display_name": "至纯含笑半步癫",
+      "identity_kind": "custom",
+      "native_shortname": "radiationresisttea",
+      "skin_id": 9100000000000000064,
+      "stack_limit": 2000,
+      "material_grade": 0,
+      "icon_key": "zao.half_step.q4",
+      "description_key": "half_step.q4.description",
+      "menu_family": "half_step"
     }
   ],
   "drugs": [
@@ -1218,6 +1268,46 @@
       "duration_seconds": 3600,
       "ui_profile_id": "adrenaline",
       "source_policy": "normal"
+    },
+    {
+      "drug_id": "half_step.q1",
+      "item_id": "half_step.q1",
+      "group_id": "half_step",
+      "strength_rank": 1,
+      "quality_rank": 1,
+      "duration_seconds": 900,
+      "ui_profile_id": "half_step",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "half_step.q2",
+      "item_id": "half_step.q2",
+      "group_id": "half_step",
+      "strength_rank": 1,
+      "quality_rank": 2,
+      "duration_seconds": 1800,
+      "ui_profile_id": "half_step",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "half_step.q3",
+      "item_id": "half_step.q3",
+      "group_id": "half_step",
+      "strength_rank": 1,
+      "quality_rank": 3,
+      "duration_seconds": 2700,
+      "ui_profile_id": "half_step",
+      "source_policy": "normal"
+    },
+    {
+      "drug_id": "half_step.q4",
+      "item_id": "half_step.q4",
+      "group_id": "half_step",
+      "strength_rank": 1,
+      "quality_rank": 4,
+      "duration_seconds": 3600,
+      "ui_profile_id": "half_step",
+      "source_policy": "normal"
     }
   ],
   "drug_effects": [
@@ -1570,6 +1660,62 @@
       "effect_kind": "lifesteal_hydration_per_5s",
       "numeric_value": 3.0,
       "mode": "per_5s"
+    },
+    {
+      "effect_id": "half_step.q1.stand",
+      "drug_id": "half_step.q1",
+      "effect_kind": "damage_reduction_stand",
+      "numeric_value": 0.15,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q1.move",
+      "drug_id": "half_step.q1",
+      "effect_kind": "damage_reduction_move",
+      "numeric_value": 0.05,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q2.stand",
+      "drug_id": "half_step.q2",
+      "effect_kind": "damage_reduction_stand",
+      "numeric_value": 0.22,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q2.move",
+      "drug_id": "half_step.q2",
+      "effect_kind": "damage_reduction_move",
+      "numeric_value": 0.08,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q3.stand",
+      "drug_id": "half_step.q3",
+      "effect_kind": "damage_reduction_stand",
+      "numeric_value": 0.3,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q3.move",
+      "drug_id": "half_step.q3",
+      "effect_kind": "damage_reduction_move",
+      "numeric_value": 0.1,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q4.stand",
+      "drug_id": "half_step.q4",
+      "effect_kind": "damage_reduction_stand",
+      "numeric_value": 0.4,
+      "mode": "fraction"
+    },
+    {
+      "effect_id": "half_step.q4.move",
+      "drug_id": "half_step.q4",
+      "effect_kind": "damage_reduction_move",
+      "numeric_value": 0.15,
+      "mode": "fraction"
     }
   ],
   "recipes": [
@@ -1806,6 +1952,26 @@
     {
       "recipe_id": "adrenaline.q4",
       "output_item_id": "adrenaline.q4",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "half_step.q1",
+      "output_item_id": "half_step.q1",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "half_step.q2",
+      "output_item_id": "half_step.q2",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "half_step.q3",
+      "output_item_id": "half_step.q3",
+      "output_count": 1
+    },
+    {
+      "recipe_id": "half_step.q4",
+      "output_item_id": "half_step.q4",
       "output_count": 1
     }
   ],
@@ -2584,6 +2750,81 @@
       "recipe_id": "adrenaline.q4",
       "input_item_id": "neural_catalyst",
       "amount": 2
+    },
+    {
+      "recipe_id": "half_step.q1",
+      "input_item_id": "plant_base.q1",
+      "amount": 4
+    },
+    {
+      "recipe_id": "half_step.q1",
+      "input_item_id": "mineral_powder",
+      "amount": 4
+    },
+    {
+      "recipe_id": "half_step.q1",
+      "input_item_id": "metal.refined",
+      "amount": 10
+    },
+    {
+      "recipe_id": "half_step.q2",
+      "input_item_id": "plant_base.q2",
+      "amount": 6
+    },
+    {
+      "recipe_id": "half_step.q2",
+      "input_item_id": "mineral_powder",
+      "amount": 8
+    },
+    {
+      "recipe_id": "half_step.q2",
+      "input_item_id": "blue_algae",
+      "amount": 1
+    },
+    {
+      "recipe_id": "half_step.q2",
+      "input_item_id": "metal.refined",
+      "amount": 25
+    },
+    {
+      "recipe_id": "half_step.q3",
+      "input_item_id": "plant_base.q3",
+      "amount": 10
+    },
+    {
+      "recipe_id": "half_step.q3",
+      "input_item_id": "mineral_powder",
+      "amount": 14
+    },
+    {
+      "recipe_id": "half_step.q3",
+      "input_item_id": "blue_algae",
+      "amount": 2
+    },
+    {
+      "recipe_id": "half_step.q3",
+      "input_item_id": "neural_catalyst",
+      "amount": 1
+    },
+    {
+      "recipe_id": "half_step.q4",
+      "input_item_id": "plant_base.q4",
+      "amount": 16
+    },
+    {
+      "recipe_id": "half_step.q4",
+      "input_item_id": "mineral_powder",
+      "amount": 24
+    },
+    {
+      "recipe_id": "half_step.q4",
+      "input_item_id": "strong_heart",
+      "amount": 1
+    },
+    {
+      "recipe_id": "half_step.q4",
+      "input_item_id": "neural_catalyst",
+      "amount": 2
     }
   ],
   "buff_ui_profiles": [
@@ -2650,6 +2891,14 @@
       "cancel_title_key": "",
       "cancel_body_key": "",
       "summary_key": "adrenaline.summary"
+    },
+    {
+      "profile_id": "half_step",
+      "allow_cancel": true,
+      "confirm_cancel": false,
+      "cancel_title_key": "",
+      "cancel_body_key": "",
+      "summary_key": "half_step.summary"
     }
   ],
   "buff_reminders": [
@@ -2724,6 +2973,18 @@
       "profile_id": "adrenaline",
       "seconds_before_end": 15,
       "message_key": "adrenaline.warning15"
+    },
+    {
+      "reminder_id": "half_step.60",
+      "profile_id": "half_step",
+      "seconds_before_end": 60,
+      "message_key": "half_step.warning60"
+    },
+    {
+      "reminder_id": "half_step.15",
+      "profile_id": "half_step",
+      "seconds_before_end": 15,
+      "message_key": "half_step.warning15"
     }
   ],
   "messages": {
@@ -2824,7 +3085,14 @@
     "adrenaline.q4.description": "心跳飙到每分钟两百四 站在火力网里对射反而越打越满血——就是胃和膀胱都在疯狂报警",
     "adrenaline.summary": "战斗吸血（加速消耗食水）",
     "adrenaline.warning60": "{drug_name} 还有 60 秒退劲，记得找掩体补血补水。",
-    "adrenaline.warning15": "{drug_name} 仅剩 15 秒！"
+    "adrenaline.warning15": "{drug_name} 仅剩 15 秒！",
+    "half_step.q1.description": "居家旅行站桩必备 只要管住腿别乱跑 子弹打在身上只算挠痒痒",
+    "half_step.q2.description": "唐伯虎看了都说离谱 蹲在油井楼梯口架枪硬吃一梭子——唯一要求是千万别挪步喵",
+    "half_step.q3.description": "友爱部严选面瘫定身丸 双脚钉死在地上就硬如高金墙 跑起来就只剩一层薄脆糖衣",
+    "half_step.q4.description": "只要我不迈步、不发笑、不上飞机 武装直升机的火箭弹砸脸上本喵也能板着脸接住",
+    "half_step.summary": "站桩高额减伤（移动/载具破功）",
+    "half_step.warning60": "{drug_name} 还有 60 秒消退，准备松开脚底板找掩体。",
+    "half_step.warning15": "{drug_name} 仅剩 15 秒，马上变脆！"
   },
   "material_sources": [
     {
