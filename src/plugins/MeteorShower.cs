@@ -2205,9 +2205,10 @@ namespace Oxide.Plugins
         {
             if (c4?.net == null || node == null) return;
 
-            // Zero out per-instance damage so meteor C4 never hurts players, vehicles, or bases
+            // Zero out per-instance damage so meteor C4 never hurts players, vehicles, or bases.
+            // Use EnableSaving(false) on already-spawned C4 so BaseEntity.saveList removes it cleanly.
             c4.damageTypes?.Clear();
-            c4.enableSaving = false;
+            c4.EnableSaving(false);
 
             BasePlayer owner = c4.creatorEntity as BasePlayer;
             ulong ownerId = owner != null && !owner.IsNpc ? owner.userID : 0UL;
