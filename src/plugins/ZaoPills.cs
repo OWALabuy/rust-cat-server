@@ -1412,6 +1412,11 @@ namespace Oxide.Plugins
                 "rock", "stonehatchet", "stone.pickaxe", "hatchet", "pickaxe",
                 "axe.salvaged", "icepick.salvaged", "chainsaw", "jackhammer", "hammer.salvaged"
             };
+
+            // Starter sample pills & contextual one-shot usage hints
+            [JsonProperty("starter_sample_enabled")] public bool StarterSampleEnabled = true;
+            [JsonProperty("starter_sample_lsd_id")] public string StarterSampleLsdId = "night_vision.q1";
+            [JsonProperty("starter_sample_blue_id")] public string StarterSampleBlueId = "blue_small.q1";
         }
 
         private sealed class ItemDef
@@ -1616,6 +1621,9 @@ namespace Oxide.Plugins
             public HashSet<ulong> SettledLoot = new HashSet<ulong>();
             public HashSet<ulong> SettledCatalystCrates = new HashSet<ulong>();
             public HashSet<ulong> GuidedPlayers = new HashSet<ulong>();
+            public HashSet<ulong> StarterSamplesGranted = new HashSet<ulong>();
+            public HashSet<ulong> NightLsdHinted = new HashSet<ulong>();
+            public HashSet<ulong> CombatBlueHinted = new HashSet<ulong>();
             public Dictionary<ulong, CorpseSource> CorpseSources = new Dictionary<ulong, CorpseSource>();
             public long ReloadHealthSavedAtUnix;
             public Dictionary<ulong, float> ReloadSavedHealth = new Dictionary<ulong, float>();
@@ -1753,6 +1761,8 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, string> heartRescueLastItemId = new Dictionary<ulong, string>();
         private readonly HashSet<ulong> heartRescueFailedWhileWounded = new HashSet<ulong>();
         private readonly Dictionary<ulong, int> heartRescueCooldownNotifiedFrame = new Dictionary<ulong, int>();
+        private readonly HashSet<ulong> pendingNightHintPlayers = new HashSet<ulong>();
+        private readonly HashSet<ulong> pendingCombatHintPlayers = new HashSet<ulong>();
 
         // Timers & environment reference
         private EnvSync envSync;
@@ -2451,6 +2461,9 @@ namespace Oxide.Plugins
             if (state.SettledLoot == null) state.SettledLoot = new HashSet<ulong>();
             if (state.SettledCatalystCrates == null) state.SettledCatalystCrates = new HashSet<ulong>();
             if (state.GuidedPlayers == null) state.GuidedPlayers = new HashSet<ulong>();
+            if (state.StarterSamplesGranted == null) state.StarterSamplesGranted = new HashSet<ulong>();
+            if (state.NightLsdHinted == null) state.NightLsdHinted = new HashSet<ulong>();
+            if (state.CombatBlueHinted == null) state.CombatBlueHinted = new HashSet<ulong>();
             if (state.CorpseSources == null) state.CorpseSources = new Dictionary<ulong, CorpseSource>();
             if (state.ReloadSavedHealth == null) state.ReloadSavedHealth = new Dictionary<ulong, float>();
         }
@@ -3335,6 +3348,7 @@ namespace Oxide.Plugins
             RenderSmokingUi(player);
             HandleRespawnOnConnect(player);
             TryDeliverPendingCatalyst(player);
+            SyncStarterHintTrackers(player.userID);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -3356,6 +3370,8 @@ namespace Oxide.Plugins
             effectOnlineClocks.Remove(uid);
             effectOpenPanels.Remove(uid);
             effectCancelRequests.Remove(uid);
+            pendingNightHintPlayers.Remove(uid);
+            pendingCombatHintPlayers.Remove(uid);
             effectRenderedRows.Remove(uid);
             effectVisionShown.Remove(uid);
             effectButtonShown.Remove(uid);
@@ -3407,7 +3423,145 @@ namespace Oxide.Plugins
                 if (HasEffectiveClearVision(player.userID))
                     SendPlayerEnvironment(player, true);
                 UpdateActiveItemTrackers(player, player.GetActiveItem());
+                TryGrantStarterSamples(player);
             });
+        }
+
+        private void SyncStarterHintTrackers(ulong uid)
+        {
+            if (!ready || config?.Settings == null || !config.Settings.StarterSampleEnabled || state == null)
+            {
+                pendingNightHintPlayers.Remove(uid);
+                pendingCombatHintPlayers.Remove(uid);
+                return;
+            }
+
+            if (state.StarterSamplesGranted.Contains(uid))
+            {
+                if (!state.NightLsdHinted.Contains(uid)) pendingNightHintPlayers.Add(uid);
+                else pendingNightHintPlayers.Remove(uid);
+
+                if (!state.CombatBlueHinted.Contains(uid)) pendingCombatHintPlayers.Add(uid);
+                else pendingCombatHintPlayers.Remove(uid);
+            }
+            else
+            {
+                pendingNightHintPlayers.Remove(uid);
+                pendingCombatHintPlayers.Remove(uid);
+            }
+        }
+
+        private void TryGrantStarterSamples(BasePlayer player)
+        {
+            if (!ready || stateLoadFailed || config?.Settings == null || !config.Settings.StarterSampleEnabled) return;
+            if (player == null || player.IsNpc || !player.IsConnected || player.IsDead() || !player.userID.IsSteamId()) return;
+            if (state.StarterSamplesGranted.Contains(player.userID))
+            {
+                SyncStarterHintTrackers(player.userID);
+                return;
+            }
+
+            state.StarterSamplesGranted.Add(player.userID);
+            stateDirty = true;
+
+            if (!string.IsNullOrEmpty(config.Settings.StarterSampleLsdId) && itemsById.ContainsKey(config.Settings.StarterSampleLsdId))
+            {
+                Item lsd = CreateCustomItem(config.Settings.StarterSampleLsdId, 1, player);
+                if (lsd != null && !player.inventory.GiveItem(lsd))
+                    lsd.Drop(player.GetDropPosition(), player.GetDropVelocity());
+            }
+
+            if (!string.IsNullOrEmpty(config.Settings.StarterSampleBlueId) && itemsById.ContainsKey(config.Settings.StarterSampleBlueId))
+            {
+                Item blue = CreateCustomItem(config.Settings.StarterSampleBlueId, 1, player);
+                if (blue != null && !player.inventory.GiveItem(blue))
+                    blue.Drop(player.GetDropPosition(), player.GetDropVelocity());
+            }
+
+            SyncStarterHintTrackers(player.userID);
+        }
+
+        private bool PlayerCarriesCustomItem(BasePlayer player, string itemId)
+        {
+            if (player?.inventory == null || string.IsNullOrEmpty(itemId)) return false;
+            var containers = new[] { player.inventory.containerMain, player.inventory.containerBelt };
+            for (int c = 0; c < containers.Length; c++)
+            {
+                var list = containers[c]?.itemList;
+                if (list == null) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (MatchesItem(list[i], itemId)) return true;
+                }
+            }
+            return false;
+        }
+
+        private void CheckPendingNightSampleHints()
+        {
+            if (pendingNightHintPlayers.Count == 0 || !IsServerNight()) return;
+            string lsdId = config?.Settings?.StarterSampleLsdId;
+            if (string.IsNullOrEmpty(lsdId)) return;
+
+            foreach (ulong uid in pendingNightHintPlayers.ToArray())
+            {
+                BasePlayer p = BasePlayer.FindByID(uid);
+                if (p == null || !p.IsConnected || p.IsDead()) continue;
+
+                if (visionPlayers.ContainsKey(uid))
+                {
+                    state.NightLsdHinted.Add(uid);
+                    pendingNightHintPlayers.Remove(uid);
+                    stateDirty = true;
+                    continue;
+                }
+
+                if (!PlayerCarriesCustomItem(p, lsdId)) continue;
+
+                state.NightLsdHinted.Add(uid);
+                pendingNightHintPlayers.Remove(uid);
+                stateDirty = true;
+
+                string code = lang.GetLanguage(p.UserIDString) ?? "en";
+                if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+                    p.ChatMessage("<color=#7EC8E3>[吃枣药丸]</color> 天黑看不清？打开背包点击「粗制LSD」喝下即可夜视，夜晚采集还有 5 倍倍率。");
+                else if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+                    p.ChatMessage("<color=#7EC8E3>[ZaoPills]</color> Темно? Откройте инвентарь и выпейте «Грубый ЛСД» для ночного зрения — ночью сбор 5x.");
+                else
+                    p.ChatMessage("<color=#7EC8E3>[ZaoPills]</color> Too dark? Open inventory and drink your starter Crude LSD for instant night vision (night gather is 5x).");
+            }
+        }
+
+        private void TrySendCombatBlueSampleHint(BasePlayer victim, HitInfo hit)
+        {
+            if (pendingCombatHintPlayers.Count == 0 || victim == null || hit == null) return;
+            ulong uid = victim.userID;
+            if (!pendingCombatHintPlayers.Contains(uid)) return;
+            if (hit.Initiator == null || hit.Initiator == victim) return;
+            if (hit.damageTypes == null || hit.damageTypes.Total() < 1f) return;
+
+            if (maxHealthOverrides.ContainsKey(uid))
+            {
+                state.CombatBlueHinted.Add(uid);
+                pendingCombatHintPlayers.Remove(uid);
+                stateDirty = true;
+                return;
+            }
+
+            string blueId = config?.Settings?.StarterSampleBlueId;
+            if (string.IsNullOrEmpty(blueId) || !PlayerCarriesCustomItem(victim, blueId)) return;
+
+            state.CombatBlueHinted.Add(uid);
+            pendingCombatHintPlayers.Remove(uid);
+            stateDirty = true;
+
+            string code = lang.GetLanguage(victim.UserIDString) ?? "en";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+                victim.ChatMessage("<color=#7EC8E3>[吃枣药丸]</color> 战斗前可打开背包点击「粗制蓝色小药丸」喝下临时加血上限；超市/加油站门口的巨型白羽鸡适合新手练手。");
+            else if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+                victim.ChatMessage("<color=#7EC8E3>[ZaoPills]</color> Выпейте «Грубую синюю пилюлю» из инвентаря для временного запаса HP; для разминки попробуйте гигантского бройлера у супермаркета.");
+            else
+                victim.ChatMessage("<color=#7EC8E3>[ZaoPills]</color> Tip: drink your starter Crude Small Blue Pill in inventory to boost Max HP before fights—try the giant Broiler at Supermarket/Gas Station.");
         }
 
         private void OnPlayerWound(BasePlayer player, HitInfo source)
@@ -7006,6 +7160,10 @@ namespace Oxide.Plugins
                     if (hadDamage && hit.damageTypes.Total() <= 0f)
                         return true;
                 }
+
+                // Contextual one-shot starter blue pill hint on first real combat hit
+                if (pendingCombatHintPlayers.Count > 0)
+                    TrySendCombatBlueSampleHint(victim, hit);
                 return null;
             }
 
@@ -7806,6 +7964,7 @@ namespace Oxide.Plugins
         private void TickRetries()
         {
             if (!ready) return;
+            CheckPendingNightSampleHints();
             if (state.PendingRespawnRefunds.Count > 0)
             {
                 foreach (ulong uid in state.PendingRespawnRefunds.Keys.ToArray())

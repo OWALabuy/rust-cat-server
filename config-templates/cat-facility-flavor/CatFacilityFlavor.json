@@ -639,5 +639,17 @@
         "Ru": "Домашний канал 3 Мбит/с забит под завязку. Министерство правды заблаговременно предотвратило поломку системы при очередном обновлении."
       }
     ]
+  },
+  "First join broadcast": {
+    "Enabled": true,
+    "Message": {
+      "TagZh": "友爱部",
+      "TagEn": "Ministry of Love",
+      "TagRu": "Министерство любви",
+      "Color": "#E87A90",
+      "Zh": "欢迎新居民 {name} 首次入园！老居民可适度投喂指路，严禁抢占其超市门口白羽鸡。",
+      "En": "Welcome first-time resident {name} to the Facility! Veterans may offer friendly guidance—hands off their Supermarket chicken.",
+      "Ru": "Добро пожаловать новому жителю {name}! Ветеранам разрешена посильная помощь, но бройлера у супермаркета не отбирать."
+    }
   }
 }

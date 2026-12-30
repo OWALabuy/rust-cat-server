@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Newtonsoft.Json;
+using Oxide.Core;
+using Oxide.Core.Libraries.Covalence;
 using Oxide.Core.Plugins;
 using Rust;
 using UnityEngine;
@@ -36,8 +38,29 @@ namespace Oxide.Plugins
             [JsonProperty("Death broadcasts")]
             public DeathBroadcastConfig DeathBroadcast = new DeathBroadcastConfig();
 
+            [JsonProperty("First join broadcast")]
+            public FirstJoinBroadcastConfig FirstJoinBroadcast = new FirstJoinBroadcastConfig();
+
             [JsonProperty("Geek commands")]
             public GeekCommandsConfig GeekCommands = new GeekCommandsConfig();
+        }
+
+        private sealed class FirstJoinBroadcastConfig
+        {
+            [JsonProperty("Enabled")]
+            public bool Enabled = true;
+
+            [JsonProperty("Message")]
+            public QuoteEntry Message = MakeQuote(
+                "友爱部", "Ministry of Love", "Министерство любви", ColorLove,
+                "欢迎新居民 {name} 首次入园！老居民可适度投喂指路，严禁抢占其超市门口白羽鸡。",
+                "Welcome first-time resident {name} to the Facility! Veterans may offer friendly guidance—hands off their Supermarket chicken.",
+                "Добро пожаловать новому жителю {name}! Ветеранам разрешена посильная помощь, но бройлера у супермаркета не отбирать.");
+        }
+
+        private sealed class WelcomedStore
+        {
+            public HashSet<ulong> WelcomedIds = new HashSet<ulong>();
         }
 
         private sealed class QuoteEntry
@@ -588,7 +611,12 @@ namespace Oxide.Plugins
 
         #region Runtime State
 
+        private const string WelcomedDataFile = "CatFacilityFlavor_Welcomed";
+
         private FlavorConfig settings;
+        private WelcomedStore welcomedStore = new WelcomedStore();
+        private bool welcomedLoadFailed;
+        private bool welcomedDirty;
         private readonly Dictionary<ulong, Timer> connectTimers = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, Queue<int>> recentQuotes = new Dictionary<ulong, Queue<int>>();
         private readonly Dictionary<ulong, float> lastQuoteCommandAt = new Dictionary<ulong, float>();
@@ -649,25 +677,166 @@ namespace Oxide.Plugins
                 }
             }
 
+            cfg.FirstJoinBroadcast ??= new FirstJoinBroadcastConfig();
+            if (cfg.FirstJoinBroadcast.Message == null)
+            {
+                cfg.FirstJoinBroadcast.Message = new FirstJoinBroadcastConfig().Message;
+            }
+
             cfg.GeekCommands ??= new GeekCommandsConfig();
             cfg.GeekCommands.CooldownSeconds = Mathf.Clamp(cfg.GeekCommands.CooldownSeconds, 0f, 300f);
             cfg.GeekCommands.SudoEasterEggs ??= new List<SudoEasterEgg>();
         }
 
-        private void Unload()
+        private void OnServerInitialized()
         {
-            foreach (var pair in connectTimers)
+            LoadWelcomedStore();
+        }
+
+        private void OnServerSave()
+        {
+            SaveWelcomedStore();
+        }
+
+        private void LoadWelcomedStore()
+        {
+            welcomedLoadFailed = false;
+            welcomedDirty = false;
+            if (Interface.Oxide.DataFileSystem.ExistsDatafile(WelcomedDataFile))
             {
-                pair.Value?.Destroy();
+                try
+                {
+                    WelcomedStore loaded = Interface.Oxide.DataFileSystem.ReadObject<WelcomedStore>(WelcomedDataFile);
+                    if (loaded == null)
+                    {
+                        welcomedLoadFailed = true;
+                        welcomedStore = new WelcomedStore();
+                        PrintError("CatFacilityFlavor_Welcomed.json deserialized to null; write-back locked to protect original save.");
+                        return;
+                    }
+                    loaded.WelcomedIds ??= new HashSet<ulong>();
+                    welcomedStore = loaded;
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    welcomedLoadFailed = true;
+                    welcomedStore = new WelcomedStore();
+                    PrintError("Failed reading CatFacilityFlavor_Welcomed.json; write-back locked: " + ex.Message);
+                    return;
+                }
             }
 
-            connectTimers.Clear();
-            recentQuotes.Clear();
-            lastQuoteCommandAt.Clear();
-            lastGeekCommandAt.Clear();
-            lastDeathBroadcastAt.Clear();
-            lastMiniDismountAt.Clear();
-            lastDeathIndexByCategory.Clear();
+            // First-time initialization: pre-seed all historical players so veterans are never announced as brand-new.
+            welcomedStore = new WelcomedStore();
+            if (covalence?.Players?.All != null)
+            {
+                foreach (IPlayer ip in covalence.Players.All)
+                {
+                    if (ip != null && ulong.TryParse(ip.Id, out ulong sid) && sid.IsSteamId())
+                    {
+                        welcomedStore.WelcomedIds.Add(sid);
+                    }
+                }
+            }
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (IsRealPlayer(p)) welcomedStore.WelcomedIds.Add(p.userID);
+            }
+            foreach (BasePlayer p in BasePlayer.sleepingPlayerList)
+            {
+                if (IsRealPlayer(p)) welcomedStore.WelcomedIds.Add(p.userID);
+            }
+
+            welcomedDirty = true;
+            SaveWelcomedStore();
+            Puts($"Seeded {welcomedStore.WelcomedIds.Count} existing residents for first-join welcome tracking.");
+        }
+
+        private void SaveWelcomedStore()
+        {
+            if (welcomedLoadFailed || !welcomedDirty || welcomedStore == null)
+            {
+                return;
+            }
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(WelcomedDataFile, welcomedStore);
+                welcomedDirty = false;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Failed saving CatFacilityFlavor_Welcomed.json: " + ex.Message);
+            }
+        }
+
+        private void TryBroadcastFirstJoin(BasePlayer player)
+        {
+            if (!settings.Enabled || settings.FirstJoinBroadcast == null || !settings.FirstJoinBroadcast.Enabled)
+            {
+                return;
+            }
+            if (welcomedLoadFailed || !IsRealPlayer(player) || !player.IsConnected)
+            {
+                return;
+            }
+            if (!welcomedStore.WelcomedIds.Add(player.userID))
+            {
+                return;
+            }
+
+            welcomedDirty = true;
+            SaveWelcomedStore();
+
+            QuoteEntry entry = settings.FirstJoinBroadcast.Message;
+            if (entry == null)
+            {
+                return;
+            }
+
+            string safeName = SanitizeDisplayName(player.displayName);
+            string msgZh = FormatTaggedLine(entry, ClientLang.Zh, safeName);
+            string msgEn = FormatTaggedLine(entry, ClientLang.En, safeName);
+            string msgRu = FormatTaggedLine(entry, ClientLang.Ru, safeName);
+
+            foreach (BasePlayer recipient in BasePlayer.activePlayerList)
+            {
+                if (recipient == null || !recipient.IsConnected || recipient.IsNpc)
+                {
+                    continue;
+                }
+                ClientLang recipientLang = GetClientLang(recipient);
+                string line = recipientLang == ClientLang.Zh
+                    ? msgZh
+                    : (recipientLang == ClientLang.Ru ? msgRu : msgEn);
+                if (!string.IsNullOrEmpty(line))
+                {
+                    SendReply(recipient, line);
+                }
+            }
+        }
+
+        private void Unload()
+        {
+            try
+            {
+                SaveWelcomedStore();
+            }
+            finally
+            {
+                foreach (var pair in connectTimers)
+                {
+                    pair.Value?.Destroy();
+                }
+
+                connectTimers.Clear();
+                recentQuotes.Clear();
+                lastQuoteCommandAt.Clear();
+                lastGeekCommandAt.Clear();
+                lastDeathBroadcastAt.Clear();
+                lastMiniDismountAt.Clear();
+                lastDeathIndexByCategory.Clear();
+            }
         }
 
         #endregion
@@ -737,6 +906,7 @@ namespace Oxide.Plugins
                     return;
                 }
 
+                TryBroadcastFirstJoin(player);
                 SendRandomQuote(player);
             });
         }

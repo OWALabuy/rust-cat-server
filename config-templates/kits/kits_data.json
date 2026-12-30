@@ -2,7 +2,7 @@
   "_kits": {
     "spawn": {
       "Name": "spawn",
-      "Description": "Auto starter kit on first spawn (1/wipe)",
+      "Description": "首次落地自动起步包：蜡烛帽、粗布套、铁工具、猎弓、绷带与睡袋（每档 1 次）",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -13,9 +13,27 @@
       "KitImage": "",
       "MainItems": [
         {
+          "Shortname": "arrow.wooden",
+          "Amount": 30,
+          "Position": 0,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "lowgradefuel",
+          "Amount": 30,
+          "Position": 1,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
           "Shortname": "wood",
           "Amount": 500,
-          "Position": 0,
+          "Position": 2,
           "Condition": 0,
           "MaxCondition": 0,
           "Ammo": 0,
@@ -24,7 +42,7 @@
         {
           "Shortname": "stones",
           "Amount": 300,
-          "Position": 1,
+          "Position": 3,
           "Condition": 0,
           "MaxCondition": 0,
           "Ammo": 0,
@@ -33,9 +51,85 @@
         {
           "Shortname": "cloth",
           "Amount": 100,
+          "Position": 4,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "pumpkin",
+          "Amount": 3,
+          "Position": 5,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ],
+      "WearItems": [
+        {
+          "Shortname": "hat.candle",
+          "Amount": 1,
+          "Position": 0,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "burlap.shirt",
+          "Amount": 1,
+          "Position": 1,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "burlap.trousers",
+          "Amount": 1,
           "Position": 2,
           "Condition": 0,
           "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "burlap.shoes",
+          "Amount": 1,
+          "Position": 3,
+          "Condition": 0,
+          "MaxCondition": 0,
+          "Ammo": 0,
+          "Skin": 0
+        }
+      ],
+      "BeltItems": [
+        {
+          "Shortname": "hatchet",
+          "Amount": 1,
+          "Position": 0,
+          "Condition": 400,
+          "MaxCondition": 400,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "pickaxe",
+          "Amount": 1,
+          "Position": 1,
+          "Condition": 400,
+          "MaxCondition": 400,
+          "Ammo": 0,
+          "Skin": 0
+        },
+        {
+          "Shortname": "bow.hunting",
+          "Amount": 1,
+          "Position": 2,
+          "Condition": 50,
+          "MaxCondition": 50,
           "Ammo": 0,
           "Skin": 0
         },
@@ -49,30 +143,9 @@
           "Skin": 0
         },
         {
-          "Shortname": "pumpkin",
-          "Amount": 3,
+          "Shortname": "sleepingbag",
+          "Amount": 1,
           "Position": 4,
-          "Condition": 0,
-          "MaxCondition": 0,
-          "Ammo": 0,
-          "Skin": 0
-        }
-      ],
-      "WearItems": [],
-      "BeltItems": [
-        {
-          "Shortname": "stonehatchet",
-          "Amount": 1,
-          "Position": 0,
-          "Condition": 100,
-          "MaxCondition": 100,
-          "Ammo": 0,
-          "Skin": 0
-        },
-        {
-          "Shortname": "stone.pickaxe",
-          "Amount": 1,
-          "Position": 1,
           "Condition": 100,
           "MaxCondition": 100,
           "Ammo": 0,
@@ -82,13 +155,13 @@
     },
     "starter": {
       "Name": "starter",
-      "Description": "Starter metal tools, hunting bow & supplies (1/wipe)",
+      "Description": "已合并进首次落地自动包（隐藏保留兼容）",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
       "Cooldown": 0,
       "Cost": 0,
-      "IsHidden": false,
+      "IsHidden": true,
       "CopyPasteFile": "",
       "KitImage": "",
       "MainItems": [
@@ -180,7 +253,7 @@
     },
     "home": {
       "Name": "home",
-      "Description": "2x2 starter base: Tier 1 Workbench, furnace, metal doors & shelves (1/wipe)",
+      "Description": "2x2 精装建家包：领地柜、一级台、小熔炉、双铁门密码锁、床、大箱与木石（每档 1 次）",
       "RequiredPermission": "",
       "MaximumUses": 1,
       "RequiredAuth": 0,
@@ -350,7 +423,7 @@
     },
     "ration": {
       "Name": "ration",
-      "Description": "Ministry of Plenty Rations — 10x Pumpkin (1h CD)",
+      "Description": "富裕部口粮补给：10 个南瓜（每小时 1 次）",
       "RequiredPermission": "",
       "MaximumUses": 0,
       "RequiredAuth": 0,

@@ -57,45 +57,33 @@
             "Ru": "Большой Кот следит за тобой. Мирный PvE для жителей, но не для NPC."
           },
           "QuickBar": {
-            "Zh": "纯 PVE 不抄家  |  死亡不掉装  |  双周清图保留蓝图  |  零氪公益  |  支持 Linux",
-            "En": "Pure PVE  |  Keep Inv  |  Keep BPs on Wipe  |  Zero P2W  |  Linux Ready",
-            "Ru": "Чистый PvE  |  Лут и чертежи остаются  |  Без P2W  |  Linux и Steam Deck"
+            "Zh": "死亡不掉装  |  双周清图保留蓝图  |  零氪公益  |  吃枣药丸  |  支持 Linux",
+            "En": "Keep Inv  |  Keep BPs on Wipe  |  Zero P2W  |  Zao Pills  |  Linux Ready",
+            "Ru": "Лут и чертежи остаются  |  Без P2W  |  Пилюли  |  Linux и Steam Deck"
           },
           "Blocks": [
             {
               "Heading": {
-                "Zh": "第一步：领装备建个家",
-                "En": "Step 1: Grab Gear and Build",
-                "Ru": "Шаг 1: Наборы и дом"
+                "Zh": "萌新起步看板 · 建家与出行",
+                "En": "Quick Start · Base & Travel",
+                "Ru": "Старт · База и перелёты"
               },
               "Body": {
-                "Zh": "首次出生自带石工具和基础材料。输 /kit 再领铁斧铁镐新手包和 2x2 建家包，放好领地柜后输 /sethome 名字 就能设家。",
-                "En": "First spawn gives stone starter tools. Type /kit for metal tools and a 2x2 base kit, then run /sethome <name> on your base.",
-                "Ru": "На первом спавне выдаются каменные инструменты. Через /kit заберите железные инструменты и набор дома 2x2, затем поставьте /sethome home."
+                "Zh": "• 建家：出生已穿蜡烛帽并配铁工具、猎弓、绷带与睡袋；输 /kit home 免费领 2x2 精装房，放柜后 /sethome 设家\n• 出行：/mini 免费招收小飞机（首招送 500 油），/outpost 回前哨站，/tpr 玩家 传队友",
+                "En": "• Base: First spawn equips Candle Hat, metal tools, bow, bandages & bag. Run /kit home for a free 2x2 base, then /sethome\n• Travel: /mini summons a free minicopter (500 fuel first time), /outpost for safezone, /tpr <player>",
+                "Ru": "• База: На старте шапка со свечой, инструменты, лук, бинты и спальник. /kit home даст базу 2x2, затем /sethome\n• Полёт: /mini — бесплатный миникоптер (500 топлива в 1-й раз), /outpost — аванпост, /tpr <игрок>"
               }
             },
             {
               "Heading": {
-                "Zh": "第二步：免费飞小飞机与传送",
-                "En": "Step 2: Free Minicopter and Teleports",
-                "Ru": "Шаг 2: Бесплатный миникоптер и телепорты"
+                "Zh": "萌新起步看板 · 变强与打怪",
+                "En": "Quick Start · Coins, Pills & Combat",
+                "Ru": "Старт · Монеты, пилюли и бой"
               },
               "Body": {
-                "Zh": "随时输 /mini 免费召唤或收回小飞机（首次召唤送 500 油）。去前哨站输 /outpost，去强盗营地输 /bandit，传队友输 /tpr 玩家。",
-                "En": "Use /mini anytime to summon or stow your free minicopter (first summon includes 500 fuel). Use /outpost, /bandit, or /tpr <player> to travel.",
-                "Ru": "Команда /mini вызывает и убирает бесплатный миникоптер (в первый раз сразу с 500 топлива). Для поездок есть /outpost, /bandit и /tpr <игрок>."
-              }
-            },
-            {
-              "Heading": {
-                "Zh": "第三步：一切都在 /menu 总菜单",
-                "En": "Step 3: Everything Lives in /menu",
-                "Ru": "Шаг 3: Всё нужное в /menu"
-              },
-              "Body": {
-                "Zh": "输 /menu 或点右上角按钮就能打开总菜单。商店、签到、订单、技能树、特权和转账都在里面，不用死背命令。有事请进 QQ 群 957294766。",
-                "En": "Type /menu or click the top-right button for shop, dailies, orders, skills, perks, and transfers. No need to memorize commands. QQ Group: 957294766.",
-                "Ru": "Введите /menu или нажмите кнопку справа сверху: там магазин, отметки, заказы, навыки, привилегии и переводы. Группа QQ: 957294766."
+                "Zh": "• 变强：/clearbag 一键卖杂物，/order 接订单，/skill 点技能；吃枣药丸图鉴在背包右上角按钮\n• 打怪：先去超市/加油站找「巨型白羽鸡」（中立，打它才还手，必掉满耐久枪和药丸）\n• 总菜单：商店、签到、特权和转账全在 /menu（右上角按钮）｜ QQ 群：957294766",
+                "En": "• Progress: /clearbag sells clutter, /order for contracts, /skill for perks; Zao Pills codex is at Inventory top-right\n• Combat: Try the giant neutral Broiler at Supermarket/Gas Station—drops a full-durability T1 gun & pill\n• Menu: Shop, dailies, perks & transfers all live in /menu (top-right) | QQ Group: 957294766",
+                "Ru": "• Рост: /clearbag продаёт хлам, /order — заказы, /skill — навыки; пилюли — кнопка справа сверху в инвентаре\n• Бой: Гигантский нейтральный бройлер у супермаркета/заправки — дроп оружия T1 и пилюли\n• Меню: Магазин, отметки, привилегии и переводы в /menu (справа сверху) | QQ: 957294766"
               }
             }
           ],

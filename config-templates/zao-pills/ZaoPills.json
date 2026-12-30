@@ -49,7 +49,10 @@
       "chainsaw",
       "jackhammer",
       "hammer.salvaged"
-    ]
+    ],
+    "starter_sample_enabled": true,
+    "starter_sample_lsd_id": "night_vision.q1",
+    "starter_sample_blue_id": "blue_small.q1"
   },
   "items": [
     {
