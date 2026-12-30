@@ -77,6 +77,13 @@
       "Skin": 910261201,
       "Icon": "server.industrial_recycler",
       "Label": "工业分解机"
+    },
+    {
+      "Shortname": "flare",
+      "Skin": 9200000000000000000,
+      "SkinMax": 9200000000000009999,
+      "Icon": "server.site_beacon",
+      "Label": "场地信标"
     }
   ]
 }

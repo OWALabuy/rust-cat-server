@@ -57,7 +57,7 @@
       "source_sha256": "2fe71888431797a48c17dfda37ce1193a256008ca866cd53a48844c6105a8c35"
     },
     "server.site_beacon": {
-      "method": "cat_icons_pack_v2_art_only",
+      "method": "cat_icons_pack_v2",
       "source_sha256": "93422c27e65ade898b1bbeb8076ccca263b43b256869d74841d0b1182a7cad00"
     }
   },
@@ -152,6 +152,13 @@
       "skin": "910261201",
       "sha256": "2fe71888431797a48c17dfda37ce1193a256008ca866cd53a48844c6105a8c35",
       "bytes": 75722
+    },
+    {
+      "icon_key": "server.site_beacon",
+      "shortname": "flare",
+      "skin": "9200000000000000000-9200000000000009999",
+      "sha256": "93422c27e65ade898b1bbeb8076ccca263b43b256869d74841d0b1182a7cad00",
+      "bytes": 64002
     }
   ]
 }

@@ -11,7 +11,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("ServerItemIcons", "OWALabuy", "1.0.0")]
+    [Info("ServerItemIcons", "OWALabuy", "1.1.0")]
     [Description("Local artwork for explicitly registered custom items; reuses ImageLibrary and changes only icon CRCs.")]
     public class ServerItemIcons : RustPlugin
     {
@@ -24,6 +24,7 @@ namespace Oxide.Plugins
         private const float RefreshIntervalSeconds = 0.05f;
         private const float ImportTimeoutSeconds = 60f;
         private const ulong ZaoPillsSkinFloor = 9100000000000000001UL;
+        private const ulong ZaoPillsSkinCeiling = 9199999999999999999UL;
 
         private static readonly Regex IconNameRegex = new Regex("^[a-zA-Z0-9_.-]+$", RegexOptions.Compiled);
         private static readonly byte[] PngSignature = { 137, 80, 78, 71, 13, 10, 26, 10 };
@@ -34,8 +35,18 @@ namespace Oxide.Plugins
         {
             public string Shortname;
             public ulong Skin;
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public ulong SkinMax;
             public string Icon;
             public string Label;
+        }
+
+        private sealed class SkinRange
+        {
+            public string Shortname;
+            public ulong MinSkin;
+            public ulong MaxSkin;
+            public uint Crc;
         }
 
         private sealed class Settings
@@ -54,6 +65,8 @@ namespace Oxide.Plugins
         private Dictionary<string, Dictionary<ulong, uint>> icons =
             new Dictionary<string, Dictionary<ulong, uint>>(StringComparer.Ordinal);
         private HashSet<ulong> knownSkins = new HashSet<ulong>();
+        private List<SkinRange> skinRanges = new List<SkinRange>();
+        private bool HasAnyBindings => knownSkins.Count > 0 || skinRanges.Count > 0;
 
         private Timer importTimeoutTimer;
         private Timer refreshTimer;
@@ -70,6 +83,9 @@ namespace Oxide.Plugins
             Config.WriteObject(new Settings(), true);
         }
 
+        private static bool OverlapsZaoPillsRange(ulong minSkin, ulong maxSkin) =>
+            minSkin <= ZaoPillsSkinCeiling && maxSkin >= ZaoPillsSkinFloor;
+
         protected override void LoadConfig()
         {
             base.LoadConfig();
@@ -82,24 +98,50 @@ namespace Oxide.Plugins
                 }
 
                 var seen = new HashSet<string>(StringComparer.Ordinal);
+                var rangesByShortname = new Dictionary<string, List<KeyValuePair<ulong, ulong>>>(StringComparer.Ordinal);
                 for (int i = 0; i < candidate.Bindings.Count; i++)
                 {
                     Binding row = candidate.Bindings[i];
                     if (row == null ||
                         string.IsNullOrEmpty(row.Shortname) ||
                         row.Skin == 0 ||
+                        (row.SkinMax != 0 && row.SkinMax < row.Skin) ||
                         string.IsNullOrEmpty(row.Icon) ||
-                        !IconNameRegex.IsMatch(row.Icon) ||
-                        !seen.Add(row.Shortname + "/" + row.Skin.ToString(CultureInfo.InvariantCulture)))
+                        !IconNameRegex.IsMatch(row.Icon))
                     {
-                        throw new InvalidOperationException("Invalid or duplicate item binding");
+                        throw new InvalidOperationException("Invalid item binding");
                     }
 
-                    // ZaoPills manages its own artwork; never compete for those identities.
-                    if (row.Icon.StartsWith("zao.", StringComparison.Ordinal) || row.Skin >= ZaoPillsSkinFloor)
+                    ulong maxSkin = row.SkinMax > 0 ? row.SkinMax : row.Skin;
+
+                    // ZaoPills manages its own artwork [9100000000000000001, 9199999999999999999]; never compete for those identities.
+                    if (row.Icon.StartsWith("zao.", StringComparison.Ordinal) || OverlapsZaoPillsRange(row.Skin, maxSkin))
                     {
                         throw new InvalidOperationException("ZaoPills identities are managed by ZaoPills");
                     }
+
+                    if (row.SkinMax == 0)
+                    {
+                        if (!seen.Add(row.Shortname + "/" + row.Skin.ToString(CultureInfo.InvariantCulture)))
+                        {
+                            throw new InvalidOperationException("Duplicate item binding");
+                        }
+                    }
+
+                    List<KeyValuePair<ulong, ulong>> existingRanges;
+                    if (!rangesByShortname.TryGetValue(row.Shortname, out existingRanges))
+                    {
+                        existingRanges = new List<KeyValuePair<ulong, ulong>>();
+                        rangesByShortname[row.Shortname] = existingRanges;
+                    }
+                    for (int r = 0; r < existingRanges.Count; r++)
+                    {
+                        if (row.Skin <= existingRanges[r].Value && maxSkin >= existingRanges[r].Key)
+                        {
+                            throw new InvalidOperationException("Overlapping item skin binding for " + row.Shortname);
+                        }
+                    }
+                    existingRanges.Add(new KeyValuePair<ulong, ulong>(row.Skin, maxSkin));
                 }
 
                 settings = candidate;
@@ -302,6 +344,7 @@ namespace Oxide.Plugins
                 var crcByIcon = new Dictionary<string, uint>(StringComparer.Ordinal);
                 var loadedIcons = new Dictionary<string, Dictionary<ulong, uint>>(StringComparer.Ordinal);
                 var loadedSkins = new HashSet<ulong>();
+                var loadedRanges = new List<SkinRange>();
 
                 for (int i = 0; i < rows.Length; i++)
                 {
@@ -319,18 +362,32 @@ namespace Oxide.Plugins
                         crcByIcon[row.Icon] = crc;
                     }
 
-                    Dictionary<ulong, uint> skins;
-                    if (!loadedIcons.TryGetValue(row.Shortname, out skins))
+                    if (row.SkinMax > row.Skin)
                     {
-                        skins = new Dictionary<ulong, uint>();
-                        loadedIcons[row.Shortname] = skins;
+                        loadedRanges.Add(new SkinRange
+                        {
+                            Shortname = row.Shortname,
+                            MinSkin = row.Skin,
+                            MaxSkin = row.SkinMax,
+                            Crc = crc
+                        });
                     }
-                    skins[row.Skin] = crc;
-                    loadedSkins.Add(row.Skin);
+                    else
+                    {
+                        Dictionary<ulong, uint> skins;
+                        if (!loadedIcons.TryGetValue(row.Shortname, out skins))
+                        {
+                            skins = new Dictionary<ulong, uint>();
+                            loadedIcons[row.Shortname] = skins;
+                        }
+                        skins[row.Skin] = crc;
+                        loadedSkins.Add(row.Skin);
+                    }
                 }
 
                 icons = loadedIcons;
                 knownSkins = loadedSkins;
+                skinRanges = loadedRanges;
                 importing = false;
                 BeginWorldRefresh();
             }
@@ -454,7 +511,7 @@ namespace Oxide.Plugins
 
         private void RefreshPlayer(BasePlayer player)
         {
-            if (stopped || !initialized || player?.inventory == null || knownSkins.Count == 0)
+            if (stopped || !initialized || player?.inventory == null || !HasAnyBindings)
             {
                 return;
             }
@@ -528,19 +585,37 @@ namespace Oxide.Plugins
 
         private uint Lookup(string shortname, ulong skin)
         {
-            if (skin == 0 || !knownSkins.Contains(skin) || string.IsNullOrEmpty(shortname))
+            if (skin == 0 || !HasAnyBindings || string.IsNullOrEmpty(shortname))
             {
                 return 0;
             }
 
-            Dictionary<ulong, uint> skins;
-            uint crc;
-            return icons.TryGetValue(shortname, out skins) && skins.TryGetValue(skin, out crc) ? crc : 0;
+            if (knownSkins.Contains(skin))
+            {
+                Dictionary<ulong, uint> skins;
+                uint crc;
+                if (icons.TryGetValue(shortname, out skins) && skins.TryGetValue(skin, out crc))
+                {
+                    return crc;
+                }
+            }
+
+            for (int i = 0; i < skinRanges.Count; i++)
+            {
+                SkinRange range = skinRanges[i];
+                if (skin >= range.MinSkin && skin <= range.MaxSkin &&
+                    string.Equals(range.Shortname, shortname, StringComparison.Ordinal))
+                {
+                    return range.Crc;
+                }
+            }
+
+            return 0;
         }
 
         private bool ApplyIcon(Item item)
         {
-            if (!initialized || item == null || item.skin == 0 || !knownSkins.Contains(item.skin) || item.info == null)
+            if (!initialized || item == null || item.skin == 0 || !HasAnyBindings || item.info == null)
             {
                 return false;
             }
@@ -566,7 +641,7 @@ namespace Oxide.Plugins
         private static void BeforeCanStack(Item __instance, Item item)
         {
             ServerItemIcons plugin = instance;
-            if (plugin == null || !plugin.initialized || plugin.knownSkins.Count == 0)
+            if (plugin == null || !plugin.initialized || !plugin.HasAnyBindings)
             {
                 return;
             }
@@ -589,7 +664,7 @@ namespace Oxide.Plugins
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (stopped || !initialized || player == null || knownSkins.Count == 0)
+            if (stopped || !initialized || player == null || !HasAnyBindings)
             {
                 return;
             }
@@ -599,7 +674,7 @@ namespace Oxide.Plugins
 
         private void OnLootEntity(BasePlayer player, BaseEntity entity)
         {
-            if (stopped || !initialized || entity == null || knownSkins.Count == 0)
+            if (stopped || !initialized || entity == null || !HasAnyBindings)
             {
                 return;
             }
@@ -648,7 +723,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            int loadedCount = 0;
+            int loadedCount = skinRanges.Count;
             foreach (var pair in icons)
             {
                 loadedCount += pair.Value.Count;
