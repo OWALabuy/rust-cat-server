@@ -473,7 +473,7 @@
       "skin_id": 9100000000000000031,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.huazi.q1",
       "description_key": "huazi.q1.description",
       "menu_family": "huazi"
     },
@@ -485,7 +485,7 @@
       "skin_id": 9100000000000000032,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.huazi.q2",
       "description_key": "huazi.q2.description",
       "menu_family": "huazi"
     },
@@ -497,7 +497,7 @@
       "skin_id": 9100000000000000033,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.huazi.q3",
       "description_key": "huazi.q3.description",
       "menu_family": "huazi"
     },
@@ -509,7 +509,7 @@
       "skin_id": 9100000000000000034,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.huazi.q4",
       "description_key": "huazi.q4.description",
       "menu_family": "huazi"
     },
@@ -521,7 +521,7 @@
       "skin_id": 9100000000000000035,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.neural_catalyst",
       "description_key": "neural_catalyst.description",
       "menu_family": ""
     },
@@ -533,7 +533,7 @@
       "skin_id": 9100000000000000036,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.sodium_nitrite",
       "description_key": "sodium_nitrite.description",
       "menu_family": "sodium_nitrite"
     },
@@ -545,7 +545,7 @@
       "skin_id": 9100000000000000037,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.broken_glass",
       "description_key": "broken_glass.description",
       "menu_family": "broken_glass"
     },
@@ -557,7 +557,7 @@
       "skin_id": 9100000000000000038,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.durability.q1",
       "description_key": "durability.q1.description",
       "menu_family": "durability"
     },
@@ -569,7 +569,7 @@
       "skin_id": 9100000000000000039,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.durability.q2",
       "description_key": "durability.q2.description",
       "menu_family": "durability"
     },
@@ -581,7 +581,7 @@
       "skin_id": 9100000000000000040,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.durability.q3",
       "description_key": "durability.q3.description",
       "menu_family": "durability"
     },
@@ -593,7 +593,7 @@
       "skin_id": 9100000000000000041,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.durability.q4",
       "description_key": "durability.q4.description",
       "menu_family": "durability"
     },
@@ -605,7 +605,7 @@
       "skin_id": 9100000000000000042,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.sleep_bag.q1",
       "description_key": "sleep_bag.q1.description",
       "menu_family": "sleep_bag"
     },
@@ -617,7 +617,7 @@
       "skin_id": 9100000000000000043,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.sleep_bag.q2",
       "description_key": "sleep_bag.q2.description",
       "menu_family": "sleep_bag"
     },
@@ -629,7 +629,7 @@
       "skin_id": 9100000000000000044,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.sleep_bag.q3",
       "description_key": "sleep_bag.q3.description",
       "menu_family": "sleep_bag"
     },
@@ -641,7 +641,7 @@
       "skin_id": 9100000000000000045,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.sleep_bag.q4",
       "description_key": "sleep_bag.q4.description",
       "menu_family": "sleep_bag"
     },
@@ -653,7 +653,7 @@
       "skin_id": 9100000000000000046,
       "stack_limit": 1,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.whole_inhale",
       "description_key": "whole_inhale.description",
       "menu_family": "tools"
     },
@@ -665,7 +665,7 @@
       "skin_id": 9100000000000000047,
       "stack_limit": 20,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.sauced_butt",
       "description_key": "sauced_butt.description",
       "menu_family": ""
     },
@@ -701,7 +701,7 @@
       "skin_id": 9100000000000000048,
       "stack_limit": 20,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.heart_rescue.q1",
       "description_key": "heart_rescue.q1.description",
       "menu_family": "heart_rescue"
     },
@@ -713,7 +713,7 @@
       "skin_id": 9100000000000000049,
       "stack_limit": 20,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.heart_rescue.q2",
       "description_key": "heart_rescue.q2.description",
       "menu_family": "heart_rescue"
     },
@@ -725,7 +725,7 @@
       "skin_id": 9100000000000000050,
       "stack_limit": 20,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.heart_rescue.q3",
       "description_key": "heart_rescue.q3.description",
       "menu_family": "heart_rescue"
     },
@@ -737,7 +737,7 @@
       "skin_id": 9100000000000000051,
       "stack_limit": 20,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.heart_rescue.q4",
       "description_key": "heart_rescue.q4.description",
       "menu_family": "heart_rescue"
     },
@@ -749,7 +749,7 @@
       "skin_id": 9100000000000000052,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.prozac.q1",
       "description_key": "prozac.q1.description",
       "menu_family": "prozac"
     },
@@ -761,7 +761,7 @@
       "skin_id": 9100000000000000053,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.prozac.q2",
       "description_key": "prozac.q2.description",
       "menu_family": "prozac"
     },
@@ -773,7 +773,7 @@
       "skin_id": 9100000000000000054,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.prozac.q3",
       "description_key": "prozac.q3.description",
       "menu_family": "prozac"
     },
@@ -785,7 +785,7 @@
       "skin_id": 9100000000000000055,
       "stack_limit": 2000,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.prozac.q4",
       "description_key": "prozac.q4.description",
       "menu_family": "prozac"
     },
@@ -797,7 +797,7 @@
       "skin_id": 9100000000000000056,
       "stack_limit": 20,
       "material_grade": 0,
-      "icon_key": "",
+      "icon_key": "zao.overtime_brew",
       "description_key": "overtime_brew.description",
       "menu_family": "overtime_brew"
     },

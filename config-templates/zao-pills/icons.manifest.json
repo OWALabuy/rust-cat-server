@@ -214,6 +214,142 @@
     "zao.cat_claw": {
       "method": "built_in_image_gen",
       "source_sha256": "28f7a67292eebd65375dca3116d8ec5341629fc261eae102ec9d119fdd171886"
+    },
+    "zao.huazi.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "cbb38bd02bec1b59edaebff446bd4052e0403416a54cf495bae78895bd131269"
+    },
+    "zao.huazi.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "05fcc66fda9b059943d817b58664e02bc4dbdf580d05cff4fba22fc91d174b6a"
+    },
+    "zao.huazi.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "7bb04ec6534a71a3f575f42f06ac18cb9637934569db644bdf3a4df96850e79d"
+    },
+    "zao.huazi.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "13921e74c4181d75c79f3d7ca611012031952aec56072103bacd4f62fa295600"
+    },
+    "zao.neural_catalyst": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "f4b24a7c3192ea9d70b2a6968b57b6ccb68cd07d0005f55238bac94420daff00"
+    },
+    "zao.sodium_nitrite": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "779ca71affb1f79ef28e938bae1d1a9ceb050d7f316823f41f05f0964fce4e5c"
+    },
+    "zao.broken_glass": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "cc83eade2e2c533dc07a206e62754d7b0c1eba1dc71343665f902b2d3c16049b"
+    },
+    "zao.durability.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "3fc76b34d7da2fc602c770c5b541ff7f813b4b86dfb80863e12ccc1565735d20"
+    },
+    "zao.durability.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "2b7bc4c35f9a288f8abb4adb272c856430558e4cc65a511584b1c2a20b9a69ed"
+    },
+    "zao.durability.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "940ede49c6c37f2ccb3c5d86e33e41a8abb533e49c08ebf787bcbec6d3fcd43b"
+    },
+    "zao.durability.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "014b84bf40d9ef1b5825f73b58631b9f157d4d45484f41a37b80f3aaf82bb938"
+    },
+    "zao.sleep_bag.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "37391388b5982fd2f0ca75f8e9bafd8eaada6be921958ac7dc58a673f3c3ccd6"
+    },
+    "zao.sleep_bag.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "408941aecad4bc3a1b4fe35fbc2811e24a0a58290b665a6acbe3ddb8b66a0c5e"
+    },
+    "zao.sleep_bag.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "9d57f098d097b314a072cac587d2d024fe85e19ac4ef1612f0af9ed101af1d27"
+    },
+    "zao.sleep_bag.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "d2a902ceb90f79c76a19d83adb9bd3f0c3fbe7fe410fb7e4b99f8b7ff69eb826"
+    },
+    "zao.whole_inhale": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "8731aeb1be18582ca1bf7c6942ce5f36cb42388116a76385737bd8d0dabd4639"
+    },
+    "zao.sauced_butt": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "1061f27870b4d6850514329d3f458552a63a3edad36c21328ceaa6fa0c348de2"
+    },
+    "zao.heart_rescue.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "66b5784191cc637b49df5cb24ff9509301e2bad37d2162f962dd7c47c9c115f4"
+    },
+    "zao.heart_rescue.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "c1a65cf4fb44ba9cffe3d916f2b3c5608b8ddb8f968cd8932ec7cc485d281d57"
+    },
+    "zao.heart_rescue.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "eaccb14afd6881c2f780b624bf73995beb8c91652269c240880447e733a3f89a"
+    },
+    "zao.heart_rescue.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "21afca4e547b8376da4c4e3a0660a16e9afdd27adbe1a4f35f2d3a4df453b1fd"
+    },
+    "zao.prozac.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "8d7402f5e559cbda09a7004dfd8095069db6bc440dc5421dab015a631bfa8d3d"
+    },
+    "zao.prozac.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "3715e96b868d806e3fd8ce984ba7cb8439c9ec49298c433775c27d9369466666"
+    },
+    "zao.prozac.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "df021ad7fd2665b06eb62d4ce1d9e3bf9a7e241a71bb0954c20a0c4b9ec7e6b8"
+    },
+    "zao.prozac.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "004d02dd8a113c73666ac4044eab4c690688a789d93419992edd1a7c03967ec0"
+    },
+    "zao.overtime_brew": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "2f9742c0563d7dea8bc34647eac121599b622bbd79ee144598d2d0b6bd06bd5b"
+    },
+    "zao.adrenaline.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "507296fcd57e6fa3e6660145a34b056c97bd02fbc46f92d09d47da79e6c0fd24"
+    },
+    "zao.adrenaline.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "196a03497739be83b7e103e3782dfcbddd1d28bea369488949b642916dc905ab"
+    },
+    "zao.adrenaline.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "09b34a3eef4d3852dbba3dd3b6e5950ee2c4b4338e45be05313503ff202613b5"
+    },
+    "zao.adrenaline.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "73154bde9cdfdb7f9e047f21362cdce5a0dee3a344e48150fbd3b02313196e3d"
+    },
+    "zao.half_step.q1": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "5a3259e32431090259e684aabd6da5fe4d5a91019d2db5a15d79efaf253f9094"
+    },
+    "zao.half_step.q2": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "7bae4da85b944d27445bdf683c92d0c500c4402749ebd447e6de535eb9220673"
+    },
+    "zao.half_step.q3": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "2410f5c8154ae433b4225d4de9c80d62e83afb3c1a26ae389841441c81b8eb6e"
+    },
+    "zao.half_step.q4": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "e992fc6784228275180749a7b49a4c4e2f5701866210f3954c287c38746b7c89"
     }
   },
   "items": [
@@ -426,6 +562,244 @@
       "file": "icons/zao.blue_giant.png",
       "sha256": "ad9ac1ccbfaaf4ad83064ccc3690f157aa7d0b1d9e7481b6b318cf1be7552e8e",
       "bytes": 243686
+    },
+    {
+      "item_id": "huazi.q1",
+      "icon_key": "zao.huazi.q1",
+      "file": "icons/zao.huazi.q1.png",
+      "sha256": "cbb38bd02bec1b59edaebff446bd4052e0403416a54cf495bae78895bd131269",
+      "bytes": 213975
+    },
+    {
+      "item_id": "huazi.q2",
+      "icon_key": "zao.huazi.q2",
+      "file": "icons/zao.huazi.q2.png",
+      "sha256": "05fcc66fda9b059943d817b58664e02bc4dbdf580d05cff4fba22fc91d174b6a",
+      "bytes": 200967
+    },
+    {
+      "item_id": "huazi.q3",
+      "icon_key": "zao.huazi.q3",
+      "file": "icons/zao.huazi.q3.png",
+      "sha256": "7bb04ec6534a71a3f575f42f06ac18cb9637934569db644bdf3a4df96850e79d",
+      "bytes": 200788
+    },
+    {
+      "item_id": "huazi.q4",
+      "icon_key": "zao.huazi.q4",
+      "file": "icons/zao.huazi.q4.png",
+      "sha256": "13921e74c4181d75c79f3d7ca611012031952aec56072103bacd4f62fa295600",
+      "bytes": 185607
+    },
+    {
+      "item_id": "neural_catalyst",
+      "icon_key": "zao.neural_catalyst",
+      "file": "icons/zao.neural_catalyst.png",
+      "sha256": "f4b24a7c3192ea9d70b2a6968b57b6ccb68cd07d0005f55238bac94420daff00",
+      "bytes": 165030
+    },
+    {
+      "item_id": "sodium_nitrite",
+      "icon_key": "zao.sodium_nitrite",
+      "file": "icons/zao.sodium_nitrite.png",
+      "sha256": "779ca71affb1f79ef28e938bae1d1a9ceb050d7f316823f41f05f0964fce4e5c",
+      "bytes": 254480
+    },
+    {
+      "item_id": "broken_glass",
+      "icon_key": "zao.broken_glass",
+      "file": "icons/zao.broken_glass.png",
+      "sha256": "cc83eade2e2c533dc07a206e62754d7b0c1eba1dc71343665f902b2d3c16049b",
+      "bytes": 218555
+    },
+    {
+      "item_id": "durability.q1",
+      "icon_key": "zao.durability.q1",
+      "file": "icons/zao.durability.q1.png",
+      "sha256": "3fc76b34d7da2fc602c770c5b541ff7f813b4b86dfb80863e12ccc1565735d20",
+      "bytes": 134920
+    },
+    {
+      "item_id": "durability.q2",
+      "icon_key": "zao.durability.q2",
+      "file": "icons/zao.durability.q2.png",
+      "sha256": "2b7bc4c35f9a288f8abb4adb272c856430558e4cc65a511584b1c2a20b9a69ed",
+      "bytes": 120319
+    },
+    {
+      "item_id": "durability.q3",
+      "icon_key": "zao.durability.q3",
+      "file": "icons/zao.durability.q3.png",
+      "sha256": "940ede49c6c37f2ccb3c5d86e33e41a8abb533e49c08ebf787bcbec6d3fcd43b",
+      "bytes": 113131
+    },
+    {
+      "item_id": "durability.q4",
+      "icon_key": "zao.durability.q4",
+      "file": "icons/zao.durability.q4.png",
+      "sha256": "014b84bf40d9ef1b5825f73b58631b9f157d4d45484f41a37b80f3aaf82bb938",
+      "bytes": 105130
+    },
+    {
+      "item_id": "sleep_bag.q1",
+      "icon_key": "zao.sleep_bag.q1",
+      "file": "icons/zao.sleep_bag.q1.png",
+      "sha256": "37391388b5982fd2f0ca75f8e9bafd8eaada6be921958ac7dc58a673f3c3ccd6",
+      "bytes": 256051
+    },
+    {
+      "item_id": "sleep_bag.q2",
+      "icon_key": "zao.sleep_bag.q2",
+      "file": "icons/zao.sleep_bag.q2.png",
+      "sha256": "408941aecad4bc3a1b4fe35fbc2811e24a0a58290b665a6acbe3ddb8b66a0c5e",
+      "bytes": 253167
+    },
+    {
+      "item_id": "sleep_bag.q3",
+      "icon_key": "zao.sleep_bag.q3",
+      "file": "icons/zao.sleep_bag.q3.png",
+      "sha256": "9d57f098d097b314a072cac587d2d024fe85e19ac4ef1612f0af9ed101af1d27",
+      "bytes": 250052
+    },
+    {
+      "item_id": "sleep_bag.q4",
+      "icon_key": "zao.sleep_bag.q4",
+      "file": "icons/zao.sleep_bag.q4.png",
+      "sha256": "d2a902ceb90f79c76a19d83adb9bd3f0c3fbe7fe410fb7e4b99f8b7ff69eb826",
+      "bytes": 249040
+    },
+    {
+      "item_id": "whole_inhale",
+      "icon_key": "zao.whole_inhale",
+      "file": "icons/zao.whole_inhale.png",
+      "sha256": "8731aeb1be18582ca1bf7c6942ce5f36cb42388116a76385737bd8d0dabd4639",
+      "bytes": 246606
+    },
+    {
+      "item_id": "sauced_butt",
+      "icon_key": "zao.sauced_butt",
+      "file": "icons/zao.sauced_butt.png",
+      "sha256": "1061f27870b4d6850514329d3f458552a63a3edad36c21328ceaa6fa0c348de2",
+      "bytes": 151056
+    },
+    {
+      "item_id": "heart_rescue.q1",
+      "icon_key": "zao.heart_rescue.q1",
+      "file": "icons/zao.heart_rescue.q1.png",
+      "sha256": "66b5784191cc637b49df5cb24ff9509301e2bad37d2162f962dd7c47c9c115f4",
+      "bytes": 228577
+    },
+    {
+      "item_id": "heart_rescue.q2",
+      "icon_key": "zao.heart_rescue.q2",
+      "file": "icons/zao.heart_rescue.q2.png",
+      "sha256": "c1a65cf4fb44ba9cffe3d916f2b3c5608b8ddb8f968cd8932ec7cc485d281d57",
+      "bytes": 206736
+    },
+    {
+      "item_id": "heart_rescue.q3",
+      "icon_key": "zao.heart_rescue.q3",
+      "file": "icons/zao.heart_rescue.q3.png",
+      "sha256": "eaccb14afd6881c2f780b624bf73995beb8c91652269c240880447e733a3f89a",
+      "bytes": 194375
+    },
+    {
+      "item_id": "heart_rescue.q4",
+      "icon_key": "zao.heart_rescue.q4",
+      "file": "icons/zao.heart_rescue.q4.png",
+      "sha256": "21afca4e547b8376da4c4e3a0660a16e9afdd27adbe1a4f35f2d3a4df453b1fd",
+      "bytes": 188286
+    },
+    {
+      "item_id": "prozac.q1",
+      "icon_key": "zao.prozac.q1",
+      "file": "icons/zao.prozac.q1.png",
+      "sha256": "8d7402f5e559cbda09a7004dfd8095069db6bc440dc5421dab015a631bfa8d3d",
+      "bytes": 174417
+    },
+    {
+      "item_id": "prozac.q2",
+      "icon_key": "zao.prozac.q2",
+      "file": "icons/zao.prozac.q2.png",
+      "sha256": "3715e96b868d806e3fd8ce984ba7cb8439c9ec49298c433775c27d9369466666",
+      "bytes": 153215
+    },
+    {
+      "item_id": "prozac.q3",
+      "icon_key": "zao.prozac.q3",
+      "file": "icons/zao.prozac.q3.png",
+      "sha256": "df021ad7fd2665b06eb62d4ce1d9e3bf9a7e241a71bb0954c20a0c4b9ec7e6b8",
+      "bytes": 145433
+    },
+    {
+      "item_id": "prozac.q4",
+      "icon_key": "zao.prozac.q4",
+      "file": "icons/zao.prozac.q4.png",
+      "sha256": "004d02dd8a113c73666ac4044eab4c690688a789d93419992edd1a7c03967ec0",
+      "bytes": 137125
+    },
+    {
+      "item_id": "overtime_brew",
+      "icon_key": "zao.overtime_brew",
+      "file": "icons/zao.overtime_brew.png",
+      "sha256": "2f9742c0563d7dea8bc34647eac121599b622bbd79ee144598d2d0b6bd06bd5b",
+      "bytes": 193635
+    },
+    {
+      "item_id": "adrenaline.q1",
+      "icon_key": "zao.adrenaline.q1",
+      "file": "icons/zao.adrenaline.q1.png",
+      "sha256": "507296fcd57e6fa3e6660145a34b056c97bd02fbc46f92d09d47da79e6c0fd24",
+      "bytes": 133991
+    },
+    {
+      "item_id": "adrenaline.q2",
+      "icon_key": "zao.adrenaline.q2",
+      "file": "icons/zao.adrenaline.q2.png",
+      "sha256": "196a03497739be83b7e103e3782dfcbddd1d28bea369488949b642916dc905ab",
+      "bytes": 130589
+    },
+    {
+      "item_id": "adrenaline.q3",
+      "icon_key": "zao.adrenaline.q3",
+      "file": "icons/zao.adrenaline.q3.png",
+      "sha256": "09b34a3eef4d3852dbba3dd3b6e5950ee2c4b4338e45be05313503ff202613b5",
+      "bytes": 128990
+    },
+    {
+      "item_id": "adrenaline.q4",
+      "icon_key": "zao.adrenaline.q4",
+      "file": "icons/zao.adrenaline.q4.png",
+      "sha256": "73154bde9cdfdb7f9e047f21362cdce5a0dee3a344e48150fbd3b02313196e3d",
+      "bytes": 128023
+    },
+    {
+      "item_id": "half_step.q1",
+      "icon_key": "zao.half_step.q1",
+      "file": "icons/zao.half_step.q1.png",
+      "sha256": "5a3259e32431090259e684aabd6da5fe4d5a91019d2db5a15d79efaf253f9094",
+      "bytes": 268238
+    },
+    {
+      "item_id": "half_step.q2",
+      "icon_key": "zao.half_step.q2",
+      "file": "icons/zao.half_step.q2.png",
+      "sha256": "7bae4da85b944d27445bdf683c92d0c500c4402749ebd447e6de535eb9220673",
+      "bytes": 249423
+    },
+    {
+      "item_id": "half_step.q3",
+      "icon_key": "zao.half_step.q3",
+      "file": "icons/zao.half_step.q3.png",
+      "sha256": "2410f5c8154ae433b4225d4de9c80d62e83afb3c1a26ae389841441c81b8eb6e",
+      "bytes": 238047
+    },
+    {
+      "item_id": "half_step.q4",
+      "icon_key": "zao.half_step.q4",
+      "file": "icons/zao.half_step.q4.png",
+      "sha256": "e992fc6784228275180749a7b49a4c4e2f5701866210f3954c287c38746b7c89",
+      "bytes": 228405
     }
   ]
 }

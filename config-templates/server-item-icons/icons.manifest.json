@@ -51,6 +51,14 @@
     "event.oilrig.elite": {
       "method": "built-in_image_gen_individual_cutout",
       "source_sha256": "3bfc37a8907e48decad337d21c6664111ed00d69bc00ad009b99917c38b751f6"
+    },
+    "server.industrial_recycler": {
+      "method": "cat_icons_pack_v2",
+      "source_sha256": "2fe71888431797a48c17dfda37ce1193a256008ca866cd53a48844c6105a8c35"
+    },
+    "server.site_beacon": {
+      "method": "cat_icons_pack_v2_art_only",
+      "source_sha256": "93422c27e65ade898b1bbeb8076ccca263b43b256869d74841d0b1182a7cad00"
     }
   },
   "items": [
@@ -137,6 +145,13 @@
       "skin": "910260904",
       "sha256": "16512e15f37a5c43ac308a4d316a7fe163ecb52c70f825d24d26a680032d26cb",
       "bytes": 56270
+    },
+    {
+      "icon_key": "server.industrial_recycler",
+      "shortname": "box.repair.bench",
+      "skin": "910261201",
+      "sha256": "2fe71888431797a48c17dfda37ce1193a256008ca866cd53a48844c6105a8c35",
+      "bytes": 75722
     }
   ]
 }

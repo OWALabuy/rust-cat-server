@@ -71,6 +71,12 @@
       "Skin": 910260904,
       "Icon": "event.oilrig.elite",
       "Label": "油井活动卡 · 精英"
+    },
+    {
+      "Shortname": "box.repair.bench",
+      "Skin": 910261201,
+      "Icon": "server.industrial_recycler",
+      "Label": "工业分解机"
     }
   ]
 }
