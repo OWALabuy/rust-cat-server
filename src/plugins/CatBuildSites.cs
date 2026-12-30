@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Carbon.Plugins
 {
-    [Info("CatBuildSites", "OWALabuy", "1.1.0")]
+    [Info("CatBuildSites", "OWALabuy", "1.1.2")]
     [Description("Dynamic, reclaimable custom building sites (floating islands, airships, turbine citadels, rock bunkers, sea rigs) with 9 built-in presets, preview, and in-game micro-editor.")]
     public class CatBuildSites : CarbonPlugin
     {
@@ -86,13 +86,13 @@ namespace Carbon.Plugins
             public float PreviewDurationSeconds = 60f;
 
             [JsonProperty("DefaultSkyHeightAboveGround")]
-            public float DefaultSkyHeightAboveGround = 140f;
+            public float DefaultSkyHeightAboveGround = 65f;
 
             [JsonProperty("MinSkyAltitude")]
-            public float MinSkyAltitude = 160f;
+            public float MinSkyAltitude = 40f;
 
             [JsonProperty("MaxSkyAltitude")]
-            public float MaxSkyAltitude = 300f;
+            public float MaxSkyAltitude = 140f;
 
             [JsonProperty("SeaSurfaceOffset")]
             public float SeaSurfaceOffset = 2.5f;
@@ -281,7 +281,7 @@ namespace Carbon.Plugins
                 ["ErrBuilding"] = "附近已有其他玩家的建筑或领地柜（需至少 {0:F0}m）。",
                 ["ErrNeedWater"] = "海上场地必须选在水域上方（当前位置不是深水/海面）。",
                 ["ErrNeedLand"] = "陆地场地不能建在水里，请选在陆地平缓区域。",
-                ["ErrSkyHeight"] = "空中高度必须在 {0:F0}m ~ {1:F0}m 之间。",
+                ["ErrSkyHeight"] = "空中场地相对地表/海面高度必须在 {0:F0}m ~ {1:F0}m 之间。",
                 ["ErrSurfaceHeight"] = "相对地表/水面高度偏移必须在 {0:F0}m ~ {1:F0}m 之间。",
                 ["ListHeader"] = "<color=#7bf1a8>=== 可用自定义场地预设 ===</color>",
                 ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} 部件)",
@@ -356,7 +356,7 @@ namespace Carbon.Plugins
                 ["ErrBuilding"] = "Too close to another player's base (min {0:F0}m).",
                 ["ErrNeedWater"] = "Sea sites must be placed over open water.",
                 ["ErrNeedLand"] = "Ground sites must be placed on dry land.",
-                ["ErrSkyHeight"] = "Sky altitude must be between {0:F0}m and {1:F0}m.",
+                ["ErrSkyHeight"] = "Sky altitude above terrain/water must be between {0:F0}m and {1:F0}m.",
                 ["ErrSurfaceHeight"] = "Height offset relative to terrain/water must be between {0:F0}m and {1:F0}m.",
                 ["ListHeader"] = "<color=#7bf1a8>=== Available Build Site Presets ===</color>",
                 ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} parts)",
@@ -429,7 +429,7 @@ namespace Carbon.Plugins
                 ["ErrBuilding"] = "Слишком близко к чужой постройке или шкафу (мин. {0:F0}м).",
                 ["ErrNeedWater"] = "Морская площадка должна располагаться над открытой водой.",
                 ["ErrNeedLand"] = "Наземная площадка должна располагаться на суше.",
-                ["ErrSkyHeight"] = "Высота небесной площадки должна быть от {0:F0}м до {1:F0}м.",
+                ["ErrSkyHeight"] = "Высота небесной площадки над землёй/водой должна быть от {0:F0}м до {1:F0}м.",
                 ["ErrSurfaceHeight"] = "Смещение по высоте относительно земли/воды должно быть от {0:F0}м до {1:F0}м.",
                 ["ListHeader"] = "<color=#7bf1a8>=== Доступные пресеты площадок ===</color>",
                 ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} дет.)",
@@ -821,23 +821,23 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 1
             };
-            p1.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, -9.5f, 180f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, -9.5f, 180f, 90f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, 9.5f, 180f, 270f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, 9.5f, 180f, 180f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, -8.5f, 180f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, -8.5f, 180f, 90f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, 8.5f, 180f, 270f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, 8.5f, 180f, 180f, 0f));
             p1.Parts.Add(MakePart(PrefabRockA, 0f, -5.2f, 0f, 180f, 45f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, -14.5f, -3.2f, -16.5f, 145f, 225f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, 14.5f, -3.2f, -16.5f, 145f, 135f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, -14.5f, -3.2f, 16.5f, 145f, 315f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, 14.5f, -3.2f, 16.5f, 145f, 45f, 0f));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.8f, -19.2f, 180f, 0f, 0f, poweredLight: true));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.8f, -19.2f, 180f, 0f, 0f, poweredLight: true));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.8f, 19.2f, 180f, 0f, 0f, poweredLight: true));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.8f, 19.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabWindmill, -13.5f, -3.2f, -15.0f, 145f, 225f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, 13.5f, -3.2f, -15.0f, 145f, 135f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, -13.5f, -3.2f, 15.0f, 145f, 315f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, 13.5f, -3.2f, 15.0f, 145f, 45f, 0f));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -2.8f, -17.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -2.8f, -17.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -2.8f, 17.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -2.8f, 17.2f, 180f, 0f, 0f, poweredLight: true));
             list.Add(p1);
 
             // 2. sky_airship (35x20m): 2x1 intact helipads + 3 frozen balloons + 4 underside turbines + 2 searchlights + 4 beacons
@@ -850,21 +850,21 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 2
             };
-            p2.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
-            p2.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
-            p2.Parts.Add(MakePart(PrefabBalloon, -11.0f, 13.5f, 0f, 0f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 0f, 0f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 0f, 0f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabBalloon, -10.5f, 13.5f, 0f, 0f, 0f, 0f));
             p2.Parts.Add(MakePart(PrefabBalloon, 0f, 13.5f, 0f, 0f, 90f, 0f));
-            p2.Parts.Add(MakePart(PrefabBalloon, 11.0f, 13.5f, 0f, 0f, 180f, 0f));
-            p2.Parts.Add(MakePart(PrefabWindmill, -9.0f, -1.2f, 0f, 180f, 0f, 0f));
-            p2.Parts.Add(MakePart(PrefabWindmill, 9.0f, -1.2f, 0f, 180f, 180f, 0f));
-            p2.Parts.Add(MakePart(PrefabWindmill, 0f, -1.6f, -9.2f, 135f, 180f, 0f));
-            p2.Parts.Add(MakePart(PrefabWindmill, 0f, -1.6f, 9.2f, 135f, 0f, 0f));
-            p2.Parts.Add(MakePart(PrefabSearchLight, -15.5f, -2.6f, 0f, 180f, 270f, 0f, poweredLight: true));
-            p2.Parts.Add(MakePart(PrefabSearchLight, 15.5f, -2.6f, 0f, 180f, 90f, 0f, poweredLight: true));
-            p2.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.5f, -9.5f, 180f, 0f, 0f, poweredLight: true));
-            p2.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.5f, -9.5f, 180f, 0f, 0f, poweredLight: true));
-            p2.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -2.5f, 9.5f, 180f, 0f, 0f, poweredLight: true));
-            p2.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -2.5f, 9.5f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabBalloon, 10.5f, 13.5f, 0f, 0f, 180f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, -8.5f, -1.2f, 0f, 180f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, 8.5f, -1.2f, 0f, 180f, 180f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, 0f, -1.6f, -8.8f, 135f, 180f, 0f));
+            p2.Parts.Add(MakePart(PrefabWindmill, 0f, -1.6f, 8.8f, 135f, 0f, 0f));
+            p2.Parts.Add(MakePart(PrefabSearchLight, -14.5f, -2.6f, 0f, 180f, 270f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSearchLight, 14.5f, -2.6f, 0f, 180f, 90f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -2.5f, -9.0f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -2.5f, -9.0f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -2.5f, 9.0f, 180f, 0f, 0f, poweredLight: true));
+            p2.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -2.5f, 9.0f, 180f, 0f, 0f, poweredLight: true));
             list.Add(p2);
 
             // 3. sky_turbine_citadel (35x40m): Helicarrier-style 2x2 deck + 4 giant vertical inverted turbines + center lighthouse reactor core + lights
@@ -877,23 +877,23 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 3
             };
-            p3.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p3.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p3.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p3.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p3.Parts.Add(MakePart(PrefabWindmill, -10.0f, -1.2f, -11.0f, 180f, 0f, 0f));
-            p3.Parts.Add(MakePart(PrefabWindmill, 10.0f, -1.2f, -11.0f, 180f, 90f, 0f));
-            p3.Parts.Add(MakePart(PrefabWindmill, -10.0f, -1.2f, 11.0f, 180f, 270f, 0f));
-            p3.Parts.Add(MakePart(PrefabWindmill, 10.0f, -1.2f, 11.0f, 180f, 180f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, -9.2f, -1.2f, -9.8f, 180f, 0f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, 9.2f, -1.2f, -9.8f, 180f, 90f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, -9.2f, -1.2f, 9.8f, 180f, 270f, 0f));
+            p3.Parts.Add(MakePart(PrefabWindmill, 9.2f, -1.2f, 9.8f, 180f, 180f, 0f));
             p3.Parts.Add(MakePart(PrefabLighthouse, 0f, -6.2f, 0f, 180f, 0f, 0f));
-            p3.Parts.Add(MakePart(PrefabSearchLight, -16.0f, -2.8f, -18.5f, 180f, 225f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSearchLight, 16.0f, -2.8f, -18.5f, 180f, 135f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSearchLight, -16.0f, -2.8f, 18.5f, 180f, 315f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSearchLight, 16.0f, -2.8f, 18.5f, 180f, 45f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSirenBlue, -16.8f, -2.5f, 0f, 180f, 0f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSirenBlue, 16.8f, -2.5f, 0f, 180f, 0f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, -19.2f, 180f, 0f, 0f, poweredLight: true));
-            p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, 19.2f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, -14.6f, -2.8f, -16.5f, 180f, 225f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, 14.6f, -2.8f, -16.5f, 180f, 135f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, -14.6f, -2.8f, 16.5f, 180f, 315f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSearchLight, 14.6f, -2.8f, 16.5f, 180f, 45f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, -15.4f, -2.5f, 0f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, 15.4f, -2.5f, 0f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, -17.2f, 180f, 0f, 0f, poweredLight: true));
+            p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, 17.2f, 180f, 0f, 0f, poweredLight: true));
             list.Add(p3);
 
             // 4. sky_rock_mini (18x20m): Compact solo floating rock island + 2 underside thrusters
@@ -925,18 +925,18 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 5
             };
-            p5.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, -9.5f, 180f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, -9.5f, 180f, 90f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, -8.5f, -2.6f, 9.5f, 180f, 270f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, 8.5f, -2.6f, 9.5f, 180f, 180f, 0f));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -1.8f, -19.2f, 0f, 0f, 0f, poweredLight: true));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -1.8f, -19.2f, 0f, 0f, 0f, poweredLight: true));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, -16.8f, -1.8f, 19.2f, 0f, 0f, 0f, poweredLight: true));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, 16.8f, -1.8f, 19.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, -8.5f, 180f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, -8.5f, 180f, 90f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, 8.5f, 180f, 270f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, 8.5f, 180f, 180f, 0f));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -1.8f, -17.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -1.8f, -17.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -1.8f, 17.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -1.8f, 17.2f, 0f, 0f, 0f, poweredLight: true));
             list.Add(p5);
 
             // 6. sea_turbine_rig (35x20m): Offshore wind platform + flanking reefs + 2 outer windmills + corner lighthouse beacon
@@ -949,17 +949,17 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0.5f,
                 BeaconSkinId = _config.BeaconSkinBase + 6
             };
-            p6.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
-            p6.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
-            p6.Parts.Add(MakePart(PrefabRockA, -9.0f, -2.6f, 0f, 180f, 0f, 0f));
-            p6.Parts.Add(MakePart(PrefabRockA, 9.0f, -2.6f, 0f, 180f, 180f, 0f));
-            p6.Parts.Add(MakePart(PrefabRockA, -19.0f, -4.5f, 5.0f, 180f, 90f, 0f));
-            p6.Parts.Add(MakePart(PrefabWindmill, -21.4f, -3.0f, 6.5f, 0f, 0f, 0f));
-            p6.Parts.Add(MakePart(PrefabRockA, 19.0f, -4.5f, 5.0f, 180f, 270f, 0f));
-            p6.Parts.Add(MakePart(PrefabWindmill, 21.4f, -3.0f, 6.5f, 0f, 180f, 0f));
-            p6.Parts.Add(MakePart(PrefabLighthouse, 18.4f, 1.2f, -10.5f, 0f, 0f, 0f));
-            p6.Parts.Add(MakePart(PrefabSearchLight, -16.0f, -2.4f, -9.2f, 180f, 180f, 0f, poweredLight: true));
-            p6.Parts.Add(MakePart(PrefabSearchLight, 16.0f, -2.4f, -9.2f, 180f, 180f, 0f, poweredLight: true));
+            p6.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 0f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 0f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, 0f, 180f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, 0f, 180f, 180f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, -18.0f, -4.5f, 5.0f, 180f, 90f, 0f));
+            p6.Parts.Add(MakePart(PrefabWindmill, -20.4f, -3.0f, 6.5f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabRockA, 18.0f, -4.5f, 5.0f, 180f, 270f, 0f));
+            p6.Parts.Add(MakePart(PrefabWindmill, 20.4f, -3.0f, 6.5f, 0f, 180f, 0f));
+            p6.Parts.Add(MakePart(PrefabLighthouse, 17.4f, 1.2f, -10.5f, 0f, 0f, 0f));
+            p6.Parts.Add(MakePart(PrefabSearchLight, -14.6f, -2.4f, -9.0f, 180f, 180f, 0f, poweredLight: true));
+            p6.Parts.Add(MakePart(PrefabSearchLight, 14.6f, -2.4f, -9.0f, 180f, 180f, 0f, poweredLight: true));
             list.Add(p6);
 
             // 7. sea_mini_atoll (18x20m): Compact solo ocean reef island
@@ -989,8 +989,8 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0.6f,
                 BeaconSkinId = _config.BeaconSkinBase + 8
             };
-            p8.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 0f, 0f, 0f, 0f));
-            p8.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 0f, 0f, 0f, 0f));
+            p8.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 0f, 0f, 0f, 0f));
+            p8.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 0f, 0f, 0f, 0f));
             p8.Parts.Add(MakePart(PrefabRockA, -25.5f, -2.0f, 1.0f, 0f, 90f, 0f));
             p8.Parts.Add(MakePart(PrefabRockA, 25.5f, -2.0f, 1.0f, 0f, 270f, 0f));
             p8.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.0f, 19.8f, 0f, 0f, 0f));
@@ -1011,10 +1011,10 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 7.5f,
                 BeaconSkinId = _config.BeaconSkinBase + 9
             };
-            p9.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p9.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, -9.85f, 0f, 0f, 0f));
-            p9.Parts.Add(MakePart(PrefabHelipad, -8.60f, 0f, 9.85f, 0f, 0f, 0f));
-            p9.Parts.Add(MakePart(PrefabHelipad, 8.60f, 0f, 9.85f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, -8.30f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 8.30f, 0f, 0f, 0f));
+            p9.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 8.30f, 0f, 0f, 0f));
             p9.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.6f, -10.5f, 180f, 0f, 0f));
             p9.Parts.Add(MakePart(PrefabRockA, 9.5f, -2.6f, -10.5f, 180f, 90f, 0f));
             p9.Parts.Add(MakePart(PrefabRockA, -9.5f, -2.6f, 10.5f, 180f, 270f, 0f));
@@ -1170,9 +1170,13 @@ namespace Carbon.Plugins
 
             if (ent is ElectricWindmill wm)
             {
-                // Keep wind blade spinning alive; stop decay & lock full health
+                // Disable vanilla AmIVisible occlusion polling (which stalls/jitters underslung turbines)
+                // and lock constant smooth full-speed rotation with fixed vane aim.
+                wm.CancelInvoke(wm.WindUpdate);
                 wm.CancelInvoke("DecayTick");
                 wm.SetHealth(wm.MaxHealth());
+                wm.WindSpeedScale = 1f;
+                wm.WindAimTime = 0f;
                 wm.SetFlag(BaseEntity.Flags.Reserved8, true);
                 wm.SendNetworkUpdateImmediate();
                 return;
@@ -1273,6 +1277,14 @@ namespace Carbon.Plugins
             return entity.OwnerID != 0UL && IsSameOrTeammate(player.userID, entity.OwnerID);
         }
 
+        private static float GetSafeWaterHeight(Vector3 pos, out bool hasWater)
+        {
+            float raw = TerrainMeta.WaterMap != null ? TerrainMeta.WaterMap.GetHeight(pos) : 0f;
+            // TerrainWaterMap returns TerrainMeta.Position.y (-500) where no water surface exists
+            hasWater = raw > -100f;
+            return hasWater ? raw : 0f;
+        }
+
         private bool ValidateSitePlacement(BasePlayer player, SitePreset preset, Vector3 origin, bool isAdmin, out string errorMsg)
         {
             errorMsg = null;
@@ -1284,13 +1296,15 @@ namespace Carbon.Plugins
             }
 
             float terrainY = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(origin) : 0f;
-            float waterY = TerrainMeta.WaterMap != null ? TerrainMeta.WaterMap.GetHeight(origin) : 0f;
-            bool isOverWater = waterY > terrainY + 1.5f;
+            float waterY = GetSafeWaterHeight(origin, out bool hasWater);
+            bool isOverWater = hasWater && waterY > terrainY + 1.5f;
 
+            float surfaceY = hasWater ? Mathf.Max(terrainY, waterY) : terrainY;
             string cat = (preset.Category ?? "ground").ToLowerInvariant();
             if (cat == "sky")
             {
-                if (origin.y < _config.MinSkyAltitude || origin.y > _config.MaxSkyAltitude)
+                float relSkyY = origin.y - surfaceY;
+                if (!isAdmin && (relSkyY < _config.MinSkyAltitude || relSkyY > _config.MaxSkyAltitude))
                 {
                     errorMsg = Msg(player, "ErrSkyHeight", _config.MinSkyAltitude, _config.MaxSkyAltitude);
                     return false;
@@ -1367,7 +1381,7 @@ namespace Carbon.Plugins
                 float minOwn3D = Mathf.Max(12f, preset.FootprintRadius + 4f);
                 Vector2 originXZ = new Vector2(origin.x, origin.z);
                 Vector3 colBottom = new Vector3(origin.x, Mathf.Min(terrainY, waterY) - 40f, origin.z);
-                Vector3 colTop = new Vector3(origin.x, Mathf.Max(_config.MaxSkyAltitude, origin.y) + 100f, origin.z);
+                Vector3 colTop = new Vector3(origin.x, Mathf.Max(surfaceY + _config.MaxSkyAltitude, origin.y) + 100f, origin.z);
                 Collider[] cols = Physics.OverlapCapsule(
                     colBottom,
                     colTop,
@@ -1546,17 +1560,19 @@ namespace Carbon.Plugins
         private Vector3 ComputeDefaultOriginForPreset(SitePreset preset, Vector3 referencePos)
         {
             float terrainY = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(referencePos) : 0f;
-            float waterY = TerrainMeta.WaterMap != null ? TerrainMeta.WaterMap.GetHeight(referencePos) : 0f;
+            float waterY = GetSafeWaterHeight(referencePos, out bool hasWater);
             string cat = (preset.Category ?? "ground").ToLowerInvariant();
 
             if (cat == "sky")
             {
-                float y = Mathf.Clamp(Mathf.Max(terrainY + _config.DefaultSkyHeightAboveGround, _config.MinSkyAltitude), _config.MinSkyAltitude, _config.MaxSkyAltitude);
-                return new Vector3(referencePos.x, y, referencePos.z);
+                float surfaceY = hasWater ? Mathf.Max(terrainY, waterY) : terrainY;
+                float relY = Mathf.Clamp(_config.DefaultSkyHeightAboveGround, _config.MinSkyAltitude, _config.MaxSkyAltitude);
+                return new Vector3(referencePos.x, surfaceY + relY, referencePos.z);
             }
             if (cat == "sea")
             {
-                return new Vector3(referencePos.x, waterY + _config.SeaSurfaceOffset + preset.DefaultAltitudeOffset, referencePos.z);
+                float seaBaseY = hasWater ? waterY : Mathf.Max(0f, terrainY);
+                return new Vector3(referencePos.x, seaBaseY + _config.SeaSurfaceOffset + preset.DefaultAltitudeOffset, referencePos.z);
             }
             return new Vector3(referencePos.x, terrainY + preset.DefaultAltitudeOffset, referencePos.z);
         }
