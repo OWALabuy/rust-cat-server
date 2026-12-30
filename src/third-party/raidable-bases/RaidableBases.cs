@@ -61,6 +61,35 @@ namespace Oxide.Plugins
             public List<LootItem> Explosives = new();
             // One weighted entry per raid, placed only if a fridge exists. Never per fridge.
             public List<LootItem> Tea = new();
+            // Runtime-only multiplier for public free raids (1.0 for paid private raids).
+            [JsonIgnore]
+            public float LootScale = 1f;
+        }
+
+        private static void ApplyKittyLootScale(KittyLootPlan plan, float scale)
+        {
+            if (plan == null) return;
+            float clamped = Mathf.Clamp(scale, 0.1f, 1.0f);
+            plan.LootScale = clamped;
+            if (clamped >= 0.999f) return;
+
+            var groups = new[] { plan.Box, plan.GuaranteedBox, plan.Cupboard, plan.Furnace, plan.Fridge, plan.Locker, plan.Explosives };
+            foreach (var group in groups)
+            {
+                if (group == null) continue;
+                foreach (var item in group)
+                {
+                    if (item == null) continue;
+                    if (item.amount > 1)
+                    {
+                        int scaledMax = Mathf.Max(1, Mathf.RoundToInt(item.amount * clamped));
+                        int scaledMin = Mathf.Max(1, Mathf.RoundToInt(item.amountMin * clamped));
+                        if (scaledMin > scaledMax) scaledMin = scaledMax;
+                        item.amountMin = scaledMin;
+                        item.amount = scaledMax;
+                    }
+                }
+            }
         }
 
         private static string ValidateKittyGroup(string name, int slots, List<LootItem> items)
@@ -184,14 +213,18 @@ namespace Oxide.Plugins
         [HookMethod("KittySpawn")]
         private string KittySpawn(string requestId, string template, BasePlayer owner, float radius, string lootTable,
             List<ulong> members, string markerName, string markerColor)
-            => KittySpawnInternal(requestId, template, owner, radius, lootTable, members, markerName, markerColor, false);
+            => KittySpawnInternal(requestId, template, owner, radius, lootTable, members, markerName, markerColor, false, 1f);
 
         [HookMethod("KittySpawnPublic")]
         private string KittySpawnPublic(string requestId, string template, float radius, string lootTable, string markerName, string markerColor)
-            => KittySpawnInternal(requestId, template, null, radius, lootTable, null, markerName, markerColor, true);
+            => KittySpawnInternal(requestId, template, null, radius, lootTable, null, markerName, markerColor, true, 1f);
+
+        [HookMethod("KittySpawnPublicScaled")]
+        private string KittySpawnPublicScaled(string requestId, string template, float radius, string lootTable, string markerName, string markerColor, float lootScale)
+            => KittySpawnInternal(requestId, template, null, radius, lootTable, null, markerName, markerColor, true, lootScale);
 
         private string KittySpawnInternal(string requestId, string template, BasePlayer owner, float radius, string lootTable,
-            List<ulong> members, string markerName, string markerColor, bool publicRaid)
+            List<ulong> members, string markerName, string markerColor, bool publicRaid, float lootScale)
         {
             if (KittyRequests.ContainsKey(requestId)) return "重复请求";
             var error = KittyValidate(template, lootTable);
@@ -211,6 +244,10 @@ namespace Oxide.Plugins
                 customLoot = Interface.Oxide.DataFileSystem.ReadObject<KittyLootPlan>(Path.Combine("KittyRaidExtensions", "Loot", lootTable));
                 var invalid = ValidateKittyPlan(customLoot);
                 if (invalid != null) return invalid;
+                if (publicRaid && lootScale > 0.05f && lootScale < 0.999f)
+                {
+                    ApplyKittyLootScale(customLoot, lootScale);
+                }
                 options.EmptyAll = true;
                 options.SkipTreasureLoot = true;
             }
@@ -9298,7 +9335,18 @@ namespace Oxide.Plugins
                     furnaceTargets.Select(i => i.capacity).ToList(), fridgeTargets.Select(i => i.capacity).ToList(), lockerTargets.Select(i => i.capacity).ToList());
                 if (layoutError != null) { Puts("Kitty raid {0}: {1}", BaseName, layoutError); return false; }
 
-                int targetSlots = Core.Random.Range(plan.TotalSlotsMin, plan.TotalSlotsMax + 1);
+                int slotMin = plan.TotalSlotsMin;
+                int slotMax = plan.TotalSlotsMax;
+                if (plan.LootScale > 0.05f && plan.LootScale < 0.999f)
+                {
+                    int nonBoxSlots = plan.CupboardSlots + furnaceTargets.Count * plan.FurnaceSlots +
+                        fridgeTargets.Count * plan.FridgeSlots + lockerTargets.Count * plan.LockerSlots + (fridgeTargets.Count > 0 ? 1 : 0);
+                    int minRequired = nonBoxSlots + plan.GuaranteedBox.Count + plan.Explosives.Count + boxes.Count * 2;
+                    int maxSupported = boxes.Sum(b => b.inventory.capacity) + nonBoxSlots;
+                    slotMin = Mathf.Clamp(Mathf.RoundToInt(plan.TotalSlotsMin * plan.LootScale), minRequired, maxSupported);
+                    slotMax = Mathf.Clamp(Mathf.RoundToInt(plan.TotalSlotsMax * plan.LootScale), slotMin, maxSupported);
+                }
+                int targetSlots = Core.Random.Range(slotMin, slotMax + 1);
                 var targets = new HashSet<ItemContainer> { priv.inventory };
                 foreach (var box in boxes) targets.Add(box.inventory);
                 foreach (var inventory in furnaceTargets) targets.Add(inventory);
@@ -9336,7 +9384,7 @@ namespace Oxide.Plugins
 
                 SetupSellOrders();
                 if (KittyOccupiedSlots(targets) != targetSlots) return KittyLootFailure("final slot count differs", KittyOccupiedSlots(targets), targetSlots);
-                Puts("Kitty raid {0}: loot budget {1}, occupied slots {2}", BaseName, targetSlots, filled);
+                Puts("Kitty raid {0}: loot budget {1}, occupied slots {2}, scale {3:F2}", BaseName, targetSlots, filled, plan.LootScale);
                 numLootRequired = GetLootAmountRemaining();
                 return true;
             }

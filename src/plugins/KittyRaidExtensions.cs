@@ -74,6 +74,15 @@ namespace Oxide.Plugins
                 ["expert"] = 1,
                 ["nightmare"] = 1
             };
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public Dictionary<string, float> LootScales = new Dictionary<string, float>
+            {
+                ["easy"] = 0.75f,
+                ["normal"] = 0.70f,
+                ["hard"] = 0.60f,
+                ["expert"] = 0.50f,
+                ["nightmare"] = 0.45f
+            };
             public int RefillMinSeconds = 300;
             public int RefillMaxSeconds = 600;
             public int UnclaimedMinutes = 45;
@@ -189,6 +198,21 @@ namespace Oxide.Plugins
             if (settings.Pools == null) settings.Pools = DefaultPools();
             if (settings.Public == null) settings.Public = new PublicConfig();
             if (settings.Public.Counts == null) settings.Public.Counts = new Dictionary<string, int>();
+            if (settings.Public.LootScales == null)
+            {
+                settings.Public.LootScales = new Dictionary<string, float>
+                {
+                    ["easy"] = 0.75f,
+                    ["normal"] = 0.70f,
+                    ["hard"] = 0.60f,
+                    ["expert"] = 0.50f,
+                    ["nightmare"] = 0.45f
+                };
+            }
+            foreach (string key in new List<string>(settings.Public.LootScales.Keys))
+            {
+                settings.Public.LootScales[key] = Mathf.Clamp(settings.Public.LootScales[key], 0.1f, 1.0f);
+            }
             settings.Public.RefillMinSeconds = Math.Max(30, settings.Public.RefillMinSeconds);
             settings.Public.RefillMaxSeconds = Mathf.Clamp(settings.Public.RefillMaxSeconds, settings.Public.RefillMinSeconds, 86400);
             settings.Public.UnclaimedMinutes = Math.Max(1, settings.Public.UnclaimedMinutes);
@@ -1087,14 +1111,25 @@ namespace Oxide.Plugins
                     dirty = true;
 
                     string markerName = RaidMarkerName(poolKey, true);
-                    string err = RaidableBases.Call(
-                        "KittySpawnPublic",
-                        rec.Id,
-                        template,
-                        pool.Radius,
-                        pool.LootTable,
-                        markerName,
-                        pool.MarkerColor) as string;
+                    float lootScale = GetPublicLootScale(poolKey);
+                    string err = lootScale < 0.999f
+                        ? RaidableBases.Call(
+                            "KittySpawnPublicScaled",
+                            rec.Id,
+                            template,
+                            pool.Radius,
+                            pool.LootTable,
+                            markerName,
+                            pool.MarkerColor,
+                            lootScale) as string
+                        : RaidableBases.Call(
+                            "KittySpawnPublic",
+                            rec.Id,
+                            template,
+                            pool.Radius,
+                            pool.LootTable,
+                            markerName,
+                            pool.MarkerColor) as string;
 
                     if (!string.IsNullOrEmpty(err))
                     {
@@ -1105,6 +1140,16 @@ namespace Oxide.Plugins
                     return; // Spawn at most 1 public raid per tick
                 }
             }
+        }
+
+        private float GetPublicLootScale(string poolKey)
+        {
+            if (settings?.Public?.LootScales != null && !string.IsNullOrEmpty(poolKey) &&
+                settings.Public.LootScales.TryGetValue(poolKey, out float scale))
+            {
+                return Mathf.Clamp(scale, 0.1f, 1.0f);
+            }
+            return 1.0f;
         }
 
         private void CancelAndRefund(RaidRecord rec, string reason)
