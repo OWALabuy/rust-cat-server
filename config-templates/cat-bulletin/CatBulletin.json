@@ -9,13 +9,13 @@
   "BrandRest": "SERVER",
   "BrandSubtitle": {
     "Zh": "小猫咪 PVE · 园区资讯与百科",
-    "En": "CatServer PVE · Park Bulletin & Guide",
+    "En": "CatServer PVE · Facility Bulletin & Guide",
     "Ru": "CatServer PvE · Вестник и справочник"
   },
   "SidebarFooterTitle": {
     "Zh": "园区服务台",
-    "En": "PARK DESK",
-    "Ru": "СЛУЖБА ПАРКА"
+    "En": "FACILITY DESK",
+    "Ru": "СЛУЖБА КОМПЛЕКСА"
   },
   "SidebarFooterBody": {
     "Zh": "QQ 群 957294766\n/menu 总菜单 · /info 百科\n/news 资讯 · Linux / Proton",

@@ -116,14 +116,14 @@
       ]
     },
     {
-      "Id": "park_rules_wipe",
+      "Id": "facility_rules_wipe",
       "Badge": "RULES",
       "IconShortname": "sign.wooden.large",
       "IconSkin": 0,
       "Title": {
         "Zh": "园区公约、清图周期与数据保留",
-        "En": "Park Rules, Wipe Cycle & Carry-Over",
-        "Ru": "Правила парка и расписание вайпов"
+        "En": "Facility Rules, Wipe Cycle & Carry-Over",
+        "Ru": "Правила комплекса и расписание вайпов"
       },
       "Summary": {
         "Zh": "• 严禁卡 BUG、恶意圈占纪念碑/路边、偷抢他人活动战利品、骚扰辱骂或外挂脚本。\n• 双周清图（保留蓝图）：永久保留跨档经验 /xp、已买断 /vip 永久特权与历史战绩；单档建筑、背包、园区地产与炉具清档重置。",

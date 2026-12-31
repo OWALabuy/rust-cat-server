@@ -12,7 +12,7 @@ using UnityEngine;
 namespace Oxide.Plugins
 {
     [Info("CatBulletin", "OWALabuy", "1.0.0")]
-    [Description("Gruvbox After Dark park bulletin, update news feed with versioned read-state, modular tri-lingual handbook, and welcome message (/info, /news, /guide)")]
+    [Description("Gruvbox After Dark facility bulletin, update news feed with versioned read-state, modular tri-lingual handbook, and welcome message (/info, /news, /guide)")]
     public class CatBulletin : RustPlugin
     {
         private const string PermAdmin = "catbulletin.admin";
@@ -159,15 +159,15 @@ namespace Oxide.Plugins
             [JsonProperty("BrandSubtitle")]
             public LocText BrandSubtitle = new LocText(
                 "小猫咪 PVE · 园区资讯与百科",
-                "CatServer PVE · Park Bulletin & Guide",
+                "CatServer PVE · Facility Bulletin & Guide",
                 "CatServer PvE · Вестник и справочник"
             );
 
             [JsonProperty("SidebarFooterTitle")]
             public LocText SidebarFooterTitle = new LocText(
                 "园区服务台",
-                "PARK DESK",
-                "СЛУЖБА ПАРКА"
+                "FACILITY DESK",
+                "СЛУЖБА КОМПЛЕКСА"
             );
 
             [JsonProperty("SidebarFooterBody")]
@@ -191,7 +191,7 @@ namespace Oxide.Plugins
             public LocText UnreadNoticeHint = new LocText(
                 "<color=#fe8019>[最新资讯 {version}]</color> 园区有新内容上线，输入 <color=#b8bb26>/news</color> 查看详情与使用指南。",
                 "<color=#fe8019>[New Update {version}]</color> Fresh content is live! Type <color=#b8bb26>/news</color> to check guides.",
-                "<color=#fe8019>[Обновление {version}]</color> В парке новинки! Введите <color=#b8bb26>/news</color>, чтобы открыть гид."
+                "<color=#fe8019>[Обновление {version}]</color> В комплексе новинки! Введите <color=#b8bb26>/news</color>, чтобы открыть гид."
             );
 
             [JsonProperty("NewsDataPath")]
@@ -443,11 +443,11 @@ namespace Oxide.Plugins
                     Date = "2026.12.31",
                     Featured = true,
                     IconShortname = "water.barrel",
-                    Title = new LocText("园区资讯看板上线", "Park Bulletin Is Live", "Вестник парка запущен"),
+                    Title = new LocText("园区资讯看板上线", "Facility Bulletin Is Live", "Вестник комплекса запущен"),
                     Summary = new LocText(
                         "欢迎使用全新 Gruvbox 资讯与百科看板。所有最新玩法更新与图文使用指南都将在这里第一时间同步。",
-                        "Welcome to the new Gruvbox Park Bulletin & Guide. Latest updates and concise how-to cards live here.",
-                        "Добро пожаловать в новый вестник и справочник в стиле Gruvbox."
+                        "Welcome to the new Gruvbox Facility Bulletin & Guide. Latest updates and concise how-to cards live here.",
+                        "Добро пожаловать в новый вестник и справочник комплекса в стиле Gruvbox."
                     ),
                     CommandHint = "/info  ·  /news  ·  /guide  ·  /menu",
                     FooterTag = new LocText("CATSERVER · BULLETIN", "CATSERVER · BULLETIN", "CATSERVER · ВЕСТНИК")
@@ -1026,7 +1026,7 @@ namespace Oxide.Plugins
 
             // Build nav list: 01 News + dynamic guide categories
             var navItems = new List<(string id, string num, string title, bool showNew)>();
-            navItems.Add(("news", "01", UiText(L, "园区资讯", "Park News", "Новости парка"), unread));
+            navItems.Add(("news", "01", UiText(L, "园区资讯", "Facility News", "Новости комплекса"), unread));
             for (int i = 0; i < _categories.Count && navItems.Count < 8; i++)
             {
                 var c = _categories[i];
@@ -1256,7 +1256,7 @@ namespace Oxide.Plugins
                 // Compact top eyebrow
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = "01 / PARK BULLETIN · " + _config.NoticeVersion, Font = FontMono, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
+                    Text = { Text = "01 / FACILITY BULLETIN · " + _config.NoticeVersion, Font = FontMono, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
                     RectTransform = { AnchorMin = "0.03 0.935", AnchorMax = "0.65 0.98" }
                 }, content);
 

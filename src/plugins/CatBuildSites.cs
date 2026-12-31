@@ -444,7 +444,7 @@ namespace Carbon.Plugins
                 ["PreviewCancelled"] = "<color=#ffd166>[Площадки]</color> Предпросмотр отменён.",
                 ["SiteSpawned"] = "<color=#7bf1a8>[Площадки]</color> <color=#ffd166>{0}</color> создана в {1}! Можно строить.",
                 ["SiteSpawnBroadcast"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл новый объект <color=#90e0ef>{1}</color>. Гражданам рекомендуется восхищаться и перенимать опыт процветания.",
-                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> в небе над парком. Поднимите взгляд и перенимайте опыт процветания.",
+                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> в небе над комплексом. Поднимите взгляд и перенимайте опыт процветания.",
                 ["SiteSpawnBroadcast.sea"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> в прибрежных водах. Граждане могут подплыть и оценить размах процветания.",
                 ["SiteSpawnBroadcast.ground"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> на суше. Гражданам рекомендуется заглянуть и перенять опыт процветания.",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[Площадки]</color> Площадка <color=#ffd166>{0}</color> убрана, маяк возвращён в инвентарь.",
