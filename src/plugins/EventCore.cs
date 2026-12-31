@@ -661,31 +661,39 @@ namespace Oxide.Plugins
         private void InstallRocketPatch()
         {
             harmony = new Harmony(PatchId);
+            try
+            {
+                PatchMethod(
+                    AccessTools.Method(typeof(PatrolHelicopterAI), "FireRocket", new[] { typeof(Vector3) }),
+                    nameof(FireRocketPrefix),
+                    nameof(FireRocketFinalizer));
 
-            PatchMethod(
-                AccessTools.Method(typeof(PatrolHelicopterAI), "FireRocket", new[] { typeof(Vector3) }),
-                nameof(FireRocketPrefix),
-                nameof(FireRocketFinalizer));
+                PatchMethod(
+                    AccessTools.Method(typeof(PatrolHelicopterAI), "GetCloseMonument", new[] { typeof(float) }),
+                    nameof(GetCloseMonumentPrefix),
+                    null);
 
-            PatchMethod(
-                AccessTools.Method(typeof(PatrolHelicopterAI), "GetCloseMonument", new[] { typeof(float) }),
-                nameof(GetCloseMonumentPrefix),
-                null);
+                PatchMethod(
+                    AccessTools.Method(typeof(PatrolHelicopterAI), "State_Orbit_Think", new[] { typeof(float) }),
+                    nameof(StateOrbitThinkPrefix),
+                    null);
 
-            PatchMethod(
-                AccessTools.Method(typeof(PatrolHelicopterAI), "State_Orbit_Think", new[] { typeof(float) }),
-                nameof(StateOrbitThinkPrefix),
-                null);
+                PatchMethod(
+                    AccessTools.Method(typeof(FlameExplosive), "FlameExplode", new[] { typeof(Vector3) }),
+                    nameof(FlameExplodePrefix),
+                    nameof(FireScopeFinalizer));
 
-            PatchMethod(
-                AccessTools.Method(typeof(FlameExplosive), "FlameExplode", new[] { typeof(Vector3) }),
-                nameof(FlameExplodePrefix),
-                nameof(FireScopeFinalizer));
-
-            PatchMethod(
-                AccessTools.Method(typeof(FlameThrower), "FlameTick", Type.EmptyTypes),
-                nameof(FlameThrowerTickPrefix),
-                nameof(FireScopeFinalizer));
+                PatchMethod(
+                    AccessTools.Method(typeof(FlameThrower), "FlameTick", Type.EmptyTypes),
+                    nameof(FlameThrowerTickPrefix),
+                    nameof(FireScopeFinalizer));
+            }
+            catch (Exception ex)
+            {
+                harmony.UnpatchAll(PatchId);
+                harmony = null;
+                PrintError("Failed to install EventCore Harmony patches: " + ex.Message);
+            }
         }
 
         private void PatchMethod(System.Reflection.MethodInfo target, string prefixName, string finalizerName)

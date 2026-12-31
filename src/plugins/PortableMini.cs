@@ -112,6 +112,7 @@ namespace Oxide.Plugins
 
         private Timer pollTimer;
         private Timer saveTimer;
+        private Timer debounceSaveTimer;
 
         #region Config & Lang
 
@@ -277,6 +278,8 @@ namespace Oxide.Plugins
             pollTimer = null;
             saveTimer?.Destroy();
             saveTimer = null;
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
 
             try
             {
@@ -359,8 +362,31 @@ namespace Oxide.Plugins
             SaveDataNow();
         }
 
+        private void ScheduleSave()
+        {
+            if (data == null)
+            {
+                return;
+            }
+
+            dataDirty = true;
+            if (debounceSaveTimer != null)
+            {
+                return;
+            }
+
+            debounceSaveTimer = timer.Once(2f, () =>
+            {
+                debounceSaveTimer = null;
+                FlushIfDirty();
+            });
+        }
+
         private bool SaveDataNow()
         {
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
+
             if (data == null)
             {
                 return false;
@@ -663,13 +689,6 @@ namespace Oxide.Plugins
                 data.Players[player.userID] = state;
             }
 
-            bool previousGift = state.GiftClaimed;
-            bool previousInWorld = state.InWorld;
-            ulong previousId = state.LastEntityId;
-            ulong previousSkin = state.Skin;
-            float previousHealth = state.Health;
-            List<ContainerState> previousContainers = state.Containers;
-
             var mini = GameManager.server.CreateEntity(Prefab, position, rotation) as Minicopter;
             if (mini == null)
             {
@@ -703,20 +722,7 @@ namespace Oxide.Plugins
             Capture(mini, state);
             state.InWorld = true;
             state.LastEntityId = mini.net.ID.Value;
-            dataDirty = true;
-
-            if (!SaveDataNow())
-            {
-                KillIntentionally(mini);
-                state.GiftClaimed = previousGift;
-                state.InWorld = previousInWorld;
-                state.LastEntityId = previousId;
-                state.Skin = previousSkin;
-                state.Health = previousHealth;
-                state.Containers = previousContainers;
-                Say(player, "Unavailable");
-                return;
-            }
+            ScheduleSave();
 
             TrackMini(player.userID, mini);
             MountDriver(player, mini);
@@ -790,8 +796,11 @@ namespace Oxide.Plugins
 
         private bool SetStowPreference(BasePlayer player, bool reset, int seconds)
         {
-            int previous;
-            bool hadPrevious = data.StowPreferences.TryGetValue(player.userID, out previous);
+            if (data == null)
+            {
+                return false;
+            }
+
             if (reset)
             {
                 data.StowPreferences.Remove(player.userID);
@@ -801,21 +810,7 @@ namespace Oxide.Plugins
                 data.StowPreferences[player.userID] = seconds;
             }
 
-            dataDirty = true;
-            if (!SaveDataNow())
-            {
-                if (hadPrevious)
-                {
-                    data.StowPreferences[player.userID] = previous;
-                }
-                else
-                {
-                    data.StowPreferences.Remove(player.userID);
-                }
-
-                Say(player, "TimeSaveFailed");
-                return false;
-            }
+            ScheduleSave();
 
             Minicopter mini;
             if (live.TryGetValue(player.userID, out mini) && mini != null && !mini.IsDestroyed && !mini.AnyMounted())
@@ -921,12 +916,7 @@ namespace Oxide.Plugins
 
                 Capture(mini, state);
                 state.InWorld = false;
-                dataDirty = true;
-                if (!SaveDataNow())
-                {
-                    state.InWorld = true;
-                    continue;
-                }
+                ScheduleSave();
 
                 UntrackMini(owner);
                 KillIntentionally(mini);
@@ -1094,8 +1084,7 @@ namespace Oxide.Plugins
             state.InWorld = false;
             state.LastEntityId = 0;
             state.Health = 0f;
-            dataDirty = true;
-            SaveDataNow();
+            ScheduleSave();
         }
 
         #endregion

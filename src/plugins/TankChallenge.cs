@@ -93,7 +93,7 @@ namespace Oxide.Plugins
             [JsonProperty("Seconds without team in area")]
             public int AbsenceSeconds = 300;
 
-            [JsonProperty("Tank crates per difficulty")]
+            [JsonProperty("Tank crates per difficulty", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, int> CrateCounts = DefaultCrateCounts();
 
             [JsonProperty("Arena radius in meters")]
@@ -114,7 +114,7 @@ namespace Oxide.Plugins
             [JsonProperty("Stuck timeout seconds")]
             public float StuckTimeoutSeconds = 45f;
 
-            [JsonProperty("Tiers")]
+            [JsonProperty("Tiers", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, TierConfig> Tiers = DefaultTiers();
         }
 

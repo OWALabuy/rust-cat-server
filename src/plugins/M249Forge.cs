@@ -33,6 +33,7 @@ namespace Oxide.Plugins
         private static M249Forge instance;
         private Harmony harmony;
         private PluginConfig settings;
+        private bool configLoadFailed;
         private int m249ItemId;
         private string currentWipeId = string.Empty;
         private long scaledHits;
@@ -104,6 +105,7 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
+            configLoadFailed = false;
             settings = new PluginConfig();
             SaveConfig();
         }
@@ -111,21 +113,30 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configLoadFailed = false;
             try
             {
-                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
+                settings = Config.ReadObject<PluginConfig>();
+                if (settings == null)
+                {
+                    configLoadFailed = true;
+                    PrintError("M249Forge config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    settings = new PluginConfig();
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("Invalid M249Forge config; loading defaults.");
+                configLoadFailed = true;
+                PrintError("Invalid M249Forge config (" + ex.Message + "); using in-memory defaults without overwriting disk config.");
                 settings = new PluginConfig();
             }
             SanitizeConfig();
-            SaveConfig();
+            if (!configLoadFailed) SaveConfig();
         }
 
         protected override void SaveConfig()
         {
+            if (configLoadFailed) return;
             Config.WriteObject(settings, true);
         }
 

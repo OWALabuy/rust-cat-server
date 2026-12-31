@@ -309,9 +309,9 @@ namespace Oxide.Plugins
                     "Last wipe never existed. Residents claiming they owned a compound yesterday will be reported for thoughtcrime.",
                     "Прошлого вайпа никогда не существовало. Заявление «Ещё вчера я жил в особняке» квалифицируется как мыслепреступление."),
                 MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
-                    "你的尸体已由清洁部移入记忆洞。从此刻起，你从未死过，只是以一种更安静的形式继续热爱园区。",
+                    "你的尸体已被移入记忆洞。从此刻起，你从未死过，只是以一种更安静的形式继续热爱园区。",
                     "Your corpse has been filed into the memory hole. From this moment on, you never died—you merely continue loving the Facility in a quieter form.",
-                    "Служба уборки отправила ваш труп в дыру памяти. С этой минуты вы никогда не умирали. Вы просто стали любить комплекс тише."),
+                    "Ваш труп отправлен в дыру памяти. С этой минуты вы никогда не умирали. Вы просто стали любить комплекс тише."),
                 MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
                     "本服不存在非酋。如果连抽十次都是废品，请检讨自己对大猫的信仰是否掺了杂质。",
                     "Bad RNG does not exist here. Ten trash rolls in a row simply indicate impurities in your devotion to Big Cat.",
@@ -424,9 +424,9 @@ namespace Oxide.Plugins
                 ["fall"] = new List<QuoteEntry>
                 {
                     MakeQuote("真理部", "Ministry of Truth", "Министерство правды", ColorTruth,
-                        "访客 {name} 亲身核验了全岛重力参数，结果符合大猫预期；旧躯体已由清洁部妥善折叠。",
-                        "Resident {name} field-verified island gravity—results match Big Cat's specs; previous chassis neatly folded by Sanitation.",
-                        "Посетитель {name} лично проверил силу тяжести на острове. Результаты соответствуют нормам Большого Кота. Прежнее тело аккуратно сложено Службой уборки.")
+                        "访客 {name} 亲身核验了全岛重力参数，结果符合大猫预期；旧躯体已由真理部归档折叠。",
+                        "Resident {name} field-verified island gravity—results match Big Cat's specs; previous chassis archived by the Ministry of Truth.",
+                        "Посетитель {name} лично проверил силу тяжести на острове. Результаты соответствуют нормам Большого Кота. Прежнее тело архивировано Министерством правды.")
                 },
                 ["animal"] = new List<QuoteEntry>
                 {
@@ -553,9 +553,9 @@ namespace Oxide.Plugins
                     TagEn = "Ministry of Plenty · sudo",
                     TagRu = "Министерство изобилия · sudo",
                     Color = ColorPlenty,
-                    Zh = "拒绝。请访客 {name} 自行前往食堂领取南瓜，或联系生命科学部试用吃枣药丸。",
+                    Zh = "拒绝。请访客 {name} 自行前往食堂领取南瓜，或去调制台试试吃枣药丸。",
                     En = "Denied. Resident {name}, report to the canteen for a pumpkin—or hit the Mixing Table for Chemical Bliss.",
-                    Ru = "Отказано. Посетитель {name}, за тыквой обратитесь в столовую, за пробной порцией пилюль «Химический рай» — в Отдел биологических наук."
+                    Ru = "Отказано. Посетитель {name}, за тыквой обратитесь в столовую или попробуйте препараты со стола смешивания."
                 },
                 new SudoEasterEgg
                 {

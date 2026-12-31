@@ -74,7 +74,7 @@ namespace Oxide.Plugins
             [JsonProperty("Loot")]
             public LootSettings Loot = new LootSettings();
 
-            [JsonProperty("ExcludedMonumentKeywords")]
+            [JsonProperty("ExcludedMonumentKeywords", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> ExcludedMonumentKeywords = new List<string>
             {
                 "compound",
@@ -96,10 +96,10 @@ namespace Oxide.Plugins
                 "ruins"
             };
 
-            [JsonProperty("MonumentRules")]
+            [JsonProperty("MonumentRules", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<MonumentRule> MonumentRules = CreateDefaultMonumentRules();
 
-            [JsonProperty("Species")]
+            [JsonProperty("Species", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, SpeciesConfig> Species = CreateDefaultSpecies();
         }
 
@@ -783,6 +783,7 @@ namespace Oxide.Plugins
         }
 
         private PluginConfig settings;
+        private bool configLoadFailed;
         private NPCTeam sharedNeutralTeam;
         private Timer mainTickTimer;
         private bool serverReady;
@@ -800,6 +801,7 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
+            configLoadFailed = false;
             settings = new PluginConfig();
             SaveConfig();
         }
@@ -807,24 +809,45 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configLoadFailed = false;
             try
             {
                 settings = Config.ReadObject<PluginConfig>();
                 if (settings == null || settings.Species == null || settings.Species.Count == 0)
                 {
-                    PrintWarning("MonumentBeasts config invalid; recreating defaults.");
-                    LoadDefaultConfig();
+                    configLoadFailed = true;
+                    PrintError("MonumentBeasts config invalid or empty; using in-memory defaults without overwriting disk config.");
+                    settings = new PluginConfig();
                 }
             }
             catch (Exception ex)
             {
-                PrintError("Failed to load MonumentBeasts config: " + ex.Message + "; using defaults.");
-                LoadDefaultConfig();
+                configLoadFailed = true;
+                PrintError("Failed to load MonumentBeasts config (" + ex.Message + "); using in-memory defaults without overwriting disk config.");
+                settings = new PluginConfig();
             }
+
+            if (settings.Combat == null) settings.Combat = new CombatConfig();
+            if (settings.AntiCheese == null) settings.AntiCheese = new AntiCheeseConfig();
+            if (settings.Hud == null) settings.Hud = new HudConfig();
+            if (settings.Loot == null) settings.Loot = new LootSettings();
+            if (settings.ExcludedMonumentKeywords == null) settings.ExcludedMonumentKeywords = new List<string>();
+            if (settings.MonumentRules == null) settings.MonumentRules = new List<MonumentRule>();
+
+            var normalizedSpecies = new Dictionary<string, SpeciesConfig>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, SpeciesConfig> kv in settings.Species)
+            {
+                if (!string.IsNullOrEmpty(kv.Key) && kv.Value != null)
+                {
+                    normalizedSpecies[kv.Key] = kv.Value;
+                }
+            }
+            settings.Species = normalizedSpecies;
         }
 
         protected override void SaveConfig()
         {
+            if (configLoadFailed) return;
             Config.WriteObject(settings, true);
         }
 
@@ -2593,7 +2616,12 @@ namespace Oxide.Plugins
         {
             if (!IsAllowed(player))
             {
-                SendReply(player, "无权使用该管理指令。");
+                string code = GetLangCode(player);
+                SendReply(player, code == "zh"
+                    ? "无权使用该管理指令。"
+                    : (code == "ru"
+                        ? "У вас нет прав на использование этой команды."
+                        : "You do not have permission to use this command."));
                 return;
             }
 

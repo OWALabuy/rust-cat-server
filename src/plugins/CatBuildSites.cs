@@ -60,6 +60,7 @@ namespace Carbon.Plugins
         private readonly HashSet<ulong> _queuedBeaconEntities = new HashSet<ulong>();
         private readonly List<Vector3> _monumentPositions = new List<Vector3>();
 
+        private bool _configLoadFailed;
         private bool _dataDirty;
         private bool _dataLoadFailed;
         private Timer _saveTimer;
@@ -233,26 +234,41 @@ namespace Carbon.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            _configLoadFailed = false;
             try
             {
                 _config = Config.ReadObject<PluginConfig>();
-                if (_config == null) LoadDefaultConfig();
+                if (_config == null)
+                {
+                    _configLoadFailed = true;
+                    PrintError("CatBuildSites config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    _config = new PluginConfig();
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("Config invalid, regenerating default CatBuildSites.json.");
-                LoadDefaultConfig();
+                _configLoadFailed = true;
+                PrintError("Invalid CatBuildSites config; using in-memory defaults without overwriting disk config: " + ex.Message);
+                _config = new PluginConfig();
             }
-            SaveConfig();
+
+            if (!_configLoadFailed)
+            {
+                SaveConfig();
+            }
         }
 
-        protected override void SaveConfig() => Config.WriteObject(_config, true);
+        protected override void SaveConfig()
+        {
+            if (_configLoadFailed) return;
+            Config.WriteObject(_config, true);
+        }
 
         protected override void LoadDefaultMessages()
         {
             var zh = new Dictionary<string, string>
             {
-                ["DataLoadFailed"] = "<color=#ff6b6b>[场地]</color> 存档读取失败，插件已暂停以保护原存档，请联系管理员检查日志。",
+                ["DataLoadFailed"] = "<color=#ff6b6b>[场地]</color> 场地数据加载异常，已暂停操作，请联系管理员。",
                 ["NoPermission"] = "<color=#ff6b6b>[场地]</color> 你没有权限使用此命令。",
                 ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[场地]</color> 自定义场地组件不可用拆除工具移除；如需回收空场地请用 /site reclaim。",
                 ["CannotModifyBeacon"] = "<color=#ff6b6b>[场地]</color> 场地信标不可分解或改皮肤。",
@@ -300,7 +316,7 @@ namespace Carbon.Plugins
                 ["ListHeader"] = "<color=#7bf1a8>=== 可用自定义场地预设 ===</color>",
                 ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} 部件)",
                 ["ListFooter"] = "用法: <color=#90e0ef>/site preview <预设名></color> 或直接扔出场地信标。",
-                ["HelpHeader"] = "<color=#7bf1a8>=== CatBuildSites 自定义场地 ===</color>",
+                ["HelpHeader"] = "<color=#7bf1a8>=== 园区自定义场地 ===</color>",
                 ["HelpList"] = "• <color=#ffd166>/site list</color> — 查看所有可用场地预设",
                 ["HelpPreview"] = "• <color=#ffd166>/site preview <预设名></color> — 预览落点与朝向（或直接扔出信标）",
                 ["HelpAdjust"] = "• <color=#ffd166>/site rot <角度></color> / <color=#ffd166>/site height <±米></color> / <color=#ffd166>/site move</color> — 微调预览",
@@ -314,6 +330,7 @@ namespace Carbon.Plugins
                 ["EditorExportUsage"] = "<color=#ffd166>用法:</color> /site export <预设ID> [radius=30] [sky|sea|ground]",
                 ["ExportNoParts"] = "<color=#ff6b6b>[蓝图导出]</color> 半径 {0:F0}m 内未检测到可导出的场地零件。",
                 ["ExportSaved"] = "<color=#7bf1a8>[蓝图导出]</color> 已保存预设 <color=#ffd166>{0}</color>（共 {1} 个零件）-> <color=#90e0ef>{0}.json</color>！",
+                ["ExportSaveFailed"] = "<color=#ff6b6b>[蓝图导出]</color> 保存预设失败，请联系管理员。",
                 ["EditorSpawnFailed"] = "<color=#ff6b6b>[编辑器]</color> 生成零件失败。",
                 ["EditorPartSpawned"] = "<color=#7bf1a8>[编辑器]</color> 已生成并选中 <color=#ffd166>{0}</color> @ {1}。可用 /site nudge / spin / clone / del 微调。",
                 ["EditorNoHit"] = "<color=#ffd166>[编辑器]</color> 准星未命中任何零件。",
@@ -340,9 +357,9 @@ namespace Carbon.Plugins
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["DataLoadFailed"] = "<color=#ff6b6b>[BuildSites]</color> Save file failed to load; plugin paused to protect data. Contact an admin.",
+                ["DataLoadFailed"] = "<color=#ff6b6b>[BuildSites]</color> Site data failed to load; actions are temporarily paused. Please contact an admin.",
                 ["NoPermission"] = "<color=#ff6b6b>[BuildSites]</color> You don't have permission for this command.",
-                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[BuildSites]</color> Build site components cannot be removed with RemoverTool. Use /site reclaim on an empty site.",
+                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[BuildSites]</color> Build site components cannot be removed with the remove tool. Use /site reclaim on an empty site.",
                 ["CannotModifyBeacon"] = "<color=#ff6b6b>[BuildSites]</color> Site beacons cannot be recycled or reskinned.",
                 ["InvalidNumber"] = "<color=#ff6b6b>[BuildSites]</color> Invalid numeric value.",
                 ["BeaconItemName"] = "[Site Beacon] {0}",
@@ -388,7 +405,7 @@ namespace Carbon.Plugins
                 ["ListHeader"] = "<color=#7bf1a8>=== Available Build Site Presets ===</color>",
                 ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} parts)",
                 ["ListFooter"] = "Usage: <color=#90e0ef>/site preview <preset></color> or throw a site beacon.",
-                ["HelpHeader"] = "<color=#7bf1a8>=== CatBuildSites Custom Sites ===</color>",
+                ["HelpHeader"] = "<color=#7bf1a8>=== Facility Custom Sites ===</color>",
                 ["HelpList"] = "• <color=#ffd166>/site list</color> — List available site presets",
                 ["HelpPreview"] = "• <color=#ffd166>/site preview <preset></color> — Preview placement (or throw beacon)",
                 ["HelpAdjust"] = "• <color=#ffd166>/site rot <deg></color> / <color=#ffd166>/site height <±m></color> / <color=#ffd166>/site move</color> — Adjust preview",
@@ -402,6 +419,7 @@ namespace Carbon.Plugins
                 ["EditorExportUsage"] = "<color=#ffd166>Usage:</color> /site export <presetId> [radius=30] [sky|sea|ground]",
                 ["ExportNoParts"] = "<color=#ff6b6b>[Export]</color> No exportable site parts found within {0:F0}m.",
                 ["ExportSaved"] = "<color=#7bf1a8>[Export]</color> Saved preset <color=#ffd166>{0}</color> ({1} parts) -> <color=#90e0ef>{0}.json</color>!",
+                ["ExportSaveFailed"] = "<color=#ff6b6b>[Export]</color> Failed to save preset. Contact an admin.",
                 ["EditorSpawnFailed"] = "<color=#ff6b6b>[Editor]</color> Failed to spawn part.",
                 ["EditorPartSpawned"] = "<color=#7bf1a8>[Editor]</color> Spawned and selected <color=#ffd166>{0}</color> @ {1}. Adjust with /site nudge / spin / clone / del.",
                 ["EditorNoHit"] = "<color=#ffd166>[Editor]</color> No part in crosshair.",
@@ -426,9 +444,9 @@ namespace Carbon.Plugins
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
-                ["DataLoadFailed"] = "<color=#ff6b6b>[Площадки]</color> Ошибка загрузки сохранения; плагин приостановлен для защиты данных. Обратитесь к администратору.",
+                ["DataLoadFailed"] = "<color=#ff6b6b>[Площадки]</color> Ошибка загрузки данных площадок; операции временно приостановлены. Обратитесь к администратору.",
                 ["NoPermission"] = "<color=#ff6b6b>[Площадки]</color> У вас нет прав для этой команды.",
-                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[Площадки]</color> Компоненты площадки нельзя удалить через RemoverTool. Для пустой площадки используйте /site reclaim.",
+                ["CannotRemoveSiteEntity"] = "<color=#ff6b6b>[Площадки]</color> Компоненты площадки нельзя убрать через инструмент удаления. Для пустой площадки используйте /site reclaim.",
                 ["CannotModifyBeacon"] = "<color=#ff6b6b>[Площадки]</color> Маяк площадки нельзя переработать или перекрасить.",
                 ["InvalidNumber"] = "<color=#ff6b6b>[Площадки]</color> Некорректное число.",
                 ["BeaconItemName"] = "[Маяк площадки] {0}",
@@ -474,7 +492,7 @@ namespace Carbon.Plugins
                 ["ListHeader"] = "<color=#7bf1a8>=== Доступные пресеты площадок ===</color>",
                 ["ListRow"] = "• <color=#ffd166>{0}</color> — {1} [{2}] ({3} дет.)",
                 ["ListFooter"] = "Используйте: <color=#90e0ef>/site preview <пресет></color> или бросьте маяк.",
-                ["HelpHeader"] = "<color=#7bf1a8>=== CatBuildSites Строительные площадки ===</color>",
+                ["HelpHeader"] = "<color=#7bf1a8>=== Строительные площадки комплекса ===</color>",
                 ["HelpList"] = "• <color=#ffd166>/site list</color> — Список доступных пресетов",
                 ["HelpPreview"] = "• <color=#ffd166>/site preview <пресет></color> — Предпросмотр (или бросьте маяк)",
                 ["HelpAdjust"] = "• <color=#ffd166>/site rot <угол></color> / <color=#ffd166>/site height <±м></color> / <color=#ffd166>/site move</color> — Настройка",
@@ -488,6 +506,7 @@ namespace Carbon.Plugins
                 ["EditorExportUsage"] = "<color=#ffd166>Использование:</color> /site export <id> [radius=30] [sky|sea|ground]",
                 ["ExportNoParts"] = "<color=#ff6b6b>[Экспорт]</color> В радиусе {0:F0}м не найдено деталей для экспорта.",
                 ["ExportSaved"] = "<color=#7bf1a8>[Экспорт]</color> Сохранён пресет <color=#ffd166>{0}</color> ({1} дет.) -> <color=#90e0ef>{0}.json</color>!",
+                ["ExportSaveFailed"] = "<color=#ff6b6b>[Экспорт]</color> Не удалось сохранить пресет. Обратитесь к администратору.",
                 ["EditorSpawnFailed"] = "<color=#ff6b6b>[Редактор]</color> Не удалось создать деталь.",
                 ["EditorPartSpawned"] = "<color=#7bf1a8>[Редактор]</color> Создано и выбрано <color=#ffd166>{0}</color> @ {1}. Используйте /site nudge / spin / clone / del.",
                 ["EditorNoHit"] = "<color=#ffd166>[Редактор]</color> В прицеле нет детали.",
@@ -996,7 +1015,14 @@ namespace Carbon.Plugins
                 string file = Path.Combine(dir, $"{preset.Id}.json");
                 if (!File.Exists(file))
                 {
-                    File.WriteAllText(file, JsonConvert.SerializeObject(preset, Formatting.Indented));
+                    try
+                    {
+                        File.WriteAllText(file, JsonConvert.SerializeObject(preset, Formatting.Indented));
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintError($"Failed to seed default preset {file}: {ex.Message}");
+                    }
                 }
             }
 
@@ -2516,7 +2542,16 @@ namespace Carbon.Plugins
             };
 
             string file = Path.Combine(GetPresetsDir(), $"{presetId}.json");
-            File.WriteAllText(file, JsonConvert.SerializeObject(preset, Formatting.Indented));
+            try
+            {
+                File.WriteAllText(file, JsonConvert.SerializeObject(preset, Formatting.Indented));
+            }
+            catch (Exception ex)
+            {
+                PrintError($"Failed to export preset {file}: {ex.Message}");
+                player.ChatMessage(Msg(player, "ExportSaveFailed"));
+                return;
+            }
             _presets[presetId] = preset;
             player.ChatMessage(Msg(player, "ExportSaved", presetId, parts.Count));
         }

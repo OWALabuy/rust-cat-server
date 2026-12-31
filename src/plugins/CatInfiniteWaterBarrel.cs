@@ -15,6 +15,7 @@ namespace Oxide.Plugins
         private const string WaterShortname = "water";
 
         private PluginConfig _config;
+        private bool _configLoadFailed;
         private ItemDefinition _waterDef;
         private int _groundLayerMask;
 
@@ -104,23 +105,28 @@ namespace Oxide.Plugins
         protected override void LoadDefaultConfig()
         {
             _config = new PluginConfig();
+            SaveConfig();
         }
 
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            _configLoadFailed = false;
             try
             {
                 _config = Config.ReadObject<PluginConfig>();
                 if (_config == null)
                 {
-                    LoadDefaultConfig();
+                    _configLoadFailed = true;
+                    PrintError("CatInfiniteWaterBarrel config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    _config = new PluginConfig();
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("Invalid config, loading defaults.");
-                LoadDefaultConfig();
+                _configLoadFailed = true;
+                PrintError("Invalid CatInfiniteWaterBarrel config; using in-memory defaults without overwriting disk config: " + ex.Message);
+                _config = new PluginConfig();
             }
 
             if (string.IsNullOrWhiteSpace(_config.ItemShortname))
@@ -154,11 +160,15 @@ namespace Oxide.Plugins
             _config.Ground.CheckIntervalSeconds = Mathf.Max(2f, _config.Ground.CheckIntervalSeconds);
             _config.Damage.ReduceDamagePercent = Mathf.Clamp(_config.Damage.ReduceDamagePercent, 0f, 100f);
 
-            SaveConfig();
+            if (!_configLoadFailed)
+            {
+                SaveConfig();
+            }
         }
 
         protected override void SaveConfig()
         {
+            if (_configLoadFailed) return;
             Config.WriteObject(_config, true);
         }
 
@@ -181,7 +191,7 @@ namespace Oxide.Plugins
                 ["Owner"] = "Only the owner or teammates can pick this up.",
                 ["OwnerOnly"] = "Only the owner can pick this up.",
                 ["NoPermission"] = "No permission.",
-                ["CannotRemove"] = "Infinite Water Barrel cannot be removed with RemoverTool. Hit or pick up with a hammer.",
+                ["CannotRemove"] = "Infinite Water Barrel cannot be removed with the remove tool. Hit or pick up with a hammer.",
                 ["CannotModifyItem"] = "Infinite Water Barrel cannot be recycled, researched, or reskinned."
             };
             lang.RegisterMessages(en, this, "en");
@@ -218,7 +228,7 @@ namespace Oxide.Plugins
                 ["Owner"] = "Подобрать может только владелец или тиммейты.",
                 ["OwnerOnly"] = "Подобрать может только владелец.",
                 ["NoPermission"] = "Нет прав.",
-                ["CannotRemove"] = "Бесконечную бочку воды нельзя удалить через RemoverTool. Заберите её киянкой.",
+                ["CannotRemove"] = "Бесконечную бочку воды нельзя убрать через инструмент удаления. Заберите её киянкой.",
                 ["CannotModifyItem"] = "Бесконечную бочку воды нельзя переработать, изучить или перекрасить."
             };
             lang.RegisterMessages(ru, this, "ru");

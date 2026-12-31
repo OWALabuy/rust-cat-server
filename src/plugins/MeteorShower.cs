@@ -510,14 +510,14 @@ namespace Oxide.Plugins
 
                 ["C4RefundFull"] = "<color=#F5C97A>[Ministry of Plenty]</color> Quota full—{0} excess C4 returned to you.",
                 ["C4RefundUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Ration node unavailable—{0} C4 returned to you.",
-                ["C4RefundPowder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Powder service offline—{0} C4 returned to you.",
+                ["C4RefundPowder"] = "<color=#F5C97A>[Ministry of Plenty]</color> Mineral powder is temporarily unavailable—{0} C4 returned to you.",
                 ["C4RefundCleared"] = "<color=#F5C97A>[Ministry of Plenty]</color> Previous ration batch recalled—{0} unspent C4 returned to you.",
                 ["RefundDry"] = "<color=#F5C97A>[Ministry of Plenty]</color> Preview: C4 cancelled (simulated refund).",
 
                 ["ToolTooWeak"] = "<color=#F5C97A>[Ministry of Plenty]</color> Large ration shell too thick for hand tools—use C4 instead (~{0} C4 to clear).",
                 ["WrongTool"] = "<color=#F5C97A>[Ministry of Plenty]</color> Sign for your rations using a pickaxe, jackhammer, or C4; other tools are not accepted at this counter.",
                 ["QuotaReserved"] = "<color=#F5C97A>[Ministry of Plenty]</color> Remaining quota is fully reserved by C4—stand by for detonation.",
-                ["PowderUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Life Sciences powder service is offline; this node is temporarily paused.",
+                ["PowderUnavailable"] = "<color=#F5C97A>[Ministry of Plenty]</color> Mineral powder is temporarily unavailable; please try again shortly.",
                 ["BagFullDropped"] = "<color=#F5C97A>[Ministry of Plenty]</color> Inventory full—overflow rations placed at your feet. Do not abandon Facility assets.",
 
                 ["NodeCompletedCrate"] = "<color=#F5C97A>[Ministry of Plenty]</color> Ration cleared! Public {0} dropped on site (reclaimed in {1} min)—share harmoniously.",
@@ -578,14 +578,14 @@ namespace Oxide.Plugins
 
                 ["C4RefundFull"] = "<color=#F5C97A>[富裕部]</color> 本处配额已满，多余的 {0} 颗 C4 已按规退回。",
                 ["C4RefundUnavailable"] = "<color=#F5C97A>[富裕部]</color> 该配给矿暂不可用，{0} 颗 C4 已原路退回。",
-                ["C4RefundPowder"] = "<color=#F5C97A>[富裕部]</color> 制药材料服务暂未就绪，{0} 颗 C4 已原路退回。",
+                ["C4RefundPowder"] = "<color=#F5C97A>[富裕部]</color> 矿物粉末暂无法发放，{0} 颗 C4 已原路退回。",
                 ["C4RefundCleared"] = "<color=#F5C97A>[富裕部]</color> 旧批配给已回收，未爆的 {0} 颗 C4 已原路退回。",
                 ["RefundDry"] = "<color=#F5C97A>[富裕部]</color> 预览：C4 已取消（测试模式不返还实物）。",
 
                 ["ToolTooWeak"] = "<color=#F5C97A>[富裕部]</color> 大型配给外壳过硬，常规工具不予受理——请改用 C4 破拆（满额约 {0} 颗）。",
                 ["WrongTool"] = "<color=#F5C97A>[富裕部]</color> 请使用镐、电镐或 C4 签收配给，其他工具不在批准流程内。",
                 ["QuotaReserved"] = "<color=#F5C97A>[富裕部]</color> 本处配额已被 C4 全额预约，请稍候爆破核销。",
-                ["PowderUnavailable"] = "<color=#F5C97A>[富裕部]</color> 生命科学部药粉服务暂未就绪，本处配给暂停签收。",
+                ["PowderUnavailable"] = "<color=#F5C97A>[富裕部]</color> 药粉暂无法发放，请稍后再试。",
                 ["BagFullDropped"] = "<color=#F5C97A>[富裕部]</color> 背包已满，溢出配给已放至脚下——请勿遗弃园区资产。",
 
                 ["NodeCompletedCrate"] = "<color=#F5C97A>[富裕部]</color> 配给核销完毕！原地留下无归属{0}（{1} 分钟后回收），请友善瓜分。",
@@ -653,7 +653,7 @@ namespace Oxide.Plugins
                 ["ToolTooWeak"] = "<color=#F5C97A>[Министерство изобилия]</color> Оболочка крупного пайка не поддаётся обычным инструментам. Для вскрытия утверждена только C4 (на весь метеорит — около {0} шт.).",
                 ["WrongTool"] = "<color=#F5C97A>[Министерство изобилия]</color> Распишитесь в получении пайка киркой, отбойным молотком или C4. Прочие инструменты не утверждены.",
                 ["QuotaReserved"] = "<color=#F5C97A>[Министерство изобилия]</color> Весь остаток зарезервирован под C4. Ожидайте подрыва.",
-                ["PowderUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Отдел биологических наук временно не выдаёт порошок. Добыча на этом метеорите приостановлена.",
+                ["PowderUnavailable"] = "<color=#F5C97A>[Министерство изобилия]</color> Выдача минерального порошка временно недоступна. Попробуйте позже.",
                 ["BagFullDropped"] = "<color=#F5C97A>[Министерство изобилия]</color> Инвентарь полон — излишки пайка сложены у ваших ног. Не бросайте имущество комплекса.",
 
                 ["NodeCompletedCrate"] = "<color=#F5C97A>[Министерство изобилия]</color> Паёк выдан полностью! Остался {0}, доступный всем. Через {1} мин его изымут. Делитесь дружно.",
@@ -789,36 +789,84 @@ namespace Oxide.Plugins
 
             try
             {
-                SaveStore(false);
-            }
-            catch (Exception ex)
-            {
-                PrintError("Failed to save MeteorShower data during Unload: " + ex.Message);
-            }
-            finally
-            {
-                activeWave = null;
-                ClearAllPendingNotices();
-                ClearAllProgressHuds();
-                ClearAllNodesAndCharges(true);
-
-                float rtNow = Time.realtimeSinceStartup;
-                foreach (RewardCrate rc in cratesByNetId.Values)
+                try
                 {
-                    if (rc?.Container != null && !rc.Container.IsDestroyed)
+                    SaveStore(false);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Failed to save MeteorShower data during Unload: " + ex.Message);
+                }
+
+                activeWave = null;
+
+                try
+                {
+                    ClearAllPendingNotices();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error clearing pending notices during Unload: " + ex.Message);
+                }
+
+                try
+                {
+                    ClearAllProgressHuds();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error clearing progress HUDs during Unload: " + ex.Message);
+                }
+
+                try
+                {
+                    ClearAllNodesAndCharges(true);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error clearing nodes and charges during Unload: " + ex.Message);
+                }
+
+                try
+                {
+                    float rtNow = Time.realtimeSinceStartup;
+                    foreach (RewardCrate rc in cratesByNetId.Values)
                     {
-                        float remainingSeconds = Mathf.Max(1f, rc.ExpiresAtRt - rtNow);
-                        rc.Container.CancelInvoke(rc.Container.KillMessage);
-                        rc.Container.Invoke(rc.Container.KillMessage, remainingSeconds);
+                        if (rc?.Container != null && !rc.Container.IsDestroyed)
+                        {
+                            float remainingSeconds = Mathf.Max(1f, rc.ExpiresAtRt - rtNow);
+                            rc.Container.CancelInvoke(rc.Container.KillMessage);
+                            rc.Container.Invoke(rc.Container.KillMessage, remainingSeconds);
+                        }
                     }
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error updating reward crate timers during Unload: " + ex.Message);
                 }
 
                 // Earned crates are public & naturally despawn; remove our markers cleanly
-                EventCore?.Call("RemoveMarkersByEvent", EventTag);
-
+                try
+                {
+                    EventCore?.Call("RemoveMarkersByEvent", EventTag);
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error removing EventCore markers during Unload: " + ex.Message);
+                }
+            }
+            finally
+            {
                 if (harmony != null)
                 {
-                    harmony.UnpatchAll(PatchId);
+                    try
+                    {
+                        harmony.UnpatchAll(PatchId);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintError("Error unpatching MeteorShower Harmony hooks: " + ex.Message);
+                    }
                     harmony = null;
                 }
 
@@ -964,23 +1012,31 @@ namespace Oxide.Plugins
         private void InstallPatches()
         {
             harmony = new Harmony(PatchId);
-
-            MethodInfo onAttacked = AccessTools.Method(typeof(OreResourceEntity), "OnAttacked", new[] { typeof(HitInfo) });
-            if (onAttacked != null)
+            try
             {
-                harmony.Patch(onAttacked, prefix: new HarmonyMethod(AccessTools.Method(typeof(MeteorShower), nameof(OreOnAttackedPrefix))));
+                MethodInfo onAttacked = AccessTools.Method(typeof(OreResourceEntity), "OnAttacked", new[] { typeof(HitInfo) });
+                if (onAttacked != null)
+                {
+                    harmony.Patch(onAttacked, prefix: new HarmonyMethod(AccessTools.Method(typeof(MeteorShower), nameof(OreOnAttackedPrefix))));
+                }
+
+                MethodInfo doStick = AccessTools.Method(typeof(TimedExplosive), "DoStick", new[] { typeof(Vector3), typeof(Vector3), typeof(BaseEntity), typeof(Collider) });
+                if (doStick != null)
+                {
+                    harmony.Patch(doStick, prefix: new HarmonyMethod(AccessTools.Method(typeof(MeteorShower), nameof(ExplosiveDoStickPrefix))));
+                }
+
+                MethodInfo explode = AccessTools.Method(typeof(TimedExplosive), "Explode", new[] { typeof(Vector3) });
+                if (explode != null)
+                {
+                    harmony.Patch(explode, prefix: new HarmonyMethod(AccessTools.Method(typeof(MeteorShower), nameof(ExplosiveExplodePrefix))));
+                }
             }
-
-            MethodInfo doStick = AccessTools.Method(typeof(TimedExplosive), "DoStick", new[] { typeof(Vector3), typeof(Vector3), typeof(BaseEntity), typeof(Collider) });
-            if (doStick != null)
+            catch (Exception ex)
             {
-                harmony.Patch(doStick, prefix: new HarmonyMethod(AccessTools.Method(typeof(MeteorShower), nameof(ExplosiveDoStickPrefix))));
-            }
-
-            MethodInfo explode = AccessTools.Method(typeof(TimedExplosive), "Explode", new[] { typeof(Vector3) });
-            if (explode != null)
-            {
-                harmony.Patch(explode, prefix: new HarmonyMethod(AccessTools.Method(typeof(MeteorShower), nameof(ExplosiveExplodePrefix))));
+                harmony.UnpatchAll(PatchId);
+                harmony = null;
+                PrintError("Failed to install MeteorShower Harmony patches: " + ex.Message);
             }
         }
 

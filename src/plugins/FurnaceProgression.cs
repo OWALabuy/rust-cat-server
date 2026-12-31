@@ -21,10 +21,6 @@ namespace Oxide.Plugins
         private const string RemoverRefundKey = "furnaceprogression.upgraded";
         private const string PanelUi = "FurnaceProgression.Panel";
         private const string EntryUi = "FurnaceProgression.Entry";
-        private const int UiWidth = 760;
-        private const int UiHeight = 500;
-        private const int UiRowHeight = 124;
-        private const int UiRowGap = 12;
         private const int MaxUnitsPerTick = 32;
         private const float DirtySaveIntervalSeconds = 30f;
 
@@ -475,7 +471,7 @@ namespace Oxide.Plugins
                 ["Coins"] = "{0} Cat Coins",
                 ["Unavailable"] = "Upgrade panel unavailable. Contact staff.",
                 ["NeedsReview"] = "This facility is locked for staff review.",
-                ["QueueBusy"] = "Too many upgrades queued. Try again shortly.",
+                ["QueueBusy"] = "Too fast, try again in a moment.",
                 ["Consolidate"] = "Stack your materials together and retry.",
                 ["MaterialsMissing"] = "Not enough materials in your main inventory.",
                 ["EconomyOffline"] = "Economy unavailable. Try again shortly.",
@@ -503,7 +499,7 @@ namespace Oxide.Plugins
                 ["Coins"] = "{0} 猫币",
                 ["Unavailable"] = "炉具升级暂不可用，请联系管理员。",
                 ["NeedsReview"] = "这台炉具待管理员核对，暂无法升级。",
-                ["QueueBusy"] = "队列忙，稍后再点。",
+                ["QueueBusy"] = "操作太快，请稍后再点。",
                 ["Consolidate"] = "先把背包里的同类材料合堆再试。",
                 ["MaterialsMissing"] = "主背包材料不够。",
                 ["EconomyOffline"] = "经济系统暂不可用，请稍后再试。",
@@ -534,7 +530,7 @@ namespace Oxide.Plugins
                 ["Coins"] = "Котокоины: {0}",
                 ["Unavailable"] = "Панель улучшения недоступна. Обратитесь к администрации.",
                 ["NeedsReview"] = "Печь на проверке у администрации, улучшение заблокировано.",
-                ["QueueBusy"] = "Очередь занята. Попробуйте чуть позже.",
+                ["QueueBusy"] = "Слишком быстро. Попробуйте чуть позже.",
                 ["Consolidate"] = "Сложите одинаковые ресурсы в стаки и повторите.",
                 ["MaterialsMissing"] = "Не хватает материалов в основном инвентаре.",
                 ["EconomyOffline"] = "Экономика недоступна. Попробуйте позже.",

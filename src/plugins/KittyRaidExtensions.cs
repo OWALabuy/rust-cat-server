@@ -43,6 +43,7 @@ namespace Oxide.Plugins
 
         // Live runtime state
         private readonly Dictionary<string, RaidZone> activeZones = new Dictionary<string, RaidZone>(StringComparer.Ordinal);
+        private readonly Dictionary<string, RaidRecord> purchasesById = new Dictionary<string, RaidRecord>(StringComparer.Ordinal);
         private readonly Dictionary<ulong, string> protectedDrops = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, Vector3> lastOutside = new Dictionary<ulong, Vector3>();
         private readonly Dictionary<ulong, float> deniedNoticeAt = new Dictionary<ulong, float>();
@@ -254,8 +255,8 @@ namespace Oxide.Plugins
                 ["ServerCap"] = "Server private raid cap reached ({0}). Try again shortly.",
                 ["Cooldown"] = "Buy cooldown: {0} left.",
                 ["AlreadyActive"] = "You or a teammate already have an active raid. Finish it first.",
-                ["TemplateInvalid"] = "Base template check failed: {0}",
-                ["EconomyDown"] = "Economy offline. No coins charged.",
+                ["TemplateInvalid"] = "Unable to prepare raid base: {0}.",
+                ["EconomyDown"] = "Balance service temporarily unavailable. No coins charged.",
                 ["NotEnoughCoins"] = "Not enough Cat Coins (need {0}, have {1}).",
                 ["ChargeFailed"] = "Payment failed. Try again shortly.",
                 ["SpawnFailed"] = "Failed to spawn raid base: {0}{1}",
@@ -279,7 +280,7 @@ namespace Oxide.Plugins
                 ["Tier.nightmare"] = "Nightmare",
                 ["RefundReasonIncomplete"] = "spawn incomplete or server restart",
                 ["RefundReasonTimeout"] = "spawn timed out",
-                ["RefundReasonUnload"] = "plugin unloaded or reloaded"
+                ["RefundReasonUnload"] = "event cancelled"
             }, this, "en");
 
             var zh = new Dictionary<string, string>
@@ -296,8 +297,8 @@ namespace Oxide.Plugins
                 ["ServerCap"] = "全服私人突袭已达上限（{0} 座），稍后再买。",
                 ["Cooldown"] = "购买冷却中，还剩 {0}。",
                 ["AlreadyActive"] = "你或队友已有进行中的突袭，打完再开下一座。",
-                ["TemplateInvalid"] = "基地模板校验失败：{0}",
-                ["EconomyDown"] = "经济服务未就绪，未扣款。",
+                ["TemplateInvalid"] = "无法生成基地：{0}。",
+                ["EconomyDown"] = "余额系统暂不可用，请稍后再试。",
                 ["NotEnoughCoins"] = "猫币不够（需要 {0}，当前 {1}）。",
                 ["ChargeFailed"] = "扣款失败，稍后再试。",
                 ["SpawnFailed"] = "生成突袭基地失败：{0}{1}",
@@ -305,7 +306,7 @@ namespace Oxide.Plugins
                 ["BasePreparing"] = "突袭系统正在启动，请稍后再试",
                 ["NoLocation"] = "暂无合适的地点，请稍后再试",
                 ["RequestFailed"] = "未能排队，请稍后再试",
-                ["BaseUnavailable"] = "此基地暂不可用，请联系管理员",
+                ["BaseUnavailable"] = "基地配置异常，请联系管理员",
                 ["Queued"] = "正在生成{0}私人突袭基地，稍等...",
                 ["PrivateReady"] = "{0}叛军据点已标定于地图 {1}，战区仅向本队开放。",
                 ["Refunded"] = "基地未能生成（{0}），已退还 {1} 猫币。",
@@ -321,7 +322,7 @@ namespace Oxide.Plugins
                 ["Tier.nightmare"] = "噩梦",
                 ["RefundReasonIncomplete"] = "生成未完成或服务器重启",
                 ["RefundReasonTimeout"] = "生成超时",
-                ["RefundReasonUnload"] = "扩展卸载或重载"
+                ["RefundReasonUnload"] = "活动已中止"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
@@ -365,7 +366,7 @@ namespace Oxide.Plugins
                 ["Tier.nightmare"] = "Кошмар",
                 ["RefundReasonIncomplete"] = "подготовка прервалась или сервер перезапустился",
                 ["RefundReasonTimeout"] = "истекло время ожидания",
-                ["RefundReasonUnload"] = "система рейдов остановлена или перезапущена"
+                ["RefundReasonUnload"] = "событие прервано"
             };
             lang.RegisterMessages(ru, this, "ru");
         }
@@ -410,7 +411,7 @@ namespace Oxide.Plugins
         [HookMethod("GetKittyRaidLabel")]
         private string GetKittyRaidLabel(string requestId, string userId)
         {
-            RaidRecord raid = store?.Purchases?.Find(r => r.Id == requestId);
+            RaidRecord raid = FindPurchaseById(requestId);
             if (raid == null) return null;
             string key = "Tier." + raid.Pool;
             string label = lang.GetMessageByLanguage(key, this, PlayerLanguage(userId));
@@ -472,6 +473,7 @@ namespace Oxide.Plugins
             if (dataLoadFailed) return;
             CleanupAllOpenRaids(false);
             store = CreateFreshStore();
+            RebuildPurchaseIndex();
             dirty = true;
             SaveStore(true);
         }
@@ -520,6 +522,7 @@ namespace Oxide.Plugins
                     finally
                     {
                         activeZones.Clear();
+                        purchasesById.Clear();
                         protectedDrops.Clear();
                         lastOutside.Clear();
                         deniedNoticeAt.Clear();
@@ -545,6 +548,7 @@ namespace Oxide.Plugins
                 {
                     dataLoadFailed = true;
                     store = CreateFreshStore();
+                    RebuildPurchaseIndex();
                     PrintError("Failed to read existing KittyRaidExtensions data; write-back locked to protect original save: " + ex.Message);
                     return;
                 }
@@ -553,6 +557,7 @@ namespace Oxide.Plugins
                 {
                     dataLoadFailed = true;
                     store = CreateFreshStore();
+                    RebuildPurchaseIndex();
                     PrintError("Existing KittyRaidExtensions data deserialized to null; write-back locked to protect original save.");
                     return;
                 }
@@ -578,6 +583,7 @@ namespace Oxide.Plugins
                         }
                     }
                 }
+                RebuildPurchaseIndex();
                 dirty = true;
                 return;
             }
@@ -596,6 +602,47 @@ namespace Oxide.Plugins
                 if (store.Cooldowns[uid] <= now) store.Cooldowns.Remove(uid);
             }
             if (store.Purchases.Count != before) dirty = true;
+            RebuildPurchaseIndex();
+        }
+
+        private void RebuildPurchaseIndex()
+        {
+            purchasesById.Clear();
+            if (store?.Purchases == null) return;
+            for (int i = 0; i < store.Purchases.Count; i++)
+            {
+                RaidRecord r = store.Purchases[i];
+                if (r != null && !string.IsNullOrEmpty(r.Id))
+                {
+                    purchasesById[r.Id] = r;
+                }
+            }
+        }
+
+        private void AddPurchase(RaidRecord rec)
+        {
+            if (rec == null || store?.Purchases == null) return;
+            store.Purchases.Add(rec);
+            if (!string.IsNullOrEmpty(rec.Id))
+            {
+                purchasesById[rec.Id] = rec;
+            }
+        }
+
+        private void RemovePurchase(RaidRecord rec)
+        {
+            if (rec == null) return;
+            store?.Purchases?.Remove(rec);
+            if (!string.IsNullOrEmpty(rec.Id))
+            {
+                purchasesById.Remove(rec.Id);
+            }
+        }
+
+        private RaidRecord FindPurchaseById(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            return purchasesById.TryGetValue(id, out RaidRecord rec) ? rec : null;
         }
 
         private static StoreData CreateFreshStore()
@@ -715,7 +762,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            RaidRecord rec = store.Purchases.Find(r => r.Id == id);
+            RaidRecord rec = FindPurchaseById(id);
             if (rec == null || rec.State != "review")
             {
                 arg.ReplyWith("No review purchase found for id=" + id);
@@ -731,7 +778,7 @@ namespace Oxide.Plugins
             else
             {
                 rec.State = "closed";
-                store.Purchases.Remove(rec);
+                RemovePurchase(rec);
                 dirty = true;
                 SaveStore(true);
                 arg.ReplyWith($"Purchase {id} closed.");
@@ -896,7 +943,7 @@ namespace Oxide.Plugins
                     State = "queued",
                     Created = now
                 };
-                store.Purchases.Add(rec);
+                AddPurchase(rec);
                 dirty = true;
 
                 string markerName = RaidMarkerName(poolKey, false);
@@ -1080,7 +1127,7 @@ namespace Oxide.Plugins
                         State = "queued",
                         Created = now
                     };
-                    store.Purchases.Add(rec);
+                    AddPurchase(rec);
                     dirty = true;
 
                     string markerName = RaidMarkerName(poolKey, true);
@@ -1106,7 +1153,7 @@ namespace Oxide.Plugins
 
                     if (!string.IsNullOrEmpty(err))
                     {
-                        store.Purchases.Remove(rec);
+                        RemovePurchase(rec);
                         store.PublicNext[slotKey] = now + 60;
                         dirty = true;
                     }
@@ -1135,7 +1182,7 @@ namespace Oxide.Plugins
             if (rec.Price <= 0)
             {
                 rec.State = "closed";
-                store.Purchases.Remove(rec);
+                RemovePurchase(rec);
                 dirty = true;
                 return;
             }
@@ -1154,7 +1201,7 @@ namespace Oxide.Plugins
                 if (Economics.Call("Deposit", rec.Owner.ToString(CultureInfo.InvariantCulture), rec.Price) is bool ok && ok)
                 {
                     rec.State = "refunded";
-                    store.Purchases.Remove(rec);
+                    RemovePurchase(rec);
                     dirty = true;
                     SaveStore(false);
                     BasePlayer owner = BasePlayer.FindByID(rec.Owner);
@@ -1195,7 +1242,7 @@ namespace Oxide.Plugins
 
             rec.State = "closed";
             rec.Note = note;
-            store.Purchases.Remove(rec);
+            RemovePurchase(rec);
             dirty = true;
         }
 
@@ -1234,8 +1281,8 @@ namespace Oxide.Plugins
         private object OnKittyRaidClaim(string requestId, BasePlayer player)
         {
             if (string.IsNullOrEmpty(requestId) || player == null || player.IsNpc) return false;
-            RaidRecord raid = store?.Purchases.Find(r => r.Id == requestId && r.Public && (r.State == "active" || r.State == "queued"));
-            if (raid == null) return false;
+            RaidRecord raid = FindPurchaseById(requestId);
+            if (raid == null || !raid.Public || (raid.State != "active" && raid.State != "queued")) return false;
 
             if (raid.Owner != 0UL)
             {
@@ -1285,7 +1332,7 @@ namespace Oxide.Plugins
             RaidZone zone = FindZoneAt(location);
             if (zone == null) return;
 
-            RaidRecord raid = store.Purchases.Find(r => r.Id == zone.RaidId);
+            RaidRecord raid = FindPurchaseById(zone.RaidId);
             if (raid == null) return;
 
             // Exclude free admin test spawns (/kittyraid spawn)
@@ -1424,6 +1471,9 @@ namespace Oxide.Plugins
             if (activeZones.Count == 0 || entity == null) return;
             if (!(entity is DroppedItemContainer) && !(entity is LootableCorpse) && !(entity is DroppedItem)) return;
 
+            Vector3 spawnPos = entity.transform.position;
+            if (spawnPos != Vector3.zero && !IsNearAnyZone(spawnPos, 15f)) return;
+
             NextTick(() =>
             {
                 if (entity == null || entity.IsDestroyed || entity.net == null || activeZones.Count == 0) return;
@@ -1431,7 +1481,7 @@ namespace Oxide.Plugins
 
                 RaidZone zone = FindZoneAt(entity.transform.position);
                 if (zone == null) return;
-                RaidRecord raid = store.Purchases.Find(r => r.Id == zone.RaidId);
+                RaidRecord raid = FindPurchaseById(zone.RaidId);
                 if (raid != null && raid.Public)
                 {
                     protectedDrops[entity.net.ID.Value] = raid.Id;
@@ -1458,7 +1508,7 @@ namespace Oxide.Plugins
 
             if (entity?.net != null && protectedDrops.TryGetValue(entity.net.ID.Value, out string dropRaidId))
             {
-                RaidRecord raid = store.Purchases.Find(r => r.Id == dropRaidId);
+                RaidRecord raid = FindPurchaseById(dropRaidId);
                 if (raid != null)
                 {
                     if (raid.Owner == 0UL)
@@ -1479,7 +1529,7 @@ namespace Oxide.Plugins
                 RaidZone entZone = FindZoneAt(entity.transform.position);
                 if (entZone != null)
                 {
-                    RaidRecord raid = store.Purchases.Find(r => r.Id == entZone.RaidId);
+                    RaidRecord raid = FindPurchaseById(entZone.RaidId);
                     if (raid != null)
                     {
                         if (raid.Public && raid.Owner == 0UL)
@@ -1511,11 +1561,14 @@ namespace Oxide.Plugins
 
             BasePlayer attacker = hit.InitiatorPlayer;
             if (attacker == null || attacker.IsNpc || !attacker.userID.IsSteamId()) return null;
-            if (permission.UserHasPermission(attacker.UserIDString, PermBypass)) return null;
 
-            RaidZone denied = FindDeniedZoneForPlayer(attacker, victim.transform.position)
-                ?? FindDeniedZoneForPlayer(attacker, attacker.transform.position);
-            if (denied == null) return null;
+            if (!HasRestrictedZoneAt(attacker.userID, victim.transform.position)
+                && !HasRestrictedZoneAt(attacker.userID, attacker.transform.position))
+            {
+                return null;
+            }
+
+            if (permission.UserHasPermission(attacker.UserIDString, PermBypass)) return null;
 
             hit.damageTypes.Clear();
             hit.DidHit = false;
@@ -1546,27 +1599,54 @@ namespace Oxide.Plugins
         {
             foreach (RaidZone z in activeZones.Values)
             {
-                if (FlatDistance(pos, z.Center) <= z.Radius) return z;
+                if (FlatDistanceSqr(pos, z.Center) <= z.Radius * z.Radius) return z;
             }
             return null;
+        }
+
+        private bool IsNearAnyZone(Vector3 pos, float margin)
+        {
+            foreach (RaidZone z in activeZones.Values)
+            {
+                float limit = z.Radius + margin;
+                if (FlatDistanceSqr(pos, z.Center) <= limit * limit) return true;
+            }
+            return false;
+        }
+
+        private bool HasRestrictedZoneAt(ulong userId, Vector3 pos)
+        {
+            foreach (RaidZone z in activeZones.Values)
+            {
+                if (FlatDistanceSqr(pos, z.Center) > z.Radius * z.Radius) continue;
+                RaidRecord raid = FindPurchaseById(z.RaidId);
+                if (raid != null && !IsPublicUnclaimedOrMember(raid, userId)) return true;
+            }
+            return false;
         }
 
         private RaidZone FindDeniedZoneForPlayer(BasePlayer player, Vector3 pos)
         {
             foreach (RaidZone z in activeZones.Values)
             {
-                if (FlatDistance(pos, z.Center) > z.Radius) continue;
-                RaidRecord raid = store.Purchases.Find(r => r.Id == z.RaidId);
+                if (FlatDistanceSqr(pos, z.Center) > z.Radius * z.Radius) continue;
+                RaidRecord raid = FindPurchaseById(z.RaidId);
                 if (raid != null && !CanPlayerAccessRaid(raid, player)) return z;
             }
             return null;
         }
 
+        private static bool IsPublicUnclaimedOrMember(RaidRecord raid, ulong userId)
+        {
+            if (raid == null) return true;
+            if (raid.Public && raid.Owner == 0UL) return true;
+            return IsRaidOwnerOrMember(raid, userId);
+        }
+
         private bool CanPlayerAccessRaid(RaidRecord raid, BasePlayer player)
         {
             if (raid == null || player == null) return true;
-            if (raid.Public && raid.Owner == 0UL) return true;
-            if (IsRaidOwnerOrMember(raid, player.userID)) return true;
+            if (IsPublicUnclaimedOrMember(raid, player.userID)) return true;
             return permission.UserHasPermission(player.UserIDString, PermBypass);
         }
 
@@ -1702,11 +1782,11 @@ namespace Oxide.Plugins
             }
         }
 
-        private static float FlatDistance(Vector3 a, Vector3 b)
+        private static float FlatDistanceSqr(Vector3 a, Vector3 b)
         {
             float dx = a.x - b.x;
             float dz = a.z - b.z;
-            return Mathf.Sqrt(dx * dx + dz * dz);
+            return dx * dx + dz * dz;
         }
 
         private static long NowUnix()

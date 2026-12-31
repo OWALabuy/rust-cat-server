@@ -224,7 +224,8 @@ namespace Oxide.Plugins
                 bool isZh = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
                 bool isRu = language.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
                 string res = isZh ? resZh : (isRu ? resRu : resEn);
-                string fmt = lang.GetMessageByLanguage(key, this, isRu ? "ru" : language);
+                string langKey = isZh ? "zh-CN" : (isRu ? "ru" : "en");
+                string fmt = lang.GetMessageByLanguage(key, this, langKey);
                 SendReply(player, night ? string.Format(fmt, settings.NightMultiplier, res) : fmt);
             }
         }

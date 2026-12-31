@@ -406,7 +406,7 @@ namespace Oxide.Plugins
                 ["Item.home_lights.Name"] = "Wire-Free Home Lighting (/light)",
                 ["Item.home_lights.Desc"] = "Fuel & decor lights run without fuel/wires (excludes plant grow lights).",
                 ["Item.remover_vip.Name"] = "Bureau of Demolition Charter",
-                ["Item.remover_vip.Desc"] = "RemoverTool: 6m reach, 5s CD, unlimited uses (own/team builds only; blocks non-empty containers).",
+                ["Item.remover_vip.Desc"] = "Remove tool: 6m reach, 5s CD, unlimited uses (own/team builds only; blocks non-empty containers).",
                 ["Item.title_decent.Name"] = "Title: Decent Citizen",
                 ["Item.title_decent.Desc"] = "Permanent cyan chat title [Decent Citizen].",
                 ["Item.title_shareholder.Name"] = "Title: Major Shareholder",
@@ -494,7 +494,7 @@ namespace Oxide.Plugins
                 ["Item.portable_recycler.Name"] = "随身分解机（/rec）",
                 ["Item.portable_recycler.Desc"] = "随时弹窗拆货（受击 15s 禁开、关窗自动退货、继承精工拆解加成）。",
                 ["Item.instant_craft.Name"] = "秒搓豁免令",
-                ["Item.instant_craft.Desc"] = "个人制造 0 秒瞬出（可随时开关；自动校验背包剩余格数防掉地）。",
+                ["Item.instant_craft.Desc"] = "个人制造 0 秒瞬出（可随时开关；自动预留背包空位防掉地）。",
                 ["Item.portable_repair.Name"] = "随身修理台（/rep）",
                 ["Item.portable_repair.Desc"] = "野外随时弹窗修枪修甲（受击 15s 禁开，照常消耗自身材料与耐久上限）。",
                 ["Item.vehicle_no_fuel.Name"] = "载具永动机（免油耗）",
@@ -1045,15 +1045,6 @@ namespace Oxide.Plugins
                 return false;
             }
             return prof.PermanentIds.Contains(itemId) || prof.WipeIds.Contains(itemId);
-        }
-
-        private bool HasPermanent(ulong userId, string itemId)
-        {
-            if (store == null || !store.Players.TryGetValue(userId, out PlayerPrivilegeData prof) || prof == null)
-            {
-                return false;
-            }
-            return prof.PermanentIds.Contains(itemId);
         }
 
         private bool IsToggleEnabled(ulong userId, string toggleKey, bool defaultValue = true)

@@ -110,7 +110,6 @@ namespace Oxide.Plugins
         private sealed class PlayerData
         {
             public string Name = string.Empty;
-            public string Language = string.Empty;
             public string Wearing = string.Empty;
             public long WipePlaytimeSeconds;
             public long TotalPlaytimeSeconds;
@@ -218,7 +217,6 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, ulong> leaders =
             new Dictionary<string, ulong>(StringComparer.Ordinal);
         private readonly HashSet<ulong> countedDeaths = new HashSet<ulong>();
-        private readonly HashSet<ulong> excludedEntities = new HashSet<ulong>();
         private readonly Dictionary<ulong, View> views = new Dictionary<ulong, View>();
         private readonly Dictionary<ulong, float> nextRequest = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, DateTime> sessionStartUtc = new Dictionary<ulong, DateTime>();
@@ -672,7 +670,6 @@ namespace Oxide.Plugins
                 }
 
                 countedDeaths.Clear();
-                excludedEntities.Clear();
                 CloseAllPanels();
             });
         }
@@ -696,7 +693,6 @@ namespace Oxide.Plugins
                 CloseAllPanels();
                 nextRequest.Clear();
                 countedDeaths.Clear();
-                excludedEntities.Clear();
                 sessionStartUtc.Clear();
                 lastPlaytimeFlushUtc.Clear();
             }
@@ -805,10 +801,6 @@ namespace Oxide.Plugins
                 }
 
                 if (player.Name == null) player.Name = string.Empty;
-                if (player.Language == null || (player.Language != string.Empty && player.Language != "en" && player.Language != "zh-CN" && player.Language != "ru"))
-                {
-                    player.Language = string.Empty;
-                }
                 if (player.Wearing == null) player.Wearing = string.Empty;
                 if (player.Scores == null) player.Scores = new Dictionary<string, Score>();
 
@@ -1235,7 +1227,6 @@ namespace Oxide.Plugins
                 set.Clear();
             }
 
-            excludedEntities.Clear();
             countedDeaths.Clear();
             data.Sequence = 0;
             data.WipeId = currentWipeId;
@@ -1255,13 +1246,8 @@ namespace Oxide.Plugins
                    !permission.UserHasPermission(player.UserIDString, ExcludePermission);
         }
 
-        private void Record(BasePlayer player, string id, long amount)
+        private void RecordEligible(BasePlayer player, string id, long amount)
         {
-            if (!Eligible(player))
-            {
-                return;
-            }
-
             ulong oldLeader;
             leaders.TryGetValue(id, out oldLeader);
             if (!AddScore(player.userID, Plain(player.displayName), id, amount))
@@ -1290,17 +1276,6 @@ namespace Oxide.Plugins
             {
                 SendReply(player, Text(player, messageKey, Text(player, "Title." + id)));
             }
-        }
-
-        private bool API_ExcludeEntity(BaseEntity entity)
-        {
-            if (!ready || entity?.net == null || entity.net.ID.Value == 0)
-            {
-                return false;
-            }
-
-            excludedEntities.Add(entity.net.ID.Value);
-            return true;
         }
 
         private bool IsEventEntity(BaseEntity entity)
@@ -1350,39 +1325,28 @@ namespace Oxide.Plugins
             }
 
             ulong entityId = entity.net.ID.Value;
-            if (excludedEntities.Contains(entityId) ||
-                Equals(Interface.CallHook("CanWipeTitlesCountEntity", entity), false) ||
-                !countedDeaths.Add(entityId))
+            if (!countedDeaths.Add(entityId))
             {
                 return;
             }
 
-            Record(killer, metric, 1);
+            RecordEligible(killer, metric, 1);
         }
 
         private void OnEntityKill(BaseNetworkable entity)
         {
-            if (countedDeaths.Count == 0 && excludedEntities.Count == 0)
-            {
-                return;
-            }
-
-            if (entity?.net == null)
+            if (countedDeaths.Count == 0 || entity?.net == null)
             {
                 return;
             }
 
             ulong entityId = entity.net.ID.Value;
-            if (!countedDeaths.Contains(entityId) && !excludedEntities.Contains(entityId))
+            if (!countedDeaths.Contains(entityId))
             {
                 return;
             }
 
-            NextTick(() =>
-            {
-                countedDeaths.Remove(entityId);
-                excludedEntities.Remove(entityId);
-            });
+            NextTick(() => countedDeaths.Remove(entityId));
         }
 
         private void OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)
@@ -1473,14 +1437,12 @@ namespace Oxide.Plugins
                 }
             }
 
-            if (!Eligible(player) ||
-                excludedEntities.Contains(source.net.ID.Value) ||
-                Equals(Interface.CallHook("CanWipeTitlesCountEntity", source), false))
+            if (!Eligible(player))
             {
                 return;
             }
 
-            Record(player, metric, amount);
+            RecordEligible(player, metric, amount);
         }
 
         private static string ResourceMetric(string shortname)
@@ -1560,8 +1522,7 @@ namespace Oxide.Plugins
                 return string.Empty;
             }
 
-            ulong userId = ulong.Parse(player.Id, CultureInfo.InvariantCulture);
-            string language = Language(userId, player.Id);
+            string language = Language(player.Id);
             return "[" + settings.TitleColor + "][" + Message("Title." + metricId, language) + "][/#]";
         }
 
@@ -1969,15 +1930,6 @@ namespace Oxide.Plugins
                     view.Metric = value;
                     break;
 
-                case "language":
-                    if (value != "zh-CN" && value != "en" && value != "ru")
-                    {
-                        return;
-                    }
-                    GetOrCreatePlayer(player.userID).Language = value;
-                    dataDirty = true;
-                    break;
-
                 case "wear":
                     if (value == "none")
                     {
@@ -2100,10 +2052,7 @@ namespace Oxide.Plugins
         {
             RenamePlayer(player.userID, Plain(player.displayName));
 
-            string activeLang = Language(player.userID, player.UserIDString);
-            bool zh = activeLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            bool ru = activeLang.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
-            bool en = !zh && !ru;
+            string activeLang = Language(player.UserIDString);
 
             var ui = new CuiElementContainer();
             CuiHelper.DestroyUi(player, Panel);
@@ -2155,12 +2104,9 @@ namespace Oxide.Plugins
             Box(ui, Win, UiGoldBar, 0, 0, 980, 2);
             Box(ui, Win, UiLine, 0, 54, 980, 1);
 
-            Label(ui, Win, Text(player, "Heading"), 19, 22, 10, 414, 34, UiTitle);
-            Label(ui, Win, Text(player, "Wipe", DateLabel(data.Wipe)), 11, 440, 12, 226, 30, UiMuted, TextAnchor.MiddleRight);
+            Label(ui, Win, Text(player, "Heading"), 19, 22, 10, 460, 34, UiTitle);
+            Label(ui, Win, Text(player, "Wipe", DateLabel(data.Wipe)), 11, 490, 12, 322, 30, UiMuted, TextAnchor.MiddleRight);
 
-            Btn(ui, Win, "中文", "language zh-CN", 676, 13, 48, 28, zh ? UiGold : UiBtn, zh ? UiGoldText : UiText, 12);
-            Btn(ui, Win, "EN", "language en", 728, 13, 42, 28, en ? UiGold : UiBtn, en ? UiGoldText : UiText, 12);
-            Btn(ui, Win, "RU", "language ru", 774, 13, 42, 28, ru ? UiGold : UiBtn, ru ? UiGoldText : UiText, 12);
             Btn(ui, Win, Text(player, "Refresh"), "refresh", 824, 13, 96, 28, UiBtn, UiText, 12);
             Btn(ui, Win, "×", "close", 928, 13, 32, 28, UiRedSoft, UiRedText, 16);
 
@@ -2565,14 +2511,8 @@ namespace Oxide.Plugins
             }
         }
 
-        private string Language(ulong userId, string userIdString)
+        private string Language(string userIdString)
         {
-            PlayerData record;
-            if (data != null && data.Players.TryGetValue(userId, out record) && !string.IsNullOrEmpty(record.Language))
-            {
-                return record.Language;
-            }
-
             string language = lang.GetLanguage(userIdString) ?? "en";
             if (language.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
             {
@@ -2593,7 +2533,7 @@ namespace Oxide.Plugins
 
         private string Text(BasePlayer player, string key, params object[] args)
         {
-            string value = Message(key, Language(player.userID, player.UserIDString));
+            string value = Message(key, Language(player.UserIDString));
             return args.Length == 0 ? value : string.Format(CultureInfo.InvariantCulture, value, args);
         }
 
@@ -2608,7 +2548,7 @@ namespace Oxide.Plugins
 
         private string Number(BasePlayer viewer, long value)
         {
-            CultureInfo culture = Language(viewer.userID, viewer.UserIDString) == "ru"
+            CultureInfo culture = Language(viewer.UserIDString) == "ru"
                 ? CultureInfo.GetCultureInfo("ru-RU")
                 : CultureInfo.InvariantCulture;
             return value.ToString("N0", culture);

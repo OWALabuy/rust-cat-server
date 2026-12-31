@@ -30,7 +30,6 @@
     "MaxSlope": 32.0,
     "MinBuildingDistance": 100.0,
     "MinMonumentDistance": 140.0,
-    "MinRoadDistance": 30.0,
     "MarkerRadius": 0.45,
     "MarkerColorHex": "#E53935",
     "MarkerOutlineHex": "#000000",

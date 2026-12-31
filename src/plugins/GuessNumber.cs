@@ -24,6 +24,7 @@ namespace Oxide.Plugins
 
         private Timer tickTimer;
         private Timer saveTimer;
+        private Timer debounceSaveTimer;
 
         // Round runtime state
         private bool roundOpen;
@@ -307,6 +308,8 @@ namespace Oxide.Plugins
             tickTimer = null;
             saveTimer?.Destroy();
             saveTimer = null;
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
 
             try
             {
@@ -415,8 +418,22 @@ namespace Oxide.Plugins
             }
         }
 
+        private void ScheduleSave()
+        {
+            if (dataLoadFailed || store == null) return;
+            dirty = true;
+            if (debounceSaveTimer != null) return;
+            debounceSaveTimer = timer.Once(2f, () =>
+            {
+                debounceSaveTimer = null;
+                SaveStore(false);
+            });
+        }
+
         private void SaveStore(bool force)
         {
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
             if (dataLoadFailed || store == null || (!dirty && !force)) return;
             try
             {
@@ -533,8 +550,7 @@ namespace Oxide.Plugins
                 State = "pending"
             };
             store.Claims.Add(claim);
-            dirty = true;
-            SaveStore(true);
+            ScheduleSave();
 
             foreach (BasePlayer p in BasePlayer.activePlayerList)
             {
@@ -709,8 +725,7 @@ namespace Oxide.Plugins
             if (remaining == 0)
             {
                 store.Claims.Remove(claim);
-                dirty = true;
-                SaveStore(false);
+                ScheduleSave();
                 SendReply(player, Msg(player, "Delivered", delivered, PrizeNameByShortname(player, claim.Shortname)));
                 return true;
             }
@@ -719,8 +734,7 @@ namespace Oxide.Plugins
             {
                 claim.Amount = remaining;
                 claim.State = "pending";
-                dirty = true;
-                SaveStore(false);
+                ScheduleSave();
                 int remSlots = (remaining + stackLimit - 1) / stackLimit;
                 SendReply(player, Msg(player, "InventoryFull", remSlots));
             }

@@ -233,7 +233,6 @@ namespace Oxide.Plugins
             public float MaxSlope = 32f;
             public float MinBuildingDistance = 100f;
             public float MinMonumentDistance = 140f;
-            public float MinRoadDistance = 30f;
             public float MarkerRadius = 0.45f;
             public string MarkerColorHex = "#E53935";
             public string MarkerOutlineHex = "#000000";
@@ -408,9 +407,19 @@ namespace Oxide.Plugins
             return "en";
         }
 
-        private string BossEntityDisplayName() => $"{settings.BossNameEn} / {settings.BossNameZh}";
+        private static string JoinDisplayNames(params string[] parts)
+        {
+            var list = new List<string>(parts.Length);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(parts[i])) list.Add(parts[i].Trim());
+            }
+            return string.Join(" / ", list);
+        }
 
-        private string MinionEntityDisplayName() => $"{settings.MinionNameEn} / {settings.MinionNameZh}";
+        private string BossEntityDisplayName() => JoinDisplayNames(settings.BossNameEn, settings.BossNameZh, settings.BossNameRu);
+
+        private string MinionEntityDisplayName() => JoinDisplayNames(settings.MinionNameEn, settings.MinionNameZh, settings.MinionNameRu);
 
         private string BossDisplayName(BasePlayer player = null)
         {

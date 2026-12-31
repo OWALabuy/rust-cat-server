@@ -155,9 +155,7 @@ namespace Oxide.Plugins
             public string CratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab";
             public string NormalScientistPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab";
             public string HeavyScientistPrefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab";
-            public string MarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
             public string MarkerName = "大铁球 / Dome / Сфера";
-            public string HelicopterLootTier = "easy";
             public bool AllowUnverifiedTesting = false;
             public ScheduleConfig Schedule = new ScheduleConfig();
             public CombatConfig Combat = new CombatConfig();
@@ -288,12 +286,12 @@ namespace Oxide.Plugins
                 ["OpenAnnounce"] = "<color=#F28C52>[Ministry of Peace]</color> Unregistered crates spotted at The Dome! Hack the interior locked crate to claim the event—closes in 50 min if unclaimed.",
                 ["Claimed"] = "<color=#F28C52>[Ministry of Peace]</color> Vanguard deployed: down the patrol heli, then clear rooftop hostiles.",
                 ["HeliDown"] = "<color=#F28C52>[Ministry of Peace]</color> Patrol Heli down! {0} scientists & {1} heavies dropped on the roof—crash crates unlocked.",
-                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Absolute peace restored at The Dome! Inner and rooftop locked crates are open—Sanitation clears the site in 20 min.",
-                ["LootWarn"] = "<color=#F28C52>[Ministry of Peace]</color> Sanitation clears remaining Dome crates in 2 min.",
+                ["Cleared"] = "<color=#F28C52>[Ministry of Peace]</color> Absolute peace restored at The Dome! Inner and rooftop locked crates are open—Ministry of Peace clears the site in 20 min.",
+                ["LootWarn"] = "<color=#F28C52>[Ministry of Peace]</color> Remaining Dome crates will be cleared in 2 min.",
                 ["EndCleared"] = "<color=#F28C52>[Ministry of Peace]</color> All Dome supplies secured by loyal residents. Operation closed.",
                 ["EndTimedOut"] = "<color=#F28C52>[Ministry of Peace]</color> Dome collection window closed; unclaimed supplies confiscated.",
                 ["EndCancelled"] = "<color=#F28C52>[Ministry of Peace]</color> Dome sector sealed early; remaining supplies recalled.",
-                ["DepsNotReady"] = "<color=#F28C52>[Ministry of Peace]</color> Dome support services are temporarily unavailable—try again shortly.",
+                ["DepsNotReady"] = "<color=#F28C52>[Ministry of Peace]</color> The Dome operation is temporarily unavailable—try again shortly.",
                 ["HudPrefix"] = "Dome | ",
                 ["HudClosed"] = "Closed",
                 ["HudWaiting"] = "Hack crate to claim · {0}",
@@ -311,12 +309,12 @@ namespace Oxide.Plugins
                 ["OpenAnnounce"] = "<color=#F28C52>[和平部]</color> 大铁球发现未登记物资箱！摸球内密码箱即可接管本次维和行动，50 分钟无人响应自动撤收。",
                 ["Claimed"] = "<color=#F28C52>[和平部]</color> 维和先锋已就位：先击落警戒武直，再肃清球顶守军。",
                 ["HeliDown"] = "<color=#F28C52>[和平部]</color> 警戒武直已击落！球顶空降 {0} 名常规与 {1} 名重装武装，残骸配给箱已解锁。",
-                ["Cleared"] = "<color=#F28C52>[和平部]</color> 大铁球已恢复绝对和平！球内与球顶密码箱全部解锁，20 分钟后由清洁部收场。",
-                ["LootWarn"] = "<color=#F28C52>[和平部]</color> 清洁部将在 2 分钟后清空大铁球剩余配给箱。",
+                ["Cleared"] = "<color=#F28C52>[和平部]</color> 大铁球已恢复绝对和平！球内与球顶密码箱全部解锁，20 分钟后和平部将回收现场。",
+                ["LootWarn"] = "<color=#F28C52>[和平部]</color> 2 分钟后将清空大铁球剩余配给箱。",
                 ["EndCleared"] = "<color=#F28C52>[和平部]</color> 大铁球配给已悉数移交爱国居民，本轮维和行动圆满结案。",
                 ["EndTimedOut"] = "<color=#F28C52>[和平部]</color> 大铁球收缴期结束，余留物资已充公归档。",
                 ["EndCancelled"] = "<color=#F28C52>[和平部]</color> 大铁球战区因故紧急封闭，未取物资已回收。",
-                ["DepsNotReady"] = "<color=#F28C52>[和平部]</color> 大铁球行动前置服务暂未就绪，请稍后再试。",
+                ["DepsNotReady"] = "<color=#F28C52>[和平部]</color> 大铁球行动暂不可用，请稍后再试。",
                 ["HudPrefix"] = "大铁球 | ",
                 ["HudClosed"] = "未开放",
                 ["HudWaiting"] = "待认领 {0}",
@@ -336,12 +334,12 @@ namespace Oxide.Plugins
                 ["OpenAnnounce"] = "<color=#F28C52>[Министерство мира]</color> На Сфере обнаружены неучтённые припасы! Начните взлом ящика внутри Сферы, чтобы возглавить миротворческую операцию. Срок подачи заявок — 50 мин.",
                 ["Claimed"] = "<color=#F28C52>[Министерство мира]</color> Миротворцы на месте! Сбейте патрульный вертолёт, затем уничтожьте охрану на вершине Сферы.",
                 ["HeliDown"] = "<color=#F28C52>[Министерство мира]</color> Вертолёт сбит, ящики у обломков разблокированы! На вершине высадились учёные: обычных — {0}, тяжёлых — {1}.",
-                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> На Сфере восстановлен абсолютный мир! Ящики внутри и на вершине разблокированы. Через 20 мин за дело возьмётся Служба уборки.",
-                ["LootWarn"] = "<color=#F28C52>[Министерство мира]</color> Через 2 мин Служба уборки вывезет оставшиеся на Сфере ящики.",
+                ["Cleared"] = "<color=#F28C52>[Министерство мира]</color> На Сфере восстановлен абсолютный мир! Ящики внутри и на вершине разблокированы. Через 20 мин Министерство мира зачистит площадку.",
+                ["LootWarn"] = "<color=#F28C52>[Министерство мира]</color> Через 2 мин оставшиеся на Сфере ящики будут убраны.",
                 ["EndCleared"] = "<color=#F28C52>[Министерство мира]</color> Все припасы со Сферы переданы жителям-патриотам. Миротворческая операция успешно завершена.",
                 ["EndTimedOut"] = "<color=#F28C52>[Министерство мира]</color> Время операции на Сфере истекло. Невостребованные припасы конфискованы.",
                 ["EndCancelled"] = "<color=#F28C52>[Министерство мира]</color> Сфера досрочно опечатана. Оставшиеся припасы изъяты.",
-                ["DepsNotReady"] = "<color=#F28C52>[Министерство мира]</color> Службы операции на Сфере временно недоступны. Попробуйте позже.",
+                ["DepsNotReady"] = "<color=#F28C52>[Министерство мира]</color> Операция на Сфере временно недоступна. Попробуйте позже.",
                 ["HudPrefix"] = "Сфера | ",
                 ["HudClosed"] = "Закрыто",
                 ["HudWaiting"] = "На захват: {0}",
@@ -505,16 +503,37 @@ namespace Oxide.Plugins
                 }
                 finally
                 {
-                    ClearAllUi();
+                    try
+                    {
+                        ClearAllUi();
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintError("Error clearing DomeEvent UI during Unload: " + ex.Message);
+                    }
 
                     if (harmony != null)
                     {
-                        harmony.UnpatchAll(PatchId);
+                        try
+                        {
+                            harmony.UnpatchAll(PatchId);
+                        }
+                        catch (Exception ex)
+                        {
+                            PrintError("Error unpatching DomeEvent Harmony hooks: " + ex.Message);
+                        }
                         harmony = null;
                     }
 
                     // Preserve EventCore loot claims on corpses/debris while cleaning active entities
-                    EventCore?.Call("CleanupEvent", EventTag, false);
+                    try
+                    {
+                        EventCore?.Call("CleanupEvent", EventTag, false);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintError("Error cleaning up DomeEvent via EventCore during Unload: " + ex.Message);
+                    }
 
                     ownedEntities.Clear();
                     activeCrateIds.Clear();
@@ -644,17 +663,25 @@ namespace Oxide.Plugins
         private void InstallPatches()
         {
             harmony = new Harmony(PatchId);
-
-            MethodInfo patrolEnter = AccessTools.Method(typeof(PatrolHelicopterAI), "State_Patrol_Enter", Type.EmptyTypes);
-            if (patrolEnter != null)
+            try
             {
-                harmony.Patch(patrolEnter, prefix: new HarmonyMethod(AccessTools.Method(typeof(DomeEvent), nameof(HeliPatrolEnterPrefix))));
+                MethodInfo patrolEnter = AccessTools.Method(typeof(PatrolHelicopterAI), "State_Patrol_Enter", Type.EmptyTypes);
+                if (patrolEnter != null)
+                {
+                    harmony.Patch(patrolEnter, prefix: new HarmonyMethod(AccessTools.Method(typeof(DomeEvent), nameof(HeliPatrolEnterPrefix))));
+                }
+
+                MethodInfo setDest = AccessTools.Method(typeof(PatrolHelicopterAI), "SetTargetDestination", new[] { typeof(Vector3), typeof(float), typeof(float) });
+                if (setDest != null)
+                {
+                    harmony.Patch(setDest, prefix: new HarmonyMethod(AccessTools.Method(typeof(DomeEvent), nameof(HeliSetDestinationPrefix))));
+                }
             }
-
-            MethodInfo setDest = AccessTools.Method(typeof(PatrolHelicopterAI), "SetTargetDestination", new[] { typeof(Vector3), typeof(float), typeof(float) });
-            if (setDest != null)
+            catch (Exception ex)
             {
-                harmony.Patch(setDest, prefix: new HarmonyMethod(AccessTools.Method(typeof(DomeEvent), nameof(HeliSetDestinationPrefix))));
+                harmony.UnpatchAll(PatchId);
+                harmony = null;
+                PrintError("Failed to install DomeEvent Harmony patches: " + ex.Message);
             }
         }
 

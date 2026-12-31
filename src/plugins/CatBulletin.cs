@@ -40,7 +40,6 @@ namespace Oxide.Plugins
         private const string ColRedDark = "0.800 0.141 0.114 1.0";   // #cc241d
         private const string ColGreen = "0.722 0.733 0.149 1.0";     // #b8bb26
         private const string ColAqua = "0.557 0.753 0.486 1.0";      // #8ec07c
-        private const string ColPurple = "0.827 0.525 0.608 1.0";    // #d3869b
         private const string ColClear = "0 0 0 0";
 
         private const string FontBold = "robotocondensed-bold.ttf";
@@ -49,6 +48,7 @@ namespace Oxide.Plugins
 
         private PluginConfig _config;
         private SeenDatabase _seenDb;
+        private bool _configLoadFailed;
         private bool _dataLoadFailed;
         private bool _dataDirty;
         private Timer _saveTimer;
@@ -241,7 +241,7 @@ namespace Oxide.Plugins
             [JsonProperty("SaveIntervalSeconds")]
             public float SaveIntervalSeconds = 60f;
 
-            [JsonProperty("AllowedActionCommands")]
+            [JsonProperty("AllowedActionCommands", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<string> AllowedActionCommands = new List<string>
             {
                 "shop", "vip", "order", "daily", "kit", "st", "xp", "stats",
@@ -272,21 +272,30 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
+            _configLoadFailed = false;
             _config = new PluginConfig();
+            SaveConfig();
         }
 
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            _configLoadFailed = false;
             try
             {
                 _config = Config.ReadObject<PluginConfig>();
-                if (_config == null) LoadDefaultConfig();
+                if (_config == null)
+                {
+                    _configLoadFailed = true;
+                    PrintError("CatBulletin config deserialized to null; using in-memory defaults without overwriting disk config.");
+                    _config = new PluginConfig();
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("Invalid CatBulletin config; loading defaults.");
-                LoadDefaultConfig();
+                _configLoadFailed = true;
+                PrintError($"Invalid CatBulletin config ({ex.Message}); using in-memory defaults without overwriting disk config.");
+                _config = new PluginConfig();
             }
 
             if (string.IsNullOrWhiteSpace(_config.NoticeVersion)) _config.NoticeVersion = "2026.12.31";
@@ -303,10 +312,14 @@ namespace Oxide.Plugins
             _config.SaveIntervalSeconds = Mathf.Max(20f, _config.SaveIntervalSeconds);
 
             RebuildAllowedCommands();
-            SaveConfig();
+            if (!_configLoadFailed) SaveConfig();
         }
 
-        protected override void SaveConfig() => Config.WriteObject(_config, true);
+        protected override void SaveConfig()
+        {
+            if (_configLoadFailed) return;
+            Config.WriteObject(_config, true);
+        }
 
         private void RebuildAllowedCommands()
         {
@@ -1017,7 +1030,7 @@ namespace Oxide.Plugins
                     Text = unread
                         ? UiText(L, $"● 新版 {_config.NoticeVersion}", $"● NEW {_config.NoticeVersion}", $"● НОВ. {_config.NoticeVersion}")
                         : $"● v{_config.NoticeVersion}",
-                    Font = unread ? FontBold : FontMono,
+                    Font = unread ? FontBold : FontRegular,
                     FontSize = 10,
                     Color = unread ? ColOrange : ColGreen,
                     Align = TextAnchor.MiddleCenter
@@ -1432,7 +1445,7 @@ namespace Oxide.Plugins
             // Number + Date + Icon
             ui.Add(new CuiLabel
             {
-                Text = { Text = indexNum.ToString("D2", CultureInfo.InvariantCulture) + (string.IsNullOrEmpty(entry.Date) ? "" : " · " + entry.Date), Font = FontMono, FontSize = 10, Color = ColRed, Align = TextAnchor.MiddleLeft },
+                Text = { Text = indexNum.ToString("D2", CultureInfo.InvariantCulture) + (string.IsNullOrEmpty(entry.Date) ? "" : " · " + entry.Date), Font = FontRegular, FontSize = 10, Color = ColRed, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.04 0.78", AnchorMax = "0.76 0.94" }
             }, card);
 

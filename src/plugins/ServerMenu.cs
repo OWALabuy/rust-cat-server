@@ -57,7 +57,6 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin DailyRewards;
         [PluginReference] private Plugin Kits;
         [PluginReference] private Plugin CatBulletin;
-        [PluginReference] private Plugin ServerInfo;
         [PluginReference] private Plugin WipeTitles;
         [PluginReference] private Plugin Backpacks;
         [PluginReference] private Plugin NTeleportation;
@@ -75,11 +74,11 @@ namespace Oxide.Plugins
 
         private Timer clockTimer;
         private Timer saveTimer;
+        private Timer debounceSaveTimer;
 
         // Cached known SteamIDs (populated once on init + incrementally on connect; zero cross-frame enumerators!)
         private readonly HashSet<ulong> knownAccounts = new HashSet<ulong>();
         private readonly Dictionary<ulong, MenuSession> sessions = new Dictionary<ulong, MenuSession>();
-        private readonly Dictionary<ulong, string> langOverride = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, string> lastClockText = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, float> actionThrottle = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> connectedHinted = new HashSet<ulong>();
@@ -531,7 +530,6 @@ namespace Oxide.Plugins
         private string ResolveLang(BasePlayer player)
         {
             if (player == null) return "en";
-            if (langOverride.TryGetValue(player.userID, out string ov) && !string.IsNullOrEmpty(ov)) return ov;
             string code = lang.GetLanguage(player.UserIDString);
             if (!string.IsNullOrEmpty(code))
             {
@@ -607,6 +605,8 @@ namespace Oxide.Plugins
             clockTimer = null;
             saveTimer?.Destroy();
             saveTimer = null;
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
 
             try
             {
@@ -623,7 +623,6 @@ namespace Oxide.Plugins
                 }
 
                 sessions.Clear();
-                langOverride.Clear();
                 lastClockText.Clear();
                 actionThrottle.Clear();
                 connectedHinted.Clear();
@@ -681,7 +680,6 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             sessions.Remove(player.userID);
-            langOverride.Remove(player.userID);
             lastClockText.Remove(player.userID);
             actionThrottle.Remove(player.userID);
             connectedHinted.Remove(player.userID);
@@ -768,8 +766,22 @@ namespace Oxide.Plugins
             return r != null && r.State != "processing" && r.State != "review";
         }
 
+        private void ScheduleSave()
+        {
+            if (dataLoadFailed || data == null) return;
+            dirty = true;
+            if (debounceSaveTimer != null) return;
+            debounceSaveTimer = timer.Once(2f, () =>
+            {
+                debounceSaveTimer = null;
+                SaveStore(false);
+            });
+        }
+
         private void SaveStore(bool force)
         {
+            debounceSaveTimer?.Destroy();
+            debounceSaveTimer = null;
             if (dataLoadFailed || data == null || (!dirty && !force)) return;
             try
             {
@@ -972,11 +984,6 @@ namespace Oxide.Plugins
                 case "close":
                     CloseMenu(player);
                     return;
-                case "lang":
-                    string cur = ResolveLang(player);
-                    langOverride[player.userID] = cur == "zh-CN" ? "en" : (cur == "en" ? "ru" : "zh-CN");
-                    RefreshEntryButton(player);
-                    break;
                 case "home":
                 case "refresh":
                     session.Page = "home";
@@ -1019,7 +1026,7 @@ namespace Oxide.Plugins
                     session.SetNotice("ErrKits");
                     break;
                 case "guide":
-                    if (settings.Guide && ((CatBulletin != null && CatBulletin.IsLoaded) || (ServerInfo != null && ServerInfo.IsLoaded)))
+                    if (settings.Guide && CatBulletin != null && CatBulletin.IsLoaded)
                     {
                         CloseMenu(player);
                         player.SendConsoleCommand("chat.say", "/info");
@@ -1402,7 +1409,7 @@ namespace Oxide.Plugins
                 {
                     rec.State = "complete";
                     TrimFinishedTransfers();
-                    SaveStore(false);
+                    ScheduleSave();
                     string amtStr = session.TransferAmount.ToString("0.##", CultureInfo.InvariantCulture);
                     session.SetNotice("TxSent", amtStr, session.TransferTargetName);
                     SendReply(target, Msg(target, "TxReceived", amtStr, player.displayName));
@@ -1414,13 +1421,13 @@ namespace Oxide.Plugins
                 if (Math.Abs(senderAfter - senderBefore) < 0.001 && Math.Abs(recipientAfter - recipientBefore) < 0.001)
                 {
                     rec.State = "cancelled";
-                    SaveStore(false);
+                    ScheduleSave();
                     session.SetNotice("TxDeclined");
                 }
                 else
                 {
                     rec.State = "review";
-                    SaveStore(true);
+                    ScheduleSave();
                     session.SetNotice("TxReview");
                 }
             }
@@ -1428,7 +1435,7 @@ namespace Oxide.Plugins
             {
                 PrintError("ServerMenu transfer error: " + ex);
                 rec.State = "review";
-                SaveStore(true);
+                ScheduleSave();
                 session.SetNotice("TxError");
             }
         }
@@ -1554,12 +1561,10 @@ namespace Oxide.Plugins
             AddBox(ui, Win, ColorGoldBar, 0, 0, 840, 2);
             AddBox(ui, Win, ColorLine, 0, 54, 840, 1);
 
-            AddText(ui, Win, Msg(player, "Title"), 18, 22, 11, 460, 32, TextAnchor.MiddleLeft, ColorTitle);
+            AddText(ui, Win, Msg(player, "Title"), 18, 22, 11, 640, 32, TextAnchor.MiddleLeft, ColorTitle);
 
-            // Header controls: Lang toggle (ZH -> EN -> RU) + Refresh + Close
-            string nextLangLabel = langCode == "zh-CN" ? "EN" : (langCode == "en" ? "RU" : "中文");
+            // Header controls: Refresh + Close
             int syncWidth = langCode == "ru" ? 82 : 52;
-            AddBtn(ui, Win, nextLangLabel, cmd + "lang", 726 - syncWidth, 13, 52, 28, ColorBtn, ColorText, 12);
             AddBtn(ui, Win, Msg(player, "Sync"), cmd + "refresh", 784 - syncWidth, 13, syncWidth, 28, ColorBtn, ColorText, 12);
             AddBtn(ui, Win, "×", cmd + "close", 790, 13, 32, 28, ColorRedSoft, ColorRedText, 16);
 
@@ -1935,14 +1940,6 @@ namespace Oxide.Plugins
         }
 
         // Top-left pixel coordinate helpers inside the 840x520 window
-        private static CuiRectTransformComponent Rect(int x, int y, int w, int h) => new CuiRectTransformComponent
-        {
-            AnchorMin = "0 1",
-            AnchorMax = "0 1",
-            OffsetMin = $"{x} {-(y + h)}",
-            OffsetMax = $"{x + w} {-y}"
-        };
-
         private static string AddBox(CuiElementContainer ui, string parent, string color, int x, int y, int w, int h, string name = null)
         {
             return ui.Add(new CuiPanel

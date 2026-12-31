@@ -86,7 +86,7 @@ namespace Oxide.Plugins
             public float BreathHalfAngleDeg = 55f;
             public float BreathTickDamage = 45f;
 
-            // 2. Blazing Charge (dash + 3 fire patches)
+            // 2. Blazing Charge (dash + fire patches)
             public float ChargeCooldown = 20f;
             public float ChargeMinRange = 6f;
             public float ChargeMaxRange = 22f;
@@ -94,7 +94,6 @@ namespace Oxide.Plugins
             public float ChargeDistance = 14f;
             public float ChargeHitRadius = 3.2f;
             public float ChargeImpactDamage = 95f;
-            public int ChargeFirePatches = 3;
 
             // 3. Anti-Cheese Lava Fireball (elevated or ranged target)
             public float FireballCooldown = 12f;
@@ -113,7 +112,6 @@ namespace Oxide.Plugins
             public float EnrageCooldownScale = 0.75f;
             public float HeatwaveRadius = 9.0f;
             public float HeatwaveDamage = 85f;
-            public float UnreachableReturnSeconds = 10f;
         }
 
         private sealed class LootConfig
@@ -287,17 +285,25 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            bool shouldSave = true;
             try
             {
-                settings = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
+                settings = Config.ReadObject<PluginConfig>();
+                if (settings == null)
+                {
+                    PrintWarning("AnimalBoss config empty or invalid; using defaults in memory without overwriting file.");
+                    settings = new PluginConfig();
+                    shouldSave = false;
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("AnimalBoss config invalid; recreating defaults.");
+                PrintWarning("AnimalBoss config invalid; using defaults in memory without overwriting file: " + ex.Message);
                 settings = new PluginConfig();
+                shouldSave = false;
             }
             SanitizeConfig();
-            SaveConfig();
+            if (shouldSave) SaveConfig();
         }
 
         protected override void SaveConfig() => Config.WriteObject(settings, true);
@@ -394,7 +400,7 @@ namespace Oxide.Plugins
 
         private string L(BasePlayer player, string key, params object[] args)
         {
-            string tpl = lang.GetMessage(key, this, PlayerLang(player));
+            string tpl = lang.GetMessageByLanguage(key, this, PlayerLang(player));
             return args == null || args.Length == 0 ? tpl : string.Format(CultureInfo.InvariantCulture, tpl, args);
         }
 

@@ -144,7 +144,10 @@ namespace Oxide.Plugins
             public Vec3 ZoneSize = new Vec3();
             public Vec3 Landing = new Vec3();
             public Vec3 Approach = new Vec3();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3> Crates = new List<Vec3>();
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3> WarheadNodes = new List<Vec3>();
             public float TankSpawnYOffset = 0.25f;
             public string NativeMainPrefab = NativeOilRigCratePrefab;
@@ -198,9 +201,16 @@ namespace Oxide.Plugins
             public bool EnableBossAdapter = true;
             public bool EnableNativeAdapter = true;
             public bool EnableTestCommand = false;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, ulong> Skins = DefaultCardSkins();
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, string> Names = DefaultCardNames();
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, double> DropChances = DefaultDropChances();
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, double> OilRigRunCardChances = DefaultOilRigRunCardChances();
             public double LargeRigCardChanceBonus = 0.0;
         }
@@ -227,8 +237,13 @@ namespace Oxide.Plugins
             public CardDropConfig Cards = new CardDropConfig();
             public TimersConfig Timers = new TimersConfig();
             public BossMechanicsConfig Boss = new BossMechanicsConfig();
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, TierWaveConfig> SmallRigTiers = DefaultSmallTiers();
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, TierWaveConfig> LargeRigTiers = DefaultLargeTiers();
+
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<RigLayoutConfig> Layouts = DefaultLayouts();
         }
 
@@ -1441,26 +1456,42 @@ namespace Oxide.Plugins
         private void InstallPatches()
         {
             harmony = new Harmony(PatchId);
-
-            // 1. Hold multi-wave CH47s in holding area until previous wave clears the helipad (O(1) exit when no planes).
-            MethodInfo landThink = typeof(CH47AIBrain.LandState).GetMethod(nameof(CH47AIBrain.LandState.StateThink));
-            if (landThink != null)
+            try
             {
-                harmony.Patch(landThink, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeTransportLanding)));
+                // 1. Hold multi-wave CH47s in holding area until previous wave clears the helipad (O(1) exit when no planes).
+                MethodInfo landThink = typeof(CH47AIBrain.LandState).GetMethod(nameof(CH47AIBrain.LandState.StateThink));
+                if (landThink != null)
+                {
+                    harmony.Patch(landThink, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeTransportLanding)));
+                }
+
+                // 2. Clean up retained event heavy scientists when oil rig native PuzzleReset triggers (fires ~once per 30-60m).
+                MethodInfo doReset = typeof(PuzzleReset).GetMethod(nameof(PuzzleReset.DoReset));
+                if (doReset != null)
+                {
+                    harmony.Patch(doReset, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforePuzzleReset)));
+                }
+
+                // 3. Prevent duplicate native oil-rig locked crate spawns across restarts (O(1) exit on group.name != "HackedCrateSpawn").
+                MethodInfo groupSpawn = typeof(SpawnGroup).GetMethod("Spawn", AllInstance, null, new[] { typeof(int) }, null);
+                if (groupSpawn != null)
+                {
+                    harmony.Patch(groupSpawn, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeSpawnGroupSpawn)));
+                }
             }
-
-            // 2. Clean up retained event heavy scientists when oil rig native PuzzleReset triggers (fires ~once per 30-60m).
-            MethodInfo doReset = typeof(PuzzleReset).GetMethod(nameof(PuzzleReset.DoReset));
-            if (doReset != null)
+            catch (Exception ex)
             {
-                harmony.Patch(doReset, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforePuzzleReset)));
-            }
-
-            // 3. Prevent duplicate native oil-rig locked crate spawns across restarts (O(1) exit on group.name != "HackedCrateSpawn").
-            MethodInfo groupSpawn = typeof(SpawnGroup).GetMethod("Spawn", AllInstance, null, new[] { typeof(int) }, null);
-            if (groupSpawn != null)
-            {
-                harmony.Patch(groupSpawn, prefix: new HarmonyMethod(typeof(OilRigWaves), nameof(BeforeSpawnGroupSpawn)));
+                PrintError("OilRigWaves Harmony patch failed; rolling back patches: " + ex.Message);
+                try
+                {
+                    harmony.UnpatchAll(PatchId);
+                }
+                catch (Exception unpatchEx)
+                {
+                    PrintWarning("OilRigWaves Harmony rollback warning: " + unpatchEx.Message);
+                }
+                harmony = null;
+                throw;
             }
         }
 
@@ -4527,15 +4558,6 @@ namespace Oxide.Plugins
             if (noticeCooldown.TryGetValue(player.userID, out float last) && now - last < 3f) return;
             noticeCooldown[player.userID] = now;
             SendReply(player, message);
-        }
-
-        private void BroadcastToMembers(ActiveRun run, string message)
-        {
-            foreach (ulong id in run.Members)
-            {
-                BasePlayer p = BasePlayer.FindByID(id);
-                if (p != null && p.IsConnected) SendReply(p, message);
-            }
         }
 
         private static string TierEnglishName(string tierKey)

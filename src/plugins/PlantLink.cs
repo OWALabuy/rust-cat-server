@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Reflection;
 using Newtonsoft.Json;
 using Oxide.Core;
@@ -231,7 +232,6 @@ namespace Oxide.Plugins
                 ["StatusOff"] = "<color=#71d97a>[PlantLink]</color> Status: <color=#ff8a7a>OFF</color>. Type <color=#ffd57a>/plink</color> to enable.",
                 ["StatusIdle"] = "ready",
                 ["StatusBusy"] = "running {0}/{1}",
-                ["PauraRetired"] = "<color=#71d97a>[PlantLink]</color> /paura has been retired. Use <color=#ffd57a>/plink</color> instead — toggle once and tend your entire floor seamlessly.",
                 ["Help"] = "<color=#71d97a>/plink — Floor-Wide Farming</color>\n" +
                     "<color=#ffd57a>/plink</color> — Toggle ON/OFF (stays active until you turn it off)\n" +
                     "With it ON, your normal action links all your planters on the same floor:\n" +
@@ -258,7 +258,7 @@ namespace Oxide.Plugins
                 ["HudPlant"] = "PLANT {0}/{1}"
             }, this, "en");
 
-            lang.RegisterMessages(new Dictionary<string, string>
+            var zh = new Dictionary<string, string>
             {
                 ["Disabled"] = "整层种田当前未开启。",
                 ["ToggledOn"] = "<color=#71d97a>[整层种田]</color> 已<color=#71d97a>开启</color>：正常收菜、剪克隆、清枯株或种一株，都会自动联动同楼层所有种植箱。再次输入 <color=#ffd57a>/plink</color> 关闭。",
@@ -268,7 +268,6 @@ namespace Oxide.Plugins
                 ["StatusOff"] = "<color=#71d97a>[整层种田]</color> 当前状态：<color=#ff8a7a>关闭</color>。输入 <color=#ffd57a>/plink</color> 开启。",
                 ["StatusIdle"] = "待命",
                 ["StatusBusy"] = "进行中 {0}/{1}",
-                ["PauraRetired"] = "<color=#71d97a>[整层种田]</color> /paura 已下线，请直接使用 <color=#ffd57a>/plink</color>：开一次即可整层自动联动，支持过道与自动续包。",
                 ["Help"] = "<color=#71d97a>/plink — 同楼层一键种田</color>\n" +
                     "<color=#ffd57a>/plink</color> — 开关整层联动（默认常驻，不会 30 秒乱关）\n" +
                     "开启后直接正常操作 1 株即可联动同栋同层全部己方种植箱：\n" +
@@ -293,7 +292,9 @@ namespace Oxide.Plugins
                 ["HudClone"] = "克隆 {0}/{1}",
                 ["HudClear"] = "清枯 {0}/{1}",
                 ["HudPlant"] = "播种 {0}/{1}"
-            }, this, "zh-CN");
+            };
+            lang.RegisterMessages(zh, this, "zh-CN");
+            lang.RegisterMessages(zh, this, "zh");
 
             lang.RegisterMessages(new Dictionary<string, string>
             {
@@ -305,7 +306,6 @@ namespace Oxide.Plugins
                 ["StatusOff"] = "<color=#71d97a>[PlantLink]</color> Статус: <color=#ff8a7a>ВЫКЛ</color>. Введите <color=#ffd57a>/plink</color>.",
                 ["StatusIdle"] = "готов",
                 ["StatusBusy"] = "в работе {0}/{1}",
-                ["PauraRetired"] = "<color=#71d97a>[PlantLink]</color> Команда /paura удалена. Используйте <color=#ffd57a>/plink</color> — один переключатель на весь этаж.",
                 ["Help"] = "<color=#71d97a>/plink — Ферма на весь этаж</color>\n" +
                     "<color=#ffd57a>/plink</color> — Включить/выключить (не отключается само)\n" +
                     "Когда включено, обычное действие повторяется по всем вашим грядкам этажа:\n" +
@@ -333,10 +333,18 @@ namespace Oxide.Plugins
             }, this, "ru");
         }
 
+        private string ResolveLang(string userId)
+        {
+            string code = lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            return "en";
+        }
+
         private string L(BasePlayer player, string key, params object[] args)
         {
-            string raw = lang.GetMessage(key, this, player?.UserIDString);
-            return args != null && args.Length > 0 ? string.Format(raw, args) : raw;
+            string raw = lang.GetMessageByLanguage(key, this, ResolveLang(player?.UserIDString));
+            return args != null && args.Length > 0 ? string.Format(CultureInfo.InvariantCulture, raw, args) : raw;
         }
 
         private void Say(BasePlayer player, string key, params object[] args)
@@ -380,19 +388,6 @@ namespace Oxide.Plugins
             BasePlayer player = arg.Player();
             if (player == null) return;
             DisableForPlayer(player, true);
-        }
-
-        [ChatCommand("paura")]
-        private void CmdPaura(BasePlayer player, string command, string[] args)
-        {
-            Say(player, "PauraRetired");
-        }
-
-        [ConsoleCommand("paura")]
-        private void ConsolePaura(ConsoleSystem.Arg arg)
-        {
-            BasePlayer player = arg.Player();
-            if (player != null) Say(player, "PauraRetired");
         }
 
         [ConsoleCommand("plantlink.status")]
@@ -463,10 +458,6 @@ namespace Oxide.Plugins
                     {
                         Say(player, "StatusOff");
                     }
-                    return;
-                case "near":
-                case "aura":
-                    Say(player, "PauraRetired");
                     return;
                 default:
                     // Accept legacy "/plink h", "/plink c", "/plink p" gracefully by enabling unified floor link.

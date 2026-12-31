@@ -40,7 +40,6 @@
     "ChargeDistance": 14.0,
     "ChargeHitRadius": 3.2,
     "ChargeImpactDamage": 95.0,
-    "ChargeFirePatches": 3,
     "FireballCooldown": 12.0,
     "FireballMinRange": 14.0,
     "FireballElevationDiff": 2.2,
@@ -53,8 +52,7 @@
     "EnrageHpRatio": 0.35,
     "EnrageCooldownScale": 0.75,
     "HeatwaveRadius": 9.0,
-    "HeatwaveDamage": 85.0,
-    "UnreachableReturnSeconds": 10.0
+    "HeatwaveDamage": 85.0
   },
   "Loot": {
     "BackpackProtectSeconds": 1800.0,

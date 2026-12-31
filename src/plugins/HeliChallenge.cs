@@ -94,7 +94,7 @@ namespace Oxide.Plugins
             [JsonProperty("Custom items per crate (0 = vanilla loot)")]
             public int CustomItemsPerCrate = 0;
 
-            [JsonProperty("Custom crate loot pool")]
+            [JsonProperty("Custom crate loot pool", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<LootEntry> Loot = new List<LootEntry>();
         }
 
@@ -127,7 +127,7 @@ namespace Oxide.Plugins
             [JsonProperty("Loot protection seconds")]
             public float LootProtectSeconds = 1800f;
 
-            [JsonProperty("Tiers")]
+            [JsonProperty("Tiers", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, TierConfig> Tiers = DefaultTiers();
         }
 

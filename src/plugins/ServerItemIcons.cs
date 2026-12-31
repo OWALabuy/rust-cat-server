@@ -193,7 +193,7 @@ namespace Oxide.Plugins
                 // Syncing icon CRCs first prevents a stale visual CRC mismatch from blocking a stack.
                 harmony.Patch(
                     AccessTools.Method(typeof(Item), "CanStack", new[] { typeof(Item) }),
-                    prefix: new HarmonyMethod(typeof(ServerItemIcons), nameof(BeforeCanStack)));
+                    prefix: new HarmonyMethod(typeof(ServerItemIcons), nameof(BeforeCanStack)) { priority = Priority.First });
 
                 initialized = true;
                 ImportIcons();
@@ -230,15 +230,45 @@ namespace Oxide.Plugins
         {
             stopped = true;
             initialized = false;
-            CancelImport();
-            CancelRefresh();
-
-            harmony?.UnpatchAll(PatchId);
-            harmony = null;
-
-            if (instance == this)
+            try
             {
-                instance = null;
+                try
+                {
+                    CancelImport();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error cancelling icon import during Unload: " + ex.Message);
+                }
+
+                try
+                {
+                    CancelRefresh();
+                }
+                catch (Exception ex)
+                {
+                    PrintError("Error cancelling world refresh during Unload: " + ex.Message);
+                }
+            }
+            finally
+            {
+                if (harmony != null)
+                {
+                    try
+                    {
+                        harmony.UnpatchAll(PatchId);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintError("Error unpatching ServerItemIcons Harmony hooks: " + ex.Message);
+                    }
+                    harmony = null;
+                }
+
+                if (instance == this)
+                {
+                    instance = null;
+                }
             }
         }
 
@@ -638,6 +668,7 @@ namespace Oxide.Plugins
             return crc == 0 ? null : crc.ToString(CultureInfo.InvariantCulture);
         }
 
+        [HarmonyPriority(Priority.First)]
         private static void BeforeCanStack(Item __instance, Item item)
         {
             ServerItemIcons plugin = instance;

@@ -53,7 +53,6 @@ namespace Oxide.Plugins
         private static readonly MethodInfo HeliClearTargetsMethod = AccessTools.Method(typeof(PatrolHelicopterAI), "ClearTargets");
         private static readonly FieldInfo ModularCarSpawnSettingsField = AccessTools.Field(typeof(ModularCar), "spawnSettings");
         private static readonly FieldInfo CrateMapMarkerField = AccessTools.Field(typeof(HackableLockedCrate), "mapMarkerInstance");
-        private static readonly FieldInfo BrainDisabledField = AccessTools.Field(typeof(BaseAIBrain), "disabled");
         private static readonly FieldInfo TerrainMainRoadsField = AccessTools.Field(typeof(TerrainPath), "MainRoads");
         private static readonly FieldInfo TerrainRoadsField = AccessTools.Field(typeof(TerrainPath), "Roads");
         private static readonly FieldInfo SenseListenRangeField = AccessTools.Field(typeof(AIBrainSenses), "listenRange");
@@ -919,14 +918,22 @@ namespace Oxide.Plugins
         private void InstallPatches()
         {
             harmony = new Harmony(PatchId);
+            try
+            {
+                PatchMethod(
+                    AccessTools.Method(typeof(TravellingVendor), "OnAttacked", new[] { typeof(HitInfo) }),
+                    nameof(VendorOnAttackedPrefix));
 
-            PatchMethod(
-                AccessTools.Method(typeof(TravellingVendor), "OnAttacked", new[] { typeof(HitInfo) }),
-                nameof(VendorOnAttackedPrefix));
-
-            PatchMethod(
-                AccessTools.Method(typeof(NPCPlayer), "ApplyInheritedVelocity", new[] { typeof(Vector3) }),
-                nameof(BoardedInheritedVelocityPrefix));
+                PatchMethod(
+                    AccessTools.Method(typeof(NPCPlayer), "ApplyInheritedVelocity", new[] { typeof(Vector3) }),
+                    nameof(BoardedInheritedVelocityPrefix));
+            }
+            catch (Exception ex)
+            {
+                harmony.UnpatchAll(PatchId);
+                harmony = null;
+                PrintError("Failed to install ConvoyEvent Harmony patches: " + ex.Message);
+            }
         }
 
         private void PatchMethod(MethodInfo target, string prefixName)

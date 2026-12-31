@@ -130,23 +130,28 @@ namespace Oxide.Plugins
         protected override void LoadDefaultConfig()
         {
             _config = new PluginConfig();
+            SaveConfig();
         }
 
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            bool shouldSave = true;
             try
             {
                 _config = Config.ReadObject<PluginConfig>();
                 if (_config == null)
                 {
-                    LoadDefaultConfig();
+                    PrintWarning("CatIndustrialRecycler config empty or invalid; using defaults in memory without overwriting file.");
+                    _config = new PluginConfig();
+                    shouldSave = false;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                PrintWarning("Invalid config, loading defaults.");
-                LoadDefaultConfig();
+                PrintWarning("Invalid CatIndustrialRecycler config; using defaults in memory without overwriting file: " + ex.Message);
+                _config = new PluginConfig();
+                shouldSave = false;
             }
 
             if (string.IsNullOrWhiteSpace(_config.ItemShortname))
@@ -188,7 +193,10 @@ namespace Oxide.Plugins
             _config.Ground.CheckIntervalSeconds = Mathf.Max(2f, _config.Ground.CheckIntervalSeconds);
             _config.Damage.ReduceDamagePercent = Mathf.Clamp(_config.Damage.ReduceDamagePercent, 0f, 100f);
 
-            SaveConfig();
+            if (shouldSave)
+            {
+                SaveConfig();
+            }
         }
 
         protected override void SaveConfig()
@@ -215,7 +223,7 @@ namespace Oxide.Plugins
                 ["OwnerOnly"] = "Only the owner can pick this up.",
                 ["NoPermission"] = "No permission.",
                 ["CannotPickupAdaptor"] = "Built-in adaptor cannot be removed. Hit with a hammer to pick up the Industrial Recycler.",
-                ["CannotRemove"] = "Industrial Recycler and its built-in adaptor cannot be removed with RemoverTool. Hit with a hammer to pick up.",
+                ["CannotRemove"] = "Industrial Recycler and its built-in adaptor cannot be removed with the removal tool. Hit with a hammer to pick up.",
                 ["CannotModifyItem"] = "Industrial Recycler cannot be recycled or reskinned."
             }, this, "en");
 
@@ -249,7 +257,7 @@ namespace Oxide.Plugins
                 ["OwnerOnly"] = "Подобрать может только владелец.",
                 ["NoPermission"] = "Нет прав.",
                 ["CannotPickupAdaptor"] = "Встроенный адаптер нельзя снять отдельно. Ударьте киянкой, чтобы забрать переработчик.",
-                ["CannotRemove"] = "Промышленный переработчик и встроенный адаптер нельзя удалить через RemoverTool. Ударьте киянкой, чтобы забрать.",
+                ["CannotRemove"] = "Промышленный переработчик и встроенный адаптер нельзя удалить инструментом удаления. Ударьте киянкой, чтобы забрать.",
                 ["CannotModifyItem"] = "Промышленный переработчик нельзя переработать или перекрасить."
             }, this, "ru");
         }
@@ -277,7 +285,7 @@ namespace Oxide.Plugins
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string template = lang.GetMessage(key, this, player != null ? ResolveLang(player.UserIDString) : "en");
+            string template = lang.GetMessageByLanguage(key, this, player != null ? ResolveLang(player.UserIDString) : "en");
             return args != null && args.Length > 0 ? string.Format(template, args) : template;
         }
 
@@ -341,36 +349,51 @@ namespace Oxide.Plugins
             // not hot entity hooks) to split Recycler slots into Input (0..5) and Output (6..11)
             // and trigger event-driven auto-start when industrial transfers finish.
             _harmony = new Harmony(PatchId);
+            try
+            {
+                MethodInfo inputRange = AccessTools.Method(typeof(IndustrialStorageAdaptor), nameof(IndustrialStorageAdaptor.InputSlotRange), new[] { typeof(int) });
+                MethodInfo outputRange = AccessTools.Method(typeof(IndustrialStorageAdaptor), nameof(IndustrialStorageAdaptor.OutputSlotRange), new[] { typeof(int) });
+                MethodInfo transferEnd = AccessTools.Method(typeof(IndustrialStorageAdaptor), nameof(IndustrialStorageAdaptor.OnStorageItemTransferEnd), Type.EmptyTypes);
 
-            MethodInfo inputRange = AccessTools.Method(typeof(IndustrialStorageAdaptor), nameof(IndustrialStorageAdaptor.InputSlotRange), new[] { typeof(int) });
-            MethodInfo outputRange = AccessTools.Method(typeof(IndustrialStorageAdaptor), nameof(IndustrialStorageAdaptor.OutputSlotRange), new[] { typeof(int) });
-            MethodInfo transferEnd = AccessTools.Method(typeof(IndustrialStorageAdaptor), nameof(IndustrialStorageAdaptor.OnStorageItemTransferEnd), Type.EmptyTypes);
+                if (inputRange != null)
+                {
+                    _harmony.Patch(inputRange, prefix: new HarmonyMethod(typeof(AdaptorPatches), nameof(AdaptorPatches.InputSlotRangePrefix)));
+                }
+                else
+                {
+                    PrintError("Could not find IndustrialStorageAdaptor.InputSlotRange to patch.");
+                }
 
-            if (inputRange != null)
-            {
-                _harmony.Patch(inputRange, prefix: new HarmonyMethod(typeof(AdaptorPatches), nameof(AdaptorPatches.InputSlotRangePrefix)));
-            }
-            else
-            {
-                PrintError("Could not find IndustrialStorageAdaptor.InputSlotRange to patch.");
-            }
+                if (outputRange != null)
+                {
+                    _harmony.Patch(outputRange, prefix: new HarmonyMethod(typeof(AdaptorPatches), nameof(AdaptorPatches.OutputSlotRangePrefix)));
+                }
+                else
+                {
+                    PrintError("Could not find IndustrialStorageAdaptor.OutputSlotRange to patch.");
+                }
 
-            if (outputRange != null)
-            {
-                _harmony.Patch(outputRange, prefix: new HarmonyMethod(typeof(AdaptorPatches), nameof(AdaptorPatches.OutputSlotRangePrefix)));
+                if (transferEnd != null)
+                {
+                    _harmony.Patch(transferEnd, postfix: new HarmonyMethod(typeof(AdaptorPatches), nameof(AdaptorPatches.OnTransferEndPostfix)));
+                }
+                else
+                {
+                    PrintError("Could not find IndustrialStorageAdaptor.OnStorageItemTransferEnd to patch.");
+                }
             }
-            else
+            catch (Exception ex)
             {
-                PrintError("Could not find IndustrialStorageAdaptor.OutputSlotRange to patch.");
-            }
-
-            if (transferEnd != null)
-            {
-                _harmony.Patch(transferEnd, postfix: new HarmonyMethod(typeof(AdaptorPatches), nameof(AdaptorPatches.OnTransferEndPostfix)));
-            }
-            else
-            {
-                PrintError("Could not find IndustrialStorageAdaptor.OnStorageItemTransferEnd to patch.");
+                PrintError($"Failed applying Harmony patches; rolling back: {ex.Message}");
+                try
+                {
+                    _harmony.UnpatchAll(PatchId);
+                }
+                catch (Exception unpatchEx)
+                {
+                    PrintError($"Failed rolling back Harmony patches: {unpatchEx.Message}");
+                }
+                _harmony = null;
             }
         }
 

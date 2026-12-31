@@ -2467,17 +2467,17 @@ namespace Oxide.Plugins
 
         #region Localization & Formatting Helpers
 
-        private string ResolveRustServerLanguage(BasePlayer player)
+        private string ResolveMessageLanguage(BasePlayer player)
         {
             string code = lang.GetLanguage(player?.UserIDString) ?? "en";
-            if (string.IsNullOrWhiteSpace(code)) return "en";
-            if (code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase) || code.Equals("zh-HK", StringComparison.OrdinalIgnoreCase))
-                return "zh-TW";
-            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
-                return "zh-CN";
-            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
-                return "ru";
-            return Translate.ValidateServerLanguage(code);
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            return "en";
+        }
+
+        private string ResolveRustServerLanguage(BasePlayer player)
+        {
+            return ResolveMessageLanguage(player);
         }
 
         private string ResolveOfficialItemName(string shortname, string rustLang)
@@ -2529,16 +2529,16 @@ namespace Oxide.Plugins
 
         private string LocalizeTriple(BasePlayer player, string zh, string en, string ru)
         {
-            string code = lang.GetLanguage(player?.UserIDString) ?? "en";
-            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(zh)) return zh;
-            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(ru)) return ru;
+            string langCode = ResolveMessageLanguage(player);
+            if (langCode == "zh-CN" && !string.IsNullOrEmpty(zh)) return zh;
+            if (langCode == "ru" && !string.IsNullOrEmpty(ru)) return ru;
             if (!string.IsNullOrEmpty(en)) return en;
             return zh ?? string.Empty;
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string template = lang.GetMessage(key, this, player?.UserIDString);
+            string template = lang.GetMessageByLanguage(key, this, ResolveMessageLanguage(player));
             if (args == null || args.Length == 0) return template;
             return string.Format(CultureInfo.InvariantCulture, template, args);
         }

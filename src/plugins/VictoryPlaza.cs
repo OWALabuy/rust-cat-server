@@ -68,6 +68,7 @@ namespace Oxide.Plugins
         private bool dataLoadFailed;
         private bool configLoadFailed;
         private Timer saveTimer;
+        private Timer debouncedSaveTimer;
         private Timer startupTimer;
 
         private readonly HashSet<ulong> plazaEntityIds = new HashSet<ulong>();
@@ -147,10 +148,10 @@ namespace Oxide.Plugins
             [JsonProperty("Dynamic props (auto-spawned if template does not include them)")]
             public PropsConfig Props = new PropsConfig();
 
-            [JsonProperty("Single flower reward pool")]
+            [JsonProperty("Single flower reward pool", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<RewardEntryConfig> SinglePool = DefaultSinglePool();
 
-            [JsonProperty("Triple flower reward pool")]
+            [JsonProperty("Triple flower reward pool", ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<RewardEntryConfig> TriplePool = DefaultTriplePool();
         }
 
@@ -209,6 +210,7 @@ namespace Oxide.Plugins
 
             public bool SpawnSearchLights = true;
             public Vec3Offset SearchLightAimTarget = new Vec3Offset(0f, 4.8f, -1.35f, 0f);
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3Offset> SearchLightOffsets = new List<Vec3Offset>
             {
                 new Vec3Offset(-4.2f, 0.12f, 4.2f, 215f),
@@ -216,6 +218,7 @@ namespace Oxide.Plugins
             };
 
             public bool SpawnSpeakers = true;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3Offset> SpeakerOffsets = new List<Vec3Offset>
             {
                 new Vec3Offset(-3.2f, 6.1f, -1.6f, 0f),
@@ -223,6 +226,7 @@ namespace Oxide.Plugins
             };
 
             public bool SpawnCameras = true;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3Offset> CameraOffsets = new List<Vec3Offset>
             {
                 new Vec3Offset(-5.6f, 1.65f, 5.6f, 135f),
@@ -230,6 +234,7 @@ namespace Oxide.Plugins
             };
 
             public bool SpawnBarricades = true;
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<Vec3Offset> BarricadeOffsets = new List<Vec3Offset>
             {
                 new Vec3Offset(-9.5f, -0.45f, -5.5f, 90f),
@@ -599,7 +604,7 @@ namespace Oxide.Plugins
             }
 
             NormalizeConfig();
-            SaveConfig();
+            if (!configLoadFailed) SaveConfig();
         }
 
         protected override void SaveConfig()
@@ -810,6 +815,8 @@ namespace Oxide.Plugins
         {
             startupTimer?.Destroy();
             startupTimer = null;
+            debouncedSaveTimer?.Destroy();
+            debouncedSaveTimer = null;
             saveTimer?.Destroy();
             saveTimer = null;
 
@@ -906,6 +913,17 @@ namespace Oxide.Plugins
             }
         }
 
+        private void ScheduleDebouncedSave()
+        {
+            dataDirty = true;
+            if (debouncedSaveTimer != null && !debouncedSaveTimer.Destroyed) return;
+            debouncedSaveTimer = timer.Once(2.5f, () =>
+            {
+                debouncedSaveTimer = null;
+                SaveDataIfDirty();
+            });
+        }
+
         private void SaveDataIfDirty()
         {
             if (dataDirty) SaveData();
@@ -918,6 +936,8 @@ namespace Oxide.Plugins
             {
                 Interface.Oxide.DataFileSystem.WriteObject(Name, store);
                 dataDirty = false;
+                debouncedSaveTimer?.Destroy();
+                debouncedSaveTimer = null;
             }
             catch (Exception ex)
             {
@@ -1815,7 +1835,7 @@ namespace Oxide.Plugins
             SendLocalized(player, "MsgSingleReward", fName, cost, rewardLabel, xpSuffix);
             if (queued > 0) SendLocalized(player, "MsgPendingAdded", queued);
 
-            SaveData();
+            ScheduleDebouncedSave();
             OpenKioskUi(player);
         }
 
@@ -1863,7 +1883,7 @@ namespace Oxide.Plugins
             BroadcastTripleCommendation(player, picked, xpGranted);
             if (queued > 0) SendLocalized(player, "MsgPendingAdded", queued);
 
-            SaveData();
+            ScheduleDebouncedSave();
             OpenKioskUi(player);
         }
 
@@ -2123,7 +2143,7 @@ namespace Oxide.Plugins
             if (claimed > 0)
             {
                 SendLocalized(player, "MsgPendingClaimed", claimed, GetPendingCount(player.userID));
-                SaveData();
+                ScheduleDebouncedSave();
             }
             else
             {
@@ -2201,12 +2221,12 @@ namespace Oxide.Plugins
         private string FormatRewardEntryName(RewardEntryConfig entry, string userId)
         {
             if (entry == null) return string.Empty;
-            string code = lang.GetLanguage(userId) ?? "en";
-            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(entry.NameZh))
+            string code = NormalizeLanguage(userId);
+            if (code == "zh-CN" && !string.IsNullOrEmpty(entry.NameZh))
             {
                 return entry.NameZh;
             }
-            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(entry.NameRu))
+            if (code == "ru" && !string.IsNullOrEmpty(entry.NameRu))
             {
                 return entry.NameRu;
             }
@@ -2623,9 +2643,17 @@ namespace Oxide.Plugins
             return p == null || HasAdmin(p);
         }
 
+        private string NormalizeLanguage(string userId)
+        {
+            string code = lang.GetLanguage(userId) ?? "en";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+            if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
+            return "en";
+        }
+
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string template = lang.GetMessage(key, this, player?.UserIDString);
+            string template = lang.GetMessageByLanguage(key, this, NormalizeLanguage(player?.UserIDString));
             if (args == null || args.Length == 0) return template;
             return string.Format(CultureInfo.InvariantCulture, template, args);
         }

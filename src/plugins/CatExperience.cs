@@ -68,8 +68,27 @@ namespace Oxide.Plugins
         private Dictionary<string, double> npcXpMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, EventXpRule> eventXpMap = new Dictionary<string, EventXpRule>(StringComparer.OrdinalIgnoreCase);
 
+        private readonly struct PendingDamageEntry
+        {
+            public readonly BaseCombatEntity Entity;
+            public readonly ulong NetId;
+            public readonly ulong AttackerId;
+            public readonly float HpBefore;
+
+            public PendingDamageEntry(BaseCombatEntity entity, ulong netId, ulong attackerId, float hpBefore)
+            {
+                Entity = entity;
+                NetId = netId;
+                AttackerId = attackerId;
+                HpBefore = hpBefore;
+            }
+        }
+
         private readonly Dictionary<ulong, NodePoolState> nodePools = new Dictionary<ulong, NodePoolState>();
         private readonly Dictionary<ulong, Dictionary<ulong, float>> npcDamage = new Dictionary<ulong, Dictionary<ulong, float>>();
+        private readonly List<PendingDamageEntry> pendingDamageChecks = new List<PendingDamageEntry>();
+        private bool damageFlushScheduled;
+        private Action flushPendingDamageAction;
         private readonly HashSet<ulong> settledBarrels = new HashSet<ulong>();
         private readonly HashSet<ulong> settledCollectibles = new HashSet<ulong>();
         private readonly Dictionary<ulong, List<double>> paidChallengeHistory = new Dictionary<ulong, List<double>>();
@@ -703,6 +722,8 @@ namespace Oxide.Plugins
 
                 nodePools.Clear();
                 npcDamage.Clear();
+                pendingDamageChecks.Clear();
+                damageFlushScheduled = false;
                 settledBarrels.Clear();
                 settledCollectibles.Clear();
                 paidChallengeHistory.Clear();
@@ -1179,25 +1200,45 @@ namespace Oxide.Plugins
             float hpBefore = entity.Health();
             if (hpBefore <= 0f) return;
 
-            ulong netId = entity.net.ID.Value;
-            ulong attackerId = attacker.userID;
-            NextTick(() =>
+            pendingDamageChecks.Add(new PendingDamageEntry(entity, entity.net.ID.Value, attacker.userID, hpBefore));
+            if (!damageFlushScheduled)
             {
-                if (!ready || entity == null) return;
-                float hpAfter = entity.IsDestroyed ? 0f : Mathf.Max(0f, entity.Health());
-                float dealt = hpBefore - hpAfter;
-                if (dealt <= 0.05f) return;
+                damageFlushScheduled = true;
+                NextTick(flushPendingDamageAction ?? (flushPendingDamageAction = FlushPendingDamageChecks));
+            }
+        }
 
-                if (!npcDamage.TryGetValue(netId, out Dictionary<ulong, float> byPlayer))
+        private void FlushPendingDamageChecks()
+        {
+            damageFlushScheduled = false;
+            if (!ready || pendingDamageChecks.Count == 0)
+            {
+                pendingDamageChecks.Clear();
+                return;
+            }
+
+            for (int i = 0; i < pendingDamageChecks.Count; i++)
+            {
+                PendingDamageEntry entry = pendingDamageChecks[i];
+                BaseCombatEntity entity = entry.Entity;
+                if (entity == null || entity.IsDestroyed || entity.IsDead()) continue;
+
+                float hpAfter = Mathf.Max(0f, entity.Health());
+                float dealt = entry.HpBefore - hpAfter;
+                if (dealt <= 0.05f) continue;
+
+                if (!npcDamage.TryGetValue(entry.NetId, out Dictionary<ulong, float> byPlayer))
                 {
                     byPlayer = new Dictionary<ulong, float>();
-                    npcDamage[netId] = byPlayer;
+                    npcDamage[entry.NetId] = byPlayer;
                 }
 
-                byPlayer.TryGetValue(attackerId, out float prev);
-                float maxCap = Math.Max(hpBefore, entity.MaxHealth());
-                byPlayer[attackerId] = Mathf.Min(maxCap, prev + dealt);
-            });
+                byPlayer.TryGetValue(entry.AttackerId, out float prev);
+                float maxCap = Math.Max(entry.HpBefore, entity.MaxHealth());
+                byPlayer[entry.AttackerId] = Mathf.Min(maxCap, prev + dealt);
+            }
+
+            pendingDamageChecks.Clear();
         }
 
         private void OnEntityDeath(ResourceEntity entity, HitInfo info)

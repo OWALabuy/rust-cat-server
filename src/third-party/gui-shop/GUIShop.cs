@@ -298,7 +298,6 @@ namespace Oxide.Plugins
         #region References
 
         [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge, ShopRecycling, OilRigWaves, ServerItemIcons;
-        private Plugin OilRigCards => OilRigWaves;
 
         #endregion
 
@@ -1190,7 +1189,7 @@ namespace Oxide.Plugins
                 {"CatDesc.基础补缺", "Balance: {0} Cat Coins | Emergency raw mats and basic supplies."},
                 {"CatDesc.经营补给", "Balance: {0} Cat Coins | Personal recyclers, seeds, ladders, lights & decor (kept by Quick-Sell)."},
                 {"CatDesc.挑战补给", "Balance: {0} Cat Coins | 4-tier Heli & Bradley signals. Use /buyraid for raid bases."},
-                {"CatDesc.药品", "Balance: {0} Cat Coins | Life Sciences stock (kept by Quick-Sell). Cigs pay per puff left."},
+                {"CatDesc.药品", "Balance: {0} Cat Coins | Zao Pills stock (kept by Quick-Sell). Cigs pay per puff left."},
                 {"CatDesc.农业收购", "Balance: {0} Cat Coins | Sell crops, meat & baked goods manually (kept by Quick-Sell)."},
                 {"CatDesc.原版茶回收", "Balance: {0} Cat Coins | Unmodified vanilla teas only; sell Chemical Bliss pills in the Zao Pills tab."},
                 {"CatDesc.枪械回收", "Balance: {0} Cat Coins | Scaled by durability; attachments & ammo return safely. No forged M249s."},
@@ -1675,7 +1674,7 @@ namespace Oxide.Plugins
                 {"CatDesc.基础补缺", "余额 {0} 猫币｜救急原材料与常规物资。"},
                 {"CatDesc.经营补给", "余额 {0} 猫币｜个人分解机、照明与家园摆件（清包保留）。"},
                 {"CatDesc.挑战补给", "余额 {0} 猫币｜四档武直烟与坦克烟；买突袭基地请用 /buyraid。"},
-                {"CatDesc.药品", "余额 {0} 猫币｜生命科学部成品药（清包保留）；华子按剩余口数折价。"},
+                {"CatDesc.药品", "余额 {0} 猫币｜吃枣药丸成品药（清包保留）；华子按剩余口数折价。"},
                 {"CatDesc.农业收购", "余额 {0} 猫币｜农牧产物与烘焙食品手动出售（清包保留）。"},
                 {"CatDesc.原版茶回收", "余额 {0} 猫币｜仅收无皮肤原版茶，插件药请去“吃枣药丸”分类。"},
                 {"CatDesc.枪械回收", "余额 {0} 猫币｜按耐久折价，卖出前自动退回配件与子弹；升级大菠萝禁售。"},
@@ -1959,7 +1958,7 @@ namespace Oxide.Plugins
                 {"CatDesc.基础补缺", "Котокоины: {0} | Основные ресурсы и припасы на случай нехватки."},
                 {"CatDesc.经营补给", "Котокоины: {0} | Личный переработчик, светильники и декор. Быстрая продажа их не затрагивает."},
                 {"CatDesc.挑战补给", "Котокоины: {0} | Сигналы вызова вертолёта и Брэдли четырёх уровней. Для рейда на базу NPC введите /buyraid."},
-                {"CatDesc.药品", "Котокоины: {0} | Отдел биологических наук. Быстрая продажа не действует. «Хуацзы» — по числу оставшихся затяжек."},
+                {"CatDesc.药品", "Котокоины: {0} | Препараты «Аптеки». Быстрая продажа не действует. «Хуацзы» — по числу оставшихся затяжек."},
                 {"CatDesc.农业收购", "Котокоины: {0} | Продукцию фермы, мясо и выпечку можно продать только вручную."},
                 {"CatDesc.原版茶回收", "Котокоины: {0} | Принимаем чаи всех уровней без скинов. Препараты ищите в разделе «Аптека»."},
                 {"CatDesc.枪械回收", "Котокоины: {0} | Цена зависит от прочности. Обвесы и патроны вернутся. Улучшенные M249 не принимаем."},
@@ -5170,7 +5169,7 @@ namespace Oxide.Plugins
                     || !product.Command.IsNullOrEmpty() || product.SellLimit > 0 || product.SellCooldown > 0
                     || product.SellLimitResetCoolDown > 0 || actual.hasCondition && !product.AllowSellOfUsedItems && actual.condition < actual.info.condition.max) continue;
                 bool dedicatedCard = product.Shortname == "keycard_red" && product.SkinId != 0 && product.CraftAsDisplayName
-                    && actual.name == product.DisplayName && OilRigCards?.Call("IdentifyCard", actual) is string;
+                    && actual.name == product.DisplayName && OilRigWaves?.Call("IdentifyCard", actual) is string;
                 bool providedItem = ProviderMatches(actual, product);
                 if (!string.IsNullOrEmpty(product.ItemProvider) && !providedItem) continue;
                 if (!dedicatedCard && !providedItem && (!string.IsNullOrEmpty(actual.name) || !string.IsNullOrEmpty(actual.text) || product.CraftAsDisplayName)) continue;
@@ -5259,7 +5258,7 @@ namespace Oxide.Plugins
                     if (probe == null) errors.Add("Oil card create " + key);
                     else
                     {
-                        try { if (!(OilRigCards?.Call("IdentifyCard", probe) is string)) errors.Add("Oil card identity " + key); }
+                        try { if (!(OilRigWaves?.Call("IdentifyCard", probe) is string)) errors.Add("Oil card identity " + key); }
                         finally { probe.Remove(); }
                     }
                 }

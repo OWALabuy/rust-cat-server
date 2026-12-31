@@ -1,10 +1,8 @@
-# TankChallenge / TankChallengeLoot 来源与交付边界
+# TankChallenge 来源与交付边界
 
 本服玩家召唤坦克活动的独立实现，规则见 [玩家召唤挑战](../../docs/systems/challenges.md)。未使用商业插件代码或素材。
 
-分档烟与战斗/搜刮两种队伍口径参考本服 `HeliChallenge`。实例级 Harmony 管理、生成作用域、原生死亡链、伤害触发器禁用及容器转移保护局部参考本服 `MobileEventCombat`、`DomeEvent`、`ArmoredTrainEvent`。通过本机程序集检查 API 和原生副作用，调用原生物理、科学家配装及死亡奖池；未复制 Rust 反编译源码。
-
-1.0.0 包含四档正式烟、独立物理行走、队伍/TC 战斗边界、死亡增援、即时开箱、独立持久化战利品保护、每人每档冷却、失败/维护退烟以及隔离测试能力。`TankChallengeLoot` 独立于主插件维护箱、残骸、尸体和背包的固定领取名单，主插件结束或重载不取消该保护。
+分档烟与战斗/搜刮两种队伍口径参考本服 `HeliChallenge`。通过本机程序集检查 API 和原生副作用，调用原生物理、科学家配装及死亡奖池；未复制 Rust 反编译源码。原独立组件 `TankChallengeLoot` 及 `MobileEventCombat` 已退役并由 `EventCore` 统一承接战利品归属与公共事件保护。
 
 管理员隔离实例使用不可由真实玩家占用的测试领取身份，不开放战斗伤害；测试奖励单独登记和清理，不进入正式经济。普通玩家通过相同商店与活动规则参与，没有管理员免费正式发烟命令。
 
