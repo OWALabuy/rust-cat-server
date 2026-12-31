@@ -56,6 +56,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin PortableMini;
         [PluginReference] private Plugin DailyRewards;
         [PluginReference] private Plugin Kits;
+        [PluginReference] private Plugin CatBulletin;
         [PluginReference] private Plugin ServerInfo;
         [PluginReference] private Plugin WipeTitles;
         [PluginReference] private Plugin Backpacks;
@@ -1008,7 +1009,7 @@ namespace Oxide.Plugins
                     session.SetNotice("ErrKits");
                     break;
                 case "guide":
-                    if (settings.Guide && ServerInfo != null && ServerInfo.IsLoaded)
+                    if (settings.Guide && ((CatBulletin != null && CatBulletin.IsLoaded) || (ServerInfo != null && ServerInfo.IsLoaded)))
                     {
                         CloseMenu(player);
                         player.SendConsoleCommand("chat.say", "/info");

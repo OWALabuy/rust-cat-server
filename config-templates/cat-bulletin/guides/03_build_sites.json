@@ -1,0 +1,144 @@
+{
+  "Id": "sites",
+  "Eyebrow": "04 / LUXURY BUILD SITES",
+  "Title": {
+    "Zh": "园区地产",
+    "En": "Luxury Sites",
+    "Ru": "Участки парка"
+  },
+  "Subtitle": {
+    "Zh": "云端空岛 · 天空航母 · 海上浮岛 · 巨岩地堡",
+    "En": "Sky Islands · Airships · Sea Rigs · Rock Bunkers",
+    "Ru": "Небесные острова · Дирижабли · Морские платформы"
+  },
+  "Items": [
+    {
+      "Id": "sites_catalog",
+      "Badge": "PRICING",
+      "IconShortname": "flare",
+      "IconSkin": 9200000000000000003,
+      "Title": {
+        "Zh": "9 套场地规格与单档价目表",
+        "En": "All 9 Site Tiers & Single-Wipe Pricing",
+        "Ru": "9 участков: размеры и цены на вайп"
+      },
+      "Summary": {
+        "Zh": "• S 码（5×6 地基）：独狼海上礁台 15,000 / 独狼精致浮空岛 20,000。\n• M 码（10×6 地基）：巨岩地堡 30,000 / 海上钻井台 38,000 / 天空航母飞艇 45,000。\n• L 码（10×11 地基）：高台平层 55,000 / 海上超级浮岛 65,000 / 巨型浮空岩台 80,000 / 浮空涡轮堡垒 100,000。",
+        "En": "• Size S (5×6): Ocean Atoll 15k / Solo Sky Isle 20k.\n• Size M (10×6): Rock Bunker 30k / Sea Wind Rig 38k / Sky Airship 45k.\n• Size L (10×11): Highland Mesa 55k / Super Sea Island 65k / Giant Sky Rock 80k / Turbine Citadel 100k.",
+        "Ru": "• S (5×6): Морской атолл 15к / Малый небесный остров 20к.\n• M (10×6): Скальный бункер 30к / Морская платформа 38к / Дирижабль 45к.\n• L (10×11): Плато 55к / Супер-остров 65к / Гигантский остров 80к / Цитадель 100к."
+      },
+      "CommandHint": "/shop → 园区地产  ·  /site list",
+      "FooterTag": {
+        "Zh": "SINGLE WIPE · NO BUYBACK",
+        "En": "SINGLE WIPE · NO BUYBACK",
+        "Ru": "НА ОДИН ВАЙП"
+      },
+      "DetailBlocks": [
+        {
+          "Heading": { "Zh": "S 码与 M 码户型（独狼 & 中型战队）", "En": "Size S & M Layouts", "Ru": "Размеры S и M" },
+          "Body": {
+            "Zh": "• 独狼海上礁台 (5×6地基) — 15,000 猫币：单停机坪 + 水下礁座 + 暖色航标灯。\n• 独狼精致浮空岛 (5×6地基) — 20,000 猫币：单停机坪 + 倒扣尖岩 + 底部双推进风车。\n• 巨岩掩体地堡 (10×6地基) — 30,000 猫币：陆地天然巨岩拱顶山洞（零科学家）。\n• 海上风电钻井台 (10×6地基) — 38,000 猫币：防浪甲板 + 侧礁双风车 + 外角灯塔。\n• 天空航母飞艇 (10×6地基) — 45,000 猫币：双坪甲板 + 3 颗锁死热气球（13.5m 净空约 4 层）+ 船底四涡轮。",
+            "En": "• Solo Ocean Reef Atoll (5×6) — 15,000: single deck + reef base + warm beacons.\n• Solo Floating Rock Isle (5×6) — 20,000: single sky deck + inverted rock + 2 thrusters.\n• Giant Rock Cavern Bunker (10×6) — 30,000: natural rock cavern on land (zero scientists).\n• Offshore Wind Platform (10×6) — 38,000: raised sea deck + 2 wind turbines + lighthouse.\n• Sky Carrier Airship (10×6) — 45,000: 2×1 deck + 3 locked balloons (13.5m headroom) + 4 underside turbines.",
+            "Ru": "• Малый морской атолл (5×6) — 15 000: площадка на рифе с маяками.\n• Малый парящий остров (5×6) — 20 000: небесная площадка + 2 турбины.\n• Скальный бункер (10×6) — 30 000: природная пещера в скалах (без учёных).\n• Морская платформа (10×6) — 38 000: морская палуба + 2 ветряка + маяк.\n• Небесный дирижабль (10×6) — 45 000: палуба 2×1 + 3 шара (13.5 м высоты) + 4 турбины."
+          }
+        },
+        {
+          "Heading": { "Zh": "L 码旗舰户型（10×11 超大平层地标）", "En": "Size L Flagship Layouts (10×11)", "Ru": "Флагманские участки L (10×11)" },
+          "Body": {
+            "Zh": "• 拔地高台平层 (10×11地基) — 55,000 猫币：抬高 7.5m 的 2×2 悬崖大平层，崎岖山地原地起豪宅。\n• 海上超级浮岛 (10×11地基) — 65,000 猫币：2×2 抬高防浪海岛 + 水下礁座 + 四角航标灯。\n• 巨型浮空岩台空岛 (10×11地基) — 80,000 猫币：2×2 云端广场 + 5 块封底巨岩 + 4 台斜挂风车。\n• 浮空涡轮堡垒 (10×11地基) — 100,000 猫币：科幻 2×2 顶配地标，4 台垂直巨型涡轮 + 倒挂灯塔能量核心 + 4 盏探照灯。",
+            "En": "• Elevated Highland Mesa (10×11) — 55,000: +7.5m cliff-skirted flat plateau on rough terrain.\n• Super Floating Sea Island (10×11) — 65,000: 2×2 raised ocean island + submerged rock reefs.\n• Giant Floating Rock Island (10×11) — 80,000: 2×2 sky plaza + 5 sealed rocks + 4 angled turbines.\n• Floating Turbine Citadel (10×11) — 100,000: flagship 2×2 helicarrier with 4 giant vertical turbines, inverted lighthouse core & 4 searchlights.",
+            "Ru": "• Высокогорное плато (10×11) — 55 000: ровное плато 2×2 на высоте +7.5 м.\n• Супер-остров на воде (10×11) — 65 000: огромная морская площадка 2×2 на рифах.\n• Гигантский парящий остров (10×11) — 80 000: небесная площадь 2×2 + 5 скал + 4 турбины.\n• Парящая турбинная цитадель (10×11) — 100 000: флагман 2×2 с 4 гигантскими турбинами, маяком-ядром и прожекторами."
+          }
+        }
+      ],
+      "Actions": [
+        {
+          "Label": { "Zh": "逛园区地产 /shop", "En": "Open /shop", "Ru": "Магазин /shop" },
+          "Command": "shop",
+          "Style": "primary"
+        }
+      ]
+    },
+    {
+      "Id": "sites_deploy",
+      "Badge": "HOW TO",
+      "IconShortname": "building.planner",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "如何预览、微调高度与正式落地",
+        "En": "Preview, Adjust & Deploy Your Site",
+        "Ru": "Предпросмотр, высота и установка"
+      },
+      "Summary": {
+        "Zh": "• 手持场地信标直接扔出即可触发预览（信标会立刻退回背包，确认前绝不消耗）。\n• 预览期间用 /site rot <角度>、/site height <±米>、/site move 调好位置，再输 /site confirm 落成！",
+        "En": "• Throw your site beacon to enter preview mode (beacon returns immediately until confirmed).\n• Fine-tune with /site rot <deg>, /site height <±m>, /site move, then /site confirm to deploy!",
+        "Ru": "• Бросьте маяк для предпросмотра (он вернётся в инвентарь до подтверждения).\n• Настройте через /site rot, /site height, /site move и подтвердите командой /site confirm!"
+      },
+      "CommandHint": "/site rot 45  ·  /site height 10  ·  /site confirm",
+      "FooterTag": {
+        "Zh": "SKY: 40–140M ABOVE SURFACE",
+        "En": "SKY: 40–140M ABOVE SURFACE",
+        "Ru": "НЕБО: 40–140М НАД ЗЕМЛЁЙ"
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "查看预设 /site list", "En": "Presets /site list", "Ru": "Список /site list" },
+          "Command": "site list",
+          "Style": "accent"
+        }
+      ]
+    },
+    {
+      "Id": "sites_build_reclaim",
+      "Badge": "RECLAIM",
+      "IconShortname": "hammer",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "自由建基规则 & 空场地无损收回",
+        "En": "Free Building & Empty Site Reclaim",
+        "Ru": "Свободная стройка и возврат маяка"
+      },
+      "Summary": {
+        "Zh": "• 所有场地甲板均支持原生建造图纸直接拍方/三角地基，稳固度 100%，重启永久保存。\n• 选址不满意或搬家？只要拆光上面的所有建筑与箱子部署物，输入 /site reclaim 即可完整收回并退还信标！",
+        "En": "• Pull out your Building Plan directly on the deck for 100% stability square or triangle foundations.\n• Want to relocate? Clear all player structures & deployables on the site and run /site reclaim to get your beacon back!",
+        "Ru": "• Стройте прямо на палубе обычным планом постройки со стабильностью 100%.\n• Хотите переехать? Уберите все постройки и сундуки и введите /site reclaim — маяк вернётся!"
+      },
+      "CommandHint": "/site reclaim (拆光建筑后无损退回信标)",
+      "FooterTag": {
+        "Zh": "MAX 1 ACTIVE SITE / PLAYER",
+        "En": "MAX 1 ACTIVE SITE / PLAYER",
+        "Ru": "МАКС. 1 УЧАСТОК"
+      }
+    },
+    {
+      "Id": "sites_rules_tips",
+      "Badge": "TIPS",
+      "IconShortname": "minicopter",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "空岛配套秘籍与注意事项",
+        "En": "Sky Island Tips & Restrictions",
+        "Ru": "Советы для небесных островов"
+      },
+      "Summary": {
+        "Zh": "• 每位玩家同时最多部署 1 座场地（信标可买多个送队友），单档清零不保留永久地契。\n• 选址需距纪念碑 120m、其他场地 90m、他人建筑 60m；上空岛种田绝配「无限储水桶」与 /mini！",
+        "En": "• Max 1 active deployed site per player; sites reset on wipe (single-wipe luxury).\n• Keep 120m from monuments, 90m from other sites, and 60m from player bases. Pair sky farms with Infinite Water Barrel & /mini!",
+        "Ru": "• Максимум 1 активный участок на игрока; сбрасываются при вайпе.\n• Дистанция: 120 м от РТ, 90 м от других участков, 60 м от баз. Для фермы в небе берите бесконечную бочку и /mini!"
+      },
+      "CommandHint": "/mini (飞上空岛)  ·  /home (家内设传送点)",
+      "FooterTag": {
+        "Zh": "NO PERMANENT DEEDS",
+        "En": "NO PERMANENT DEEDS",
+        "Ru": "БЕЗ ВЕЧНЫХ ПРАВ"
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "看无限储水桶", "En": "Water Barrel Guide", "Ru": "Гид по бочке" },
+          "TargetSection": "farming",
+          "TargetItemId": "infinite_water_barrel",
+          "Style": "accent"
+        }
+      ]
+    }
+  ]
+}

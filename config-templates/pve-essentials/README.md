@@ -5,7 +5,7 @@
 - `ExtendedRecycler`、`NTeleportation`、`RestoreUponDeath` 对应 `carbon/configs/` 中同名配置（旧 `FarmTools` 已随 `PlantLink` 上线退役移除）。
 - `lang/` 对应 `carbon/lang/`。中文分 `zh` 和 `zh-CN`，俄语包位于 `lang/ru/`，覆盖 Backpacks、ExtendedRecycler 和 RaidableBases（NTeleportation 已自带完整原版俄语包）。
 - ExtendedRecycler 的队友开关仅在仓库适配版中有效，官方原版不包含它。
-- 本目录的 `ServerInfo.json` 仅供比对旧 `Tabs` 格式。现用三语手册请合并 [GuideSections 模板](../server-info/ServerInfo.json)，沿用旧配置无法展示这些页面。
+- 旧版 `ServerInfo` 已退役，现用三语资讯栏与百科请见 [CatBulletin 配置模板](../cat-bulletin/CatBulletin.json)。
 - 权限须按安装记录单独配置；这些 JSON 不包含权限数据库、玩家库存或账号标识。
 
 ## 普通铁路车厢伤害（2026-10-03）

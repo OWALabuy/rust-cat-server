@@ -1,0 +1,60 @@
+{
+  "NoticeVersion": "2026.12.31",
+  "AutoPopupNewPlayers": true,
+  "NewPlayerDefaultSection": "start",
+  "AutoPopupOnVersionUpdate": true,
+  "LoginPopupDelaySeconds": 2.5,
+  "SendWelcomeMessage": true,
+  "BrandMark": "CAT",
+  "BrandRest": "SERVER",
+  "BrandSubtitle": {
+    "Zh": "小猫咪 PVE · 园区资讯与百科",
+    "En": "CatServer PVE · Park Bulletin & Guide",
+    "Ru": "CatServer PvE · Вестник и справочник"
+  },
+  "SidebarFooterTitle": {
+    "Zh": "园区服务台",
+    "En": "PARK DESK",
+    "Ru": "СЛУЖБА ПАРКА"
+  },
+  "SidebarFooterBody": {
+    "Zh": "QQ 群 957294766\n/menu 总菜单 · /info 百科\n/news 资讯 · Linux / Proton",
+    "En": "QQ Group 957294766\n/menu Terminal · /info Guide\n/news Updates · Linux Ready",
+    "Ru": "QQ 957294766\n/menu Терминал · /info Гид\n/news Новости · Linux / Proton"
+  },
+  "SidebarCredit": "OWALabuy · Gruvbox Edition",
+  "WelcomeMessage": {
+    "Zh": "<color=#fabd2f>【真理部】</color> 欢迎 <color=#ebdbb2>{name}</color> 来到小猫咪 PVE，大猫正在看着你。\n<color=#b8bb26>/info</color> 园区资讯与百科  |  <color=#b8bb26>/menu</color> 总菜单  |  <color=#b8bb26>/kit</color> 新手包",
+    "En": "<color=#fabd2f>[Ministry of Truth]</color> Welcome to CatServer PVE, <color=#ebdbb2>{name}</color>. Big Cat is watching you.\n<color=#b8bb26>/info</color> Bulletin & Guide  |  <color=#b8bb26>/menu</color> Terminal  |  <color=#b8bb26>/kit</color> Starter Kits",
+    "Ru": "<color=#fabd2f>[Министерство правды]</color> С возвращением, <color=#ebdbb2>{name}</color>. Большой Кот следит за тобой.\n<color=#b8bb26>/info</color> Вестник и гид  |  <color=#b8bb26>/menu</color> Терминал  |  <color=#b8bb26>/kit</color> Наборы"
+  },
+  "UnreadNoticeHint": {
+    "Zh": "<color=#fe8019>[最新资讯 {version}]</color> 园区上新了无限储水桶、空岛海岛地产等玩法，输入 <color=#b8bb26>/news</color> 查看详情与使用指南。",
+    "En": "<color=#fe8019>[New Update {version}]</color> Infinite Water Barrel, Floating Islands & more are live! Type <color=#b8bb26>/news</color> for guides.",
+    "Ru": "<color=#fe8019>[Обновление {version}]</color> Бесконечная бочка воды, острова и новинки уже в игре! Введите <color=#b8bb26>/news</color>."
+  },
+  "NewsDataPath": "CatBulletin/news.json",
+  "GuidesDirectory": "CatBulletin/guides",
+  "SaveIntervalSeconds": 60.0,
+  "AllowedActionCommands": [
+    "shop",
+    "vip",
+    "order",
+    "daily",
+    "kit",
+    "st",
+    "xp",
+    "stats",
+    "plink",
+    "mini",
+    "menu",
+    "site list",
+    "buyraid",
+    "vt",
+    "clearbag",
+    "vp",
+    "backpack",
+    "outpost",
+    "bandit"
+  ]
+}

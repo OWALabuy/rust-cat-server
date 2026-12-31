@@ -1,0 +1,155 @@
+{
+  "Id": "power",
+  "Eyebrow": "05 / PILLS & PROGRESSION",
+  "Title": {
+    "Zh": "炼药与成长",
+    "En": "Pills & Power",
+    "Ru": "Препараты и рост"
+  },
+  "Subtitle": {
+    "Zh": "吃枣药丸 · M249 十档锻造 · 跨档经验技能树 · 特权",
+    "En": "Zao Pills · M249 Forge · Cross-Wipe XP & Skills · VIP",
+    "Ru": "Препараты · Ковка M249 · Опыт и навыки · Привилегии"
+  },
+  "Items": [
+    {
+      "Id": "zao_pills_guide",
+      "Badge": "ALCHEMY",
+      "IconShortname": "mixingtable",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "吃枣药丸（生命科学部调制台）",
+        "En": "Zao Pills (Mixing Table Alchemy)",
+        "Ru": "Аптека: стол смешивания"
+      },
+      "Summary": {
+        "Zh": "• 家里摆一张原版「调制台」打开即可进入吃枣药丸合成界面（商店「吃枣药丸」分类也直售成品）。\n• 覆盖夜视、水肺、蓝色小药丸（血上限）、华子（暴击增伤）、502 胶水、蒙汗药、肾上腺素（吸血）与含笑半步癫（站桩减伤）！",
+        "En": "• Open any placed Mixing Table to craft Zao Pills (or buy finished pills in /shop Zao Pills).\n• Includes Night Vision, Oxygen, Blue Pills (+Max HP), Smokes (+Damage), 502 Glue, Adrenaline (lifesteal) & Half-Step Smile (stand-still DR).",
+        "Ru": "• Откройте стол смешивания (Mixing Table) для крафта препаратов или купите готовые в /shop.\n• Ночное зрение, кислород, синие пилюли (+HP), сигареты (+урон), клей 502, Адреналин и «Полшага с улыбкой»."
+      },
+      "CommandHint": "放置并打开「调制台 (Mixing Table)」合成  ·  /shop → 吃枣药丸",
+      "FooterTag": {
+        "Zh": "ZERO COMMANDS · MIXING TABLE",
+        "En": "MIXING TABLE · /SHOP",
+        "Ru": "СТОЛ СМЕШИВАНИЯ"
+      },
+      "DetailBlocks": [
+        {
+          "Heading": { "Zh": "01 · 原料来源（种田 + 挖矿 + 打野）", "En": "01 · Ingredient Sources", "Ru": "01 · Где брать ингредиенты" },
+          "Body": {
+            "Zh": "• 植物药基 Q1–Q4：收获农作物概率产出，品质由作物群落与基因决定。\n• 矿物粉末：挖矿概率掉落；生物浓缩物 & 心脏：采集大型猛兽与 Boss 尸体掉落。\n• 蓝藻与神经催化剂：深海/高难活动与世界首领产出，用于合成精制/至纯顶配药丸。",
+            "En": "• Plant Bases Q1–Q4: drop when harvesting crops (quality scales with biome & genetics).\n• Mineral Powder from mining nodes; Bio Concentrate & Hearts from harvesting wild predators & bosses.\n• Blue Algae & Neural Catalysts drop from high-tier events for Q3/Q4 pure recipes.",
+            "Ru": "• Растительные основы Q1–Q4 выпадают при сборе урожая (зависит от генов).\n• Минеральный порошок — из руды; биоконцентрат и сердца — с хищников и боссов.\n• Водоросли и нейрокатализаторы — из сложных событий для рецептов Q3/Q4."
+          }
+        },
+        {
+          "Heading": { "Zh": "02 · 新上线双战斗神药（肾上腺素 & 含笑半步癫）", "En": "02 · New Combat Drugs", "Ru": "02 · Новые боевые препараты" },
+          "Body": {
+            "Zh": "• 肾上腺素（4 档）：攻击敌对 NPC/异兽/首领按实打血量吸血 4%–15%（每秒上限 15–80 血，不含爆炸/火焰与武直坦克），副作用为略微加快饱食与水分消耗。\n• 含笑半步癫（4 档）：站定不动时高额减伤 15%–40%，移动/跳跃/游泳/上载具时削弱至 5%–15%（发带笑字的聊天还有四大部彩蛋！）。\n• 搭配蓝丸 + 华子，硬刚 25 万血小老虎不再手抖。",
+            "En": "• Adrenaline (Q1–Q4): 4%–15% combat lifesteal vs NPCs/beasts/bosses (15–80 HP/s cap; excludes explosives/fire & heli/tank), drains food/water faster.\n• Half-Step Smile (Q1–Q4): 15%–40% damage reduction while standing still; drops to 5%–15% if moving, jumping, swimming or mounted.\n• Stack with Blue Pills & Smokes to face-tank endgame world bosses.",
+            "Ru": "• Адреналин (Q1–Q4): вампиризм 4%–15% против NPC и боссов (лимит 15–80 HP/с; без взрывов/огня и вертолёта/танка), ускоряет голод и жажду.\n• «Полшага с улыбкой» (Q1–Q4): 15%–40% снижения урона стоя на месте; при движении, прыжке или в транспорте — 5%–15%."
+          }
+        }
+      ],
+      "Actions": [
+        {
+          "Label": { "Zh": "去商店买药 /shop", "En": "Shop /shop", "Ru": "Аптека /shop" },
+          "Command": "shop",
+          "Style": "primary"
+        }
+      ]
+    },
+    {
+      "Id": "xp_and_skills",
+      "Badge": "CROSS-WIPE",
+      "IconShortname": "researchpaper",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "跨档 60 级经验 /xp & 三大部技能树 /st",
+        "En": "Cross-Wipe XP /xp & Skill Tree /st",
+        "Ru": "Опыт /xp и древо навыков /st"
+      },
+      "Summary": {
+        "Zh": "• 采集、打怪、交单与胜利广场献花均可获得跨档永久经验（支持每日限量 1:1 猫币换经验）。\n• 输入 /st 分配三大部 18 项技能（采集、战斗、工业、机动），清档自动免费全洗点！",
+        "En": "• Earn permanent cross-wipe XP from gathering, combat, orders & Victory Plaza flowers (plus daily 1:1 coin-to-XP cap).\n• Open /st to invest in 18 Ministry skills; free full respec every wipe.",
+        "Ru": "• Получайте постоянный опыт между вайпами за добычу, бой, заказы и цветы на Площади Победы.\n• В /st доступны 18 навыков трёх министерств; бесплатный сброс каждый вайп."
+      },
+      "CommandHint": "/xp (经验档案)  ·  /st (技能树)  ·  /vp (献花领经验)",
+      "FooterTag": {
+        "Zh": "PERMANENT XP · 60 LEVELS",
+        "En": "PERMANENT XP · 60 LEVELS",
+        "Ru": "ВЕЧНЫЙ ОПЫТ · 60 УР."
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "技能树 /st", "En": "Skills /st", "Ru": "Навыки /st" },
+          "Command": "st",
+          "Style": "primary"
+        },
+        {
+          "Label": { "Zh": "经验 /xp", "En": "XP /xp", "Ru": "Опыт /xp" },
+          "Command": "xp",
+          "Style": "ghost"
+        }
+      ]
+    },
+    {
+      "Id": "vip_privileges",
+      "Badge": "ZERO P2W",
+      "IconShortname": "keycard_red",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "猫币特权执照局 /vip（纯游戏币零氪）",
+        "En": "Cat Coin Privileges /vip (Zero P2W)",
+        "Ru": "Привилегии за монеты /vip"
+      },
+      "Summary": {
+        "Zh": "• 全服 18 项实用特权全部可用猫币单档租用或跨档永久买断（支持同档补差价升级买断）。\n• 涵盖火箭筒 2–5 连发、随身 /rec /rep、秒搓、载具免油、2/3 页大背包、全屋工作台与免电照明！",
+        "En": "• Rent for one wipe or permanently unlock all 18 QoL privileges purely with Cat Coins (pay only the difference to upgrade).\n• Includes 2–5× rocket bursts, /rec, /rep, instant craft, fuel-free vehicles, 2/3-page backpacks & wireless home lights.",
+        "Ru": "• Все 18 привилегий доступны за котокоины на вайп или навсегда (доплата разницы при апгрейде).\n• Залп ракетами 2–5x, /rec, /rep, мгновенный крафт, транспорт без топлива, 2–3 стр. рюкзака и свет без проводов."
+      },
+      "CommandHint": "/vip  ·  /rec  ·  /rep  ·  /light",
+      "FooterTag": {
+        "Zh": "18 PERKS · CROSS-WIPE",
+        "En": "18 PERKS · CROSS-WIPE",
+        "Ru": "18 ПРИВИЛЕГИЙ"
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "特权执照局 /vip", "En": "Open /vip", "Ru": "Открыть /vip" },
+          "Command": "vip",
+          "Style": "primary"
+        }
+      ]
+    },
+    {
+      "Id": "m249_forge",
+      "Badge": "ENDGAME",
+      "IconShortname": "lmg.m249",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "M249 十档武器锻造（最高 20× 火力）",
+        "En": "M249 10-Tier Weapon Forge (Up to 20×)",
+        "Ru": "Ковка M249: 10 уровней (до x20)"
+      },
+      "Summary": {
+        "Zh": "• 手持 M249 打开三级工作台即可进入十档锻造，消耗废料、高金与额外 M249 逐步强化至 20× 伤害。\n• 锻造大菠萝是单刷精英油井、地狱车队、高档武直/坦克与 25 万血小老虎的终极毕业主武。",
+        "En": "• Hold an M249 and open a Tier 3 Workbench to forge up to Tier 10 (20× damage) using scrap, HQM & spare M249s.\n• The ultimate endgame rifle for Elite Oil Rig, high-tier Heli/Tank and world bosses.",
+        "Ru": "• Возьмите M249 в руки и откройте верстак 3 уровня для усиления до 10 тира (урон x20).\n• Главное эндгейм-оружие для элитной вышки, вертолётов, танков и мировых боссов."
+      },
+      "CommandHint": "手持 M249 打开「三级工作台」进入锻造面板",
+      "FooterTag": {
+        "Zh": "WORKBENCH LVL 3 · UP TO 20×",
+        "En": "WORKBENCH LVL 3 · UP TO 20×",
+        "Ru": "ВЕРСТАК 3 УР. · ДО X20"
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "战绩与称号 /stats", "En": "Stats /stats", "Ru": "Статистика /stats" },
+          "Command": "stats",
+          "Style": "ghost"
+        }
+      ]
+    }
+  ]
+}

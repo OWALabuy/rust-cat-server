@@ -1,6 +1,6 @@
 # 插件源码与来源
 
-本目录存放本服自研插件（`plugins/`）与含本地适配的第三方插件（`third-party/`）。修改后的 Server Info 源码见 [server-info](third-party/server-info/NOTICE.md)。
+本目录存放本服自研插件（`plugins/`）与含本地适配的第三方插件（`third-party/`）。旧 `ServerInfo` 已下线，由自研 Gruvbox 资讯栏与百科插件 [CatBulletin.cs](plugins/CatBulletin.cs) 接管 `/info`、`/news`、`/guide` 与进服欢迎私聊。
 
 ## 公共设施自动维护
 

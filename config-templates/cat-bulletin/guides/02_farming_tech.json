@@ -1,0 +1,168 @@
+{
+  "Id": "farming",
+  "Eyebrow": "03 / FARMING & TECH",
+  "Title": {
+    "Zh": "种田与设施",
+    "En": "Farming & Tech",
+    "Ru": "Ферма и техника"
+  },
+  "Subtitle": {
+    "Zh": "无限储水桶 · 工业分解机 · 一键种收 · 27 档炉具",
+    "En": "Infinite Water · Industrial Recycler · PlantLink · Furnaces",
+    "Ru": "Бесконечная вода · Переработчик · PlantLink · Печи"
+  },
+  "Items": [
+    {
+      "Id": "infinite_water_barrel",
+      "Badge": "NEW · 2,500",
+      "IconShortname": "water.barrel",
+      "IconSkin": 910261202,
+      "Title": {
+        "Zh": "无限储水桶使用指南",
+        "En": "Infinite Water Barrel Guide",
+        "Ru": "Гид: Бесконечная бочка воды"
+      },
+      "Summary": {
+        "Zh": "• /shop 经营补给买 2,500 / 卖 500；平底摆放不穿楼板，完美适配空岛与室内大棚。\n• 免接电、无视重力（放 1 楼直接往天花板/楼上送水），64 流量最多直带 32 个洒水器。",
+        "En": "• 2,500 Coins in /shop Home & Gear (sells for 500). Flat base fits indoors and sky islands cleanly.\n• Zero power, ignores gravity (pushes water upward), 64 output flow drives up to 32 sprinklers.",
+        "Ru": "• 2 500 монет в /shop (продажа 500). Ровное дно идеально для теплиц и небесных островов.\n• Без электричества и гравитации, поток 64 питает до 32 разбрызгивателей."
+      },
+      "CommandHint": "/shop → 经营补给 → 无限储水桶 (2,500 猫币)",
+      "FooterTag": {
+        "Zh": "64 FLOW · 32 SPRINKLERS",
+        "En": "64 FLOW · 32 SPRINKLERS",
+        "Ru": "ПОТОК 64 · 32 РАЗБРЫЗГ."
+      },
+      "DetailBlocks": [
+        {
+          "Heading": { "Zh": "01 · 如何接管带满 32 个洒水器", "En": "01 · Wiring Up to 32 Sprinklers", "Ru": "01 · Подключение до 32 разбрызгивателей" },
+          "Body": {
+            "Zh": "• 每个洒水器固定消耗 2 点水流量，单桶 64 流量最多稳定带 32 个洒水器。\n• 因 Rust 原生水管回溯深度限制，单条链建议最多串联 6 个洒水器（耗 12 流量）；用 1 分 3 流体分流器拆出多条支路即可吃满 64 流量。\n• 桶自带无视重力高压：放一楼角落，水管直接往上连 2/3 楼天花板洒水器，无需水泵或电线。",
+            "En": "• Each sprinkler uses 2 flow; one barrel (64 flow) drives up to 32 sprinklers continuously.\n• Due to vanilla Rust fluid depth limits, chain at most 6 sprinklers per line and branch via Fluid Splitters to use all 64 flow.\n• Built-in gravity bypass lets a ground-floor barrel feed ceiling or upper-floor sprinklers with zero pumps or power.",
+            "Ru": "• Каждый разбрызгиватель тратит 2 потока; одна бочка (64) тянет до 32 штук без перебоев.\n• Из-за лимита глубины труб в Rust вешайте до 6 штук на ветку и делите поток через Fluid Splitter.\n• Игнорирование гравитации позволяет подавать воду вверх на потолок и верхние этажи без насосов и тока."
+          }
+        },
+        {
+          "Heading": { "Zh": "02 · 产水、防破坏与锤子收回", "En": "02 · Pure Water, Protection & Pickup", "Ru": "02 · Чистая вода, защита и подбор" },
+          "Body": {
+            "Zh": "• 桶内每 5 秒自动补满 20,000 ml 纯淡水，并拦截盐水灌入；水龙头可随时手接淡水喝或装水壶。\n• 免疫普通伤害、禁 RemoverTool 拆毁、禁分解改皮；支撑地基被打掉会自动掉成物品不白亏。\n• 收回方法：有领地柜权限的物主或队友，拿锤子轻敲或长按 E 即可直接收回（不用先倒空桶里的水）。",
+            "En": "• Auto-refills to 20,000 ml pure fresh water every 5s and blocks saltwater contamination.\n• Damage-proof, RemoverTool-protected, and drops as an item if its supporting floor breaks.\n• Pickup: owner or teammate with TC auth can hit or hold-E with a hammer (no need to empty water first).",
+            "Ru": "• Каждые 5 сек пополняется до 20 000 мл чистой воды; солёная вода блокируется.\n• Неуязвима, защищена от RemoverTool; при разрушении пола выпадает предметом.\n• Подбор: владелец или тиммейт с доступом к шкафу может ударить или зажать E киянкой (сливать воду не нужно)."
+          }
+        }
+      ],
+      "Actions": [
+        {
+          "Label": { "Zh": "去商店购买 /shop", "En": "Buy in /shop", "Ru": "Купить /shop" },
+          "Command": "shop",
+          "Style": "primary"
+        }
+      ]
+    },
+    {
+      "Id": "industrial_recycler",
+      "Badge": "TECH · 2,000",
+      "IconShortname": "box.repair.bench",
+      "IconSkin": 910261201,
+      "Title": {
+        "Zh": "工业分解机流水线指南",
+        "En": "Industrial Recycler Pipeline Guide",
+        "Ru": "Гид: Промышленный переработчик"
+      },
+      "Summary": {
+        "Zh": "• /shop 经营补给买 2,000 / 卖 400（独立于 800 币普通分解机）。\n• 落地自带工业适配器、输入输出精准分槽、进料自动开机且输出满格自动暂停防吐地。",
+        "En": "• 2,000 Coins in /shop Home & Gear (sells for 400), separate from the 800-Coin basic recycler.\n• Built-in storage adaptor, split input/output slots, auto-start on transfer & anti-spill protection.",
+        "Ru": "• 2 000 монет в /shop (продажа 400), отдельно от обычного переработчика за 800.\n• Встроенный адаптер, раздельные слоты входа/выхода, автозапуск и защита от выпадения лута."
+      },
+      "CommandHint": "/shop → 经营补给 → 工业分解机 (2,000 猫币)",
+      "FooterTag": {
+        "Zh": "CONVEYOR READY · AUTO START",
+        "En": "CONVEYOR READY · AUTO START",
+        "Ru": "АВТОМАТИЗАЦИЯ"
+      },
+      "DetailBlocks": [
+        {
+          "Heading": { "Zh": "01 · 传送带正确接法（全自动拆箱）", "En": "01 · How to Wire Conveyors", "Ru": "01 · Схема подключения конвейеров" },
+          "Body": {
+            "Zh": "• 放置后机身左侧顶部自带 1 枚原版工业适配器（内置不可单拆）。\n• 进料：待拆箱 → 传送带 1 → 接入分解机适配器「输入口」（自动只塞进上方 0–5 输入格，不可分解物不会误塞）。\n• 出料：分解机适配器「输出口」→ 传送带 2 → 成品大箱（自动只抽下方 6–11 输出格，绝不误抽待拆零件）。",
+            "En": "• Spawns with a built-in Industrial Storage Adaptor on its left top deck.\n• Input: Dump Box → Conveyor 1 → Recycler Adaptor IN (fills slots 0–5 only, skipping non-recyclables).\n• Output: Recycler Adaptor OUT → Conveyor 2 → Output Box (pulls slots 6–11 only, never touching pending inputs).",
+            "Ru": "• На левой верхней площадке уже установлен промышленный адаптер.\n• Вход: сундук → конвейер 1 → вход адаптера (заполняет только слоты 0–5).\n• Выход: выход адаптера → конвейер 2 → сундук хранения (забирает только слоты 6–11)."
+          }
+        },
+        {
+          "Heading": { "Zh": "02 · 自动启停与收回规则", "En": "02 · Auto-Start & Hammer Pickup", "Ru": "02 · Автозапуск и подбор киянкой" },
+          "Body": {
+            "Zh": "• 进料传送带送入零件且输出区至少有 1 格空位时自动开机，拆完自动停机（无需给适配器额外接电）。\n• 若成品箱全满导致分解机输出格塞满，会温柔暂停开机防止废料吐在地上。\n• 有领地柜权限的物主/队友用锤子敲击机身或适配器即可收回整机（不可用 RemoverTool）。",
+            "En": "• Auto-starts when pipe transfers finish and at least 1 output slot is free (no adaptor power required).\n• Pauses automatically if output slots are full so scrap never spills onto the floor.\n• Hit the recycler or adaptor with a hammer (owner/team + TC auth) to pick up cleanly.",
+            "Ru": "• Запускается сам после подачи предметов, если есть хотя бы 1 свободный слот выхода.\n• При заполнении выхода ставится на паузу, чтобы лут не выпадал на пол.\n• Ударьте киянкой по корпусу или адаптеру (владелец/тиммейт + шкаф), чтобы забрать."
+          }
+        }
+      ],
+      "Actions": [
+        {
+          "Label": { "Zh": "去商店购买 /shop", "En": "Buy in /shop", "Ru": "Купить /shop" },
+          "Command": "shop",
+          "Style": "primary"
+        }
+      ]
+    },
+    {
+      "Id": "plantlink_furnaces",
+      "Badge": "QOL",
+      "IconShortname": "planter.large",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "同层种田联动 /plink & 27 档炉具",
+        "En": "Floor Farming /plink & 27-Tier Furnaces",
+        "Ru": "Ферма /plink и 27 уровней печей"
+      },
+      "Summary": {
+        "Zh": "• 开启 /plink 后，收一株/剪克隆/清枯株/种一株自动联动同楼层全部己方种植箱（留过道不断连，满包温柔暂停）。\n• 熔炉、大炉、电炉与炼油机内置 27 档成长（速度/产量/省燃料），打开炉具界面即可升级。",
+        "En": "• Toggle /plink to harvest, clone, clear dead crops, or plant across all same-floor planters (pauses cleanly when bag is full).\n• Furnaces & refineries have 27 upgrade tiers (speed, yield, fuel efficiency) right inside their UI.",
+        "Ru": "• Включите /plink для массового сбора, клонирования и посадки по всему этажу (пауза при полном инвентаре).\n• Печи и НПЗ имеют 27 уровней прокачки скорости, выхода и экономии топлива."
+      },
+      "CommandHint": "/plink (开关种田联动)  ·  打开炉具界面点击升级",
+      "FooterTag": {
+        "Zh": "PLANTLINK · FURNACES",
+        "En": "PLANTLINK · FURNACES",
+        "Ru": "ФЕРМА · ПЕЧИ"
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "切换 /plink", "En": "Toggle /plink", "Ru": "Перекл. /plink" },
+          "Command": "plink",
+          "Style": "primary"
+        }
+      ]
+    },
+    {
+      "Id": "cat_orders",
+      "Badge": "DAILY",
+      "IconShortname": "pumpkin",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "富裕部农牧订单 & 打烊盲盒 /order",
+        "En": "Farm Orders & Blind Box /order",
+        "Ru": "Фермерские заказы /order"
+      },
+      "Summary": {
+        "Zh": "• 输入 /order 接取农作物、浆果、鲜花与烤肉交货单，价格高于普通商店并附带经验与积分。\n• 交单积攒点数可兑换「打烊盲盒」，稳定将田园副产物转化为高价值惊喜。",
+        "En": "• Open /order to deliver crops, berries, flowers & food for premium coin payouts plus XP.\n• Spend order points on Closing Blind Boxes for extra rare goodies.",
+        "Ru": "• В /order сдавайте урожай, ягоды, цветы и еду по повышенным ценам с бонусом опыта.\n• Накопленные очки меняйте на слепые боксы с редкими наградами."
+      },
+      "CommandHint": "/order (农牧鲜花订单与打烊盲盒)",
+      "FooterTag": {
+        "Zh": "MINISTRY OF PLENTY",
+        "En": "MINISTRY OF PLENTY",
+        "Ru": "МИН. ИЗОБИЛИЯ"
+      },
+      "Actions": [
+        {
+          "Label": { "Zh": "打开订单 /order", "En": "Open /order", "Ru": "Заказы /order" },
+          "Command": "order",
+          "Style": "primary"
+        }
+      ]
+    }
+  ]
+}

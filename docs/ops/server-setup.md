@@ -35,7 +35,7 @@
 | `Economics`（3.9.2） + `GUIShop`（2.4.51） | 猫币账户与商店价格主库 | 含防错退款、精确身份校验与 `ServerItemIcons` 定制图标展示 |
 | `BetterLoot`（4.4.0） + `RaidableBases`（3.2.x） | 战利品与 NPC 突袭基地底座 | `src/third-party/raidable-bases/`（含 Kitty 桥接） |
 | `BetterChat`（5.2.15） | 单聊天标签 `[玩家]` / `[管理员]`，接入 `WipeTitles` 榜首称号 | — |
-| `QuickSort` + `SortButton` + `Kits` + `ServerInfo` | 存取/箱内排序、首生自动入门包 + 铁工具新手/建家包、`/info` 首登自动弹出渐进式中英俄园区手册 | — |
+| `QuickSort` + `SortButton` + `Kits` | 存取/箱内排序、首生自动入门包 + 铁工具新手/建家包（旧 `ServerInfo` 已由自研 `CatBulletin` 替代，接管 `/info`、`/news`、`/guide` 与欢迎语） | — |
 | `ZoneManager` + `AdminLogger` + `CopyPaste` + `ImageLibrary` + `InfiniteVendingStock` | 区域/日志/粘贴/图标/NPC 无限补货基础组件 | `CopyPaste`、`ImageLibrary` 与 `InfiniteVendingStock` 含本地适配 |
 
 ### `default` 组基础权限基线

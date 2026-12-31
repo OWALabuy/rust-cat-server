@@ -1,0 +1,139 @@
+[
+  {
+    "Id": "news_2026_12_31_water_sites",
+    "Badge": "FEATURED",
+    "Date": "2026.12.31",
+    "Featured": true,
+    "IconShortname": "flare",
+    "IconSkin": 9200000000000000001,
+    "Title": {
+      "Zh": "年末双新：无限储水桶 & 园区空岛海岛地产上线",
+      "En": "New Release: Infinite Water Barrel & Luxury Build Sites",
+      "Ru": "Новинки: Бесконечная бочка воды и частные острова"
+    },
+    "Summary": {
+      "Zh": "• 无限储水桶上架 /shop 经营补给（2,500 猫币）：免接电、无视重力直上楼层、64 流量直带 32 个洒水器。\n• 园区地产专柜上架 9 套浮空岛/天空航母/海上浮岛/巨岩地堡（1.5万–10万），支持自由建基与空场地收回。",
+      "En": "• Infinite Water Barrel now in /shop Home & Gear (2,500 Coins): no power, ignores gravity, 64 flow (32 sprinklers).\n• Luxury Sites tab adds 9 floating islands, airships, sea rigs & bunkers (15k–100k) with free building & empty reclaim.",
+      "Ru": "• Бесконечная бочка воды в /shop (2 500 монет): без электричества, без гравитации, поток 64 (32 разбрызгивателя).\n• Раздел «Участки»: 9 островов, дирижаблей и бункеров (15к–100к) со свободной стройкой и возвратом пустого участка."
+    },
+    "CommandHint": "/shop (经营补给 / 园区地产)  ·  /site list",
+    "FooterTag": {
+      "Zh": "LIVE · 2026.12.31",
+      "En": "LIVE · 2026.12.31",
+      "Ru": "В ИГРЕ · 2026.12.31"
+    },
+    "LinkSection": "farming",
+    "LinkItemId": "infinite_water_barrel",
+    "Actions": [
+      {
+        "Label": {
+          "Zh": "去逛商店 /shop",
+          "En": "Open /shop",
+          "Ru": "Магазин /shop"
+        },
+        "Command": "shop",
+        "Style": "ghost"
+      }
+    ]
+  },
+  {
+    "Id": "news_build_sites",
+    "Badge": "LUXURY",
+    "Date": "2026.12.31",
+    "Featured": false,
+    "IconShortname": "flare",
+    "IconSkin": 9200000000000000003,
+    "Title": {
+      "Zh": "园区地产专柜：在云端与海上自由盖家",
+      "En": "Luxury Sites: Build in the Sky or Open Sea",
+      "Ru": "Участки парка: стройтесь в небе и на воде"
+    },
+    "Summary": {
+      "Zh": "S/M/L 三档规格（5×6 至 10×11 地基），扔出信标预览旋转调高后落地，未动工随时 /site reclaim 退信标。",
+      "En": "S/M/L sizes (5×6 to 10×11 foundations). Throw beacon to preview, rotate & adjust height; /site reclaim when empty.",
+      "Ru": "Размеры S/M/L (от 5×6 до 10×11 фундаментов). Бросьте маяк для предпросмотра; пустой участок можно вернуть."
+    },
+    "FooterTag": {
+      "Zh": "15,000 – 100,000 猫币",
+      "En": "15,000 – 100,000 COINS",
+      "Ru": "15 000 – 100 000 МОНЕТ"
+    },
+    "LinkSection": "sites",
+    "LinkItemId": "sites_catalog"
+  },
+  {
+    "Id": "news_industrial_recycler",
+    "Badge": "TECH",
+    "Date": "2026.12.29",
+    "Featured": false,
+    "IconShortname": "box.repair.bench",
+    "IconSkin": 910261201,
+    "Title": {
+      "Zh": "工业分解机上线：直连传送带全自动分解",
+      "En": "Industrial Recycler: Full Pipe Automation",
+      "Ru": "Промышленный переработчик с конвейерами"
+    },
+    "Summary": {
+      "Zh": "/shop 经营补给 2,000 猫币，落地自带工业适配器、输入输出分槽、进料自动启停且防废料吐地，锤子可收回。",
+      "En": "2,000 Coins in Home & Gear. Built-in storage adaptor, split I/O slots, auto-start on pipe transfer & hammer pickup.",
+      "Ru": "2 000 монет в «Для дома». Встроенный адаптер, раздельные слоты входа/выхода, автозапуск и подбор киянкой."
+    },
+    "FooterTag": {
+      "Zh": "HOME · 2,000 猫币",
+      "En": "HOME · 2,000 COINS",
+      "Ru": "ДОМ · 2 000 МОНЕТ"
+    },
+    "LinkSection": "farming",
+    "LinkItemId": "industrial_recycler"
+  },
+  {
+    "Id": "news_zao_new_drugs",
+    "Badge": "PILLS",
+    "Date": "2026.12.30",
+    "Featured": false,
+    "IconShortname": "mixingtable",
+    "IconSkin": 0,
+    "Title": {
+      "Zh": "吃枣药丸收官：肾上腺素 & 含笑半步癫实装",
+      "En": "Zao Pills Complete: Adrenaline & Half-Step Smile",
+      "Ru": "Новые препараты: Адреналин и «Полшага с улыбкой»"
+    },
+    "Summary": {
+      "Zh": "肾上腺素（四档战斗吸血，加快饱食水分消耗）与含笑半步癫（站桩高额减伤，聊天带笑触发四大部档案彩蛋）已入调制台与商店。",
+      "En": "Adrenaline (4-tier combat lifesteal) and Half-Step Smile (stand-still damage reduction + chat laugh easter egg) now live.",
+      "Ru": "Адреналин (вампиризм 4 уровней) и «Полшага с улыбкой» (снижение урона на месте + пасхалка в чате) уже доступны."
+    },
+    "FooterTag": {
+      "Zh": "MIXING TABLE · 64 ICONS",
+      "En": "MIXING TABLE · 64 ICONS",
+      "Ru": "СТОЛ СМЕШИВАНИЯ"
+    },
+    "LinkSection": "power",
+    "LinkItemId": "zao_pills_guide"
+  },
+  {
+    "Id": "news_monument_beasts",
+    "Badge": "WORLD",
+    "Date": "2026.12.30",
+    "Featured": false,
+    "IconShortname": "rifle.ak",
+    "IconSkin": 0,
+    "Title": {
+      "Zh": "纪念碑变异异兽 & 野外双首领（坤 / 小老虎）",
+      "En": "Monument Beasts & Roaming World Bosses",
+      "Ru": "Мутанты на РТ и бродячие мировые боссы"
+    },
+    "Summary": {
+      "Zh": "各纪念碑现已驻守中立巨型变异动物（不主动攻击，反击极猛，掉前期实用补给）；野外常驻近战「坤」与远程「小老虎」。",
+      "En": "Neutral giant mutated beasts now guard monuments (passive until provoked, great early loot) alongside world bosses Kun & Little Tiger.",
+      "Ru": "Нейтральные гигантские мутанты на РТ (не нападают первыми, хороший лут) и мировые боссы Кунь и Тигрёнок."
+    },
+    "FooterTag": {
+      "Zh": "PVE · NO MAP MARKER",
+      "En": "PVE · EXPLORE",
+      "Ru": "PVE · МИР"
+    },
+    "LinkSection": "combat",
+    "LinkItemId": "world_bosses_beasts"
+  }
+]
