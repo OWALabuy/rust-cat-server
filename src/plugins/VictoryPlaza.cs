@@ -2236,20 +2236,32 @@ namespace Oxide.Plugins
 
             var container = new CuiElementContainer();
 
-            // Dark translucent modal card
+            // Gruvbox After Dark modal card with 1px sharp border
             container.Add(new CuiPanel
             {
-                Image = { Color = "0.08 0.06 0.07 0.94" },
+                Image = { Color = "0.314 0.286 0.271 1" },
                 RectTransform = { AnchorMin = "0.29 0.23", AnchorMax = "0.71 0.77" },
                 CursorEnabled = true
             }, "Overlay", UiPanelName);
 
-            // Top crimson banner
+            const string UiInner = UiPanelName + ".In";
             container.Add(new CuiPanel
             {
-                Image = { Color = "0.62 0.11 0.13 0.98" },
+                Image = { Color = "0.114 0.125 0.129 0.99" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, UiPanelName, UiInner);
+
+            // Top Gruvbox crimson ceremonial banner + yellow hairline
+            container.Add(new CuiPanel
+            {
+                Image = { Color = "0.800 0.141 0.114 1" },
                 RectTransform = { AnchorMin = "0 0.87", AnchorMax = "1 1" }
-            }, UiPanelName);
+            }, UiInner);
+            container.Add(new CuiPanel
+            {
+                Image = { Color = "0.980 0.741 0.184 1" },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" }
+            }, UiInner);
 
             container.Add(new CuiLabel
             {
@@ -2258,17 +2270,17 @@ namespace Oxide.Plugins
                     Text = Msg(player, "UiTitle"),
                     FontSize = 16,
                     Align = TextAnchor.MiddleLeft,
-                    Color = "0.98 0.90 0.68 1"
+                    Color = "0.922 0.859 0.698 1"
                 },
                 RectTransform = { AnchorMin = "0.04 0.87", AnchorMax = "0.86 1" }
-            }, UiPanelName);
+            }, UiInner);
 
             container.Add(new CuiButton
             {
-                Button = { Color = "0.28 0.08 0.09 0.95", Command = UiCmdAction + " close" },
+                Button = { Color = "0.090 0.094 0.098 0.95", Command = UiCmdAction + " close" },
                 RectTransform = { AnchorMin = "0.87 0.89", AnchorMax = "0.98 0.98" },
-                Text = { Text = Msg(player, "UiBtnClose"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = "0.96 0.92 0.86 1" }
-            }, UiPanelName);
+                Text = { Text = Msg(player, "UiBtnClose"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = "0.922 0.859 0.698 1" }
+            }, UiInner);
 
             // Subtitle motto
             container.Add(new CuiLabel
@@ -2278,28 +2290,28 @@ namespace Oxide.Plugins
                     Text = Msg(player, "UiSubtitle"),
                     FontSize = 12,
                     Align = TextAnchor.MiddleLeft,
-                    Color = "0.85 0.78 0.66 1"
+                    Color = "0.659 0.600 0.518 1"
                 },
                 RectTransform = { AnchorMin = "0.04 0.78", AnchorMax = "0.96 0.86" }
-            }, UiPanelName);
+            }, UiInner);
 
             // Inventory flowers & daily quota status strip
             container.Add(new CuiPanel
             {
-                Image = { Color = "0.14 0.11 0.12 0.95" },
+                Image = { Color = "0.157 0.157 0.157 1" },
                 RectTransform = { AnchorMin = "0.04 0.64", AnchorMax = "0.96 0.77" }
-            }, UiPanelName);
+            }, UiInner);
 
             string invText = $"{Msg(player, "UiFlowersLabel")}  " +
-                $"<color=#F28B82>{Msg(player, "Flower.rose")}: {roses}</color>   |   " +
-                $"<color=#F6D155>{Msg(player, "Flower.sunflower")}: {suns}</color>   |   " +
-                $"<color=#C9A0FF>{Msg(player, "Flower.orchid")}: {orchids}</color>";
+                $"<color=#fb4934>{Msg(player, "Flower.rose")}: {roses}</color>   |   " +
+                $"<color=#fabd2f>{Msg(player, "Flower.sunflower")}: {suns}</color>   |   " +
+                $"<color=#d3869b>{Msg(player, "Flower.orchid")}: {orchids}</color>";
 
             container.Add(new CuiLabel
             {
-                Text = { Text = invText, FontSize = 13, Align = TextAnchor.MiddleLeft, Color = "0.95 0.92 0.88 1" },
+                Text = { Text = invText, FontSize = 13, Align = TextAnchor.MiddleLeft, Color = "0.922 0.859 0.698 1" },
                 RectTransform = { AnchorMin = "0.06 0.705", AnchorMax = "0.94 0.765" }
-            }, UiPanelName);
+            }, UiInner);
 
             string quotaText = canAct
                 ? Msg(player, "UiQuotaLabel", remaining, settings.DailyLimit)
@@ -2307,9 +2319,9 @@ namespace Oxide.Plugins
 
             container.Add(new CuiLabel
             {
-                Text = { Text = quotaText, FontSize = 12, Align = TextAnchor.MiddleLeft, Color = canAct ? "0.90 0.76 0.42 1" : "0.90 0.45 0.45 1" },
+                Text = { Text = quotaText, FontSize = 12, Align = TextAnchor.MiddleLeft, Color = canAct ? "0.980 0.741 0.184 1" : "0.984 0.286 0.204 1" },
                 RectTransform = { AnchorMin = "0.06 0.645", AnchorMax = "0.94 0.705" }
-            }, UiPanelName);
+            }, UiInner);
 
             // Section 1: Single Flower Tribute
             container.Add(new CuiLabel
@@ -2319,28 +2331,28 @@ namespace Oxide.Plugins
                     Text = Msg(player, "UiSingleHeader", sCost, settings.SingleFlowerXp),
                     FontSize = 12,
                     Align = TextAnchor.MiddleLeft,
-                    Color = "0.94 0.86 0.70 1"
+                    Color = "0.835 0.769 0.631 1"
                 },
                 RectTransform = { AnchorMin = "0.04 0.54", AnchorMax = "0.96 0.61" }
-            }, UiPanelName);
+            }, UiInner);
 
-            AddOfferButton(container, "0.04 0.42", "0.33 0.53",
+            AddOfferButton(container, UiInner, "0.04 0.42", "0.33 0.53",
                 Msg(player, "UiBtnRose", sCost),
                 UiCmdAction + " single rose",
                 canAct && roses >= sCost,
-                "0.58 0.16 0.20 0.95");
+                "0.620 0.160 0.160 1");
 
-            AddOfferButton(container, "0.355 0.42", "0.645 0.53",
+            AddOfferButton(container, UiInner, "0.355 0.42", "0.645 0.53",
                 Msg(player, "UiBtnSunflower", sCost),
                 UiCmdAction + " single sunflower",
                 canAct && suns >= sCost,
-                "0.60 0.44 0.12 0.95");
+                "0.580 0.420 0.100 1");
 
-            AddOfferButton(container, "0.67 0.42", "0.96 0.53",
+            AddOfferButton(container, UiInner, "0.67 0.42", "0.96 0.53",
                 Msg(player, "UiBtnOrchid", sCost),
                 UiCmdAction + " single orchid",
                 canAct && orchids >= sCost,
-                "0.42 0.22 0.56 0.95");
+                "0.420 0.220 0.340 1");
 
             // Section 2: Triple Flower Tribute
             container.Add(new CuiLabel
@@ -2350,40 +2362,40 @@ namespace Oxide.Plugins
                     Text = Msg(player, "UiTripleHeader", tCost, settings.TripleFlowerXp),
                     FontSize = 12,
                     Align = TextAnchor.MiddleLeft,
-                    Color = "0.96 0.82 0.46 1"
+                    Color = "0.980 0.741 0.184 1"
                 },
                 RectTransform = { AnchorMin = "0.04 0.30", AnchorMax = "0.96 0.38" }
-            }, UiPanelName);
+            }, UiInner);
 
             bool canTriple = canAct && roses >= tCost && suns >= tCost && orchids >= tCost;
-            AddOfferButton(container, "0.04 0.17", "0.96 0.29",
+            AddOfferButton(container, UiInner, "0.04 0.17", "0.96 0.29",
                 Msg(player, "UiBtnTriple", tCost),
                 UiCmdAction + " triple",
                 canTriple,
-                "0.72 0.16 0.16 0.98");
+                "0.800 0.141 0.114 1");
 
             // Optional Pending Claim Button
             if (pending > 0)
             {
                 container.Add(new CuiButton
                 {
-                    Button = { Color = "0.18 0.48 0.26 0.96", Command = UiCmdAction + " claim" },
+                    Button = { Color = "0.259 0.302 0.102 1", Command = UiCmdAction + " claim" },
                     RectTransform = { AnchorMin = "0.04 0.04", AnchorMax = "0.96 0.13" },
-                    Text = { Text = Msg(player, "UiBtnClaim", pending), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = "0.96 0.98 0.94 1" }
-                }, UiPanelName);
+                    Text = { Text = Msg(player, "UiBtnClaim", pending), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = "0.722 0.733 0.149 1" }
+                }, UiInner);
             }
 
             CuiHelper.AddUi(player, container);
             openUiPlayers.Add(player.userID);
         }
 
-        private static void AddOfferButton(CuiElementContainer container, string min, string max, string text, string command, bool enabled, string activeColor)
+        private static void AddOfferButton(CuiElementContainer container, string parent, string min, string max, string text, string command, bool enabled, string activeColor)
         {
             container.Add(new CuiButton
             {
                 Button =
                 {
-                    Color = enabled ? activeColor : "0.20 0.18 0.19 0.78",
+                    Color = enabled ? activeColor : "0.145 0.141 0.137 0.95",
                     Command = enabled ? command : string.Empty
                 },
                 RectTransform = { AnchorMin = min, AnchorMax = max },
@@ -2392,9 +2404,9 @@ namespace Oxide.Plugins
                     Text = text,
                     FontSize = 13,
                     Align = TextAnchor.MiddleCenter,
-                    Color = enabled ? "0.98 0.96 0.90 1" : "0.52 0.50 0.50 0.9"
+                    Color = enabled ? "0.922 0.859 0.698 1" : "0.520 0.480 0.420 0.9"
                 }
-            }, UiPanelName);
+            }, parent);
         }
 
         private void CloseKioskUi(BasePlayer player)

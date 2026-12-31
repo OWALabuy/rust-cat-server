@@ -41,7 +41,7 @@ namespace Oxide.Plugins
             public string AnchorMax = "1 1";
             public string OffsetMin = "-190 -100";
             public string OffsetMax = "-30 -65";
-            public string Color = "0.18 0.45 0.26 0.95";
+            public string Color = "0.090 0.094 0.098 0.98";
             public int FontSize = 16;
         }
 
@@ -1205,24 +1205,24 @@ namespace Oxide.Plugins
         #region UI (Inventory Button & Preview Modal)
 
         private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
-        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
-        private const string UiBackdrop = "0.06 0.06 0.055 0.72";
-        private const string UiBg = "0.115 0.115 0.108 0.96";
-        private const string UiHeader = "0.082 0.082 0.077 0.98";
-        private const string UiRowA = "0.148 0.148 0.138 0.90";
-        private const string UiRowB = "0.125 0.125 0.118 0.78";
-        private const string UiWell = "0.085 0.085 0.080 0.95";
-        private const string UiLine = "0.28 0.28 0.26 0.45";
-        private const string UiGreen = "0.33 0.45 0.19 0.96";
-        private const string UiGreenBar = "0.46 0.62 0.24 1";
-        private const string UiGreenText = "0.88 0.96 0.74 1";
-        private const string UiGoldText = "0.95 0.84 0.56 1";
-        private const string UiBtn = "0.22 0.22 0.205 0.95";
-        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
-        private const string UiRedText = "0.98 0.84 0.80 1";
-        private const string UiTitle = "0.95 0.94 0.90 1";
-        private const string UiText = "0.84 0.83 0.80 1";
-        private const string UiMuted = "0.58 0.58 0.55 1";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string UiBackdrop = "0.078 0.082 0.086 0.84";
+        private const string UiBg = "0.114 0.125 0.129 0.99";
+        private const string UiHeader = "0.090 0.094 0.098 1";
+        private const string UiRowA = "0.157 0.157 0.157 1";
+        private const string UiRowB = "0.133 0.137 0.137 1";
+        private const string UiWell = "0.090 0.094 0.098 1";
+        private const string UiLine = "0.314 0.286 0.271 1";
+        private const string UiGreen = "0.259 0.302 0.102 1";
+        private const string UiGreenBar = "0.722 0.733 0.149 1";
+        private const string UiGreenText = "0.722 0.733 0.149 1";
+        private const string UiGoldText = "0.980 0.741 0.184 1";
+        private const string UiBtn = "0.196 0.188 0.184 1";
+        private const string UiRedSoft = "0.800 0.141 0.114 1";
+        private const string UiRedText = "0.922 0.859 0.698 1";
+        private const string UiTitle = "0.922 0.859 0.698 1";
+        private const string UiText = "0.835 0.769 0.631 1";
+        private const string UiMuted = "0.659 0.600 0.518 1";
 
         private void ShowPreview(BasePlayer player)
         {
@@ -1268,13 +1268,20 @@ namespace Oxide.Plugins
                 Text = { Text = string.Empty }
             }, PreviewUi);
 
-            // Centered 680x540 Native Rust Window
+            // Centered 680x540 Gruvbox Window with 1px sharp frame
+            const string Frame = PreviewUi + ".Frame";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiLine },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-341 -271", OffsetMax = "341 271" }
+            }, PreviewUi, Frame);
+
             const string Win = PreviewUi + ".Win";
             ui.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
-                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-340 -270", OffsetMax = "340 270" }
-            }, PreviewUi, Win);
+                Image = { Color = UiBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, Frame, Win);
 
             // Header bar (52px)
             AddRecycleBox(ui, Win, UiHeader, 0, 0, 680, 52);
@@ -1463,7 +1470,7 @@ namespace Oxide.Plugins
             }
 
             ButtonConfig btn = settings.InventoryButton;
-            string bgColor = !string.IsNullOrWhiteSpace(btn.Color) ? btn.Color.Trim() : "0.095 0.095 0.088 0.90";
+            string bgColor = !string.IsNullOrWhiteSpace(btn.Color) ? btn.Color.Trim() : UiHeader;
             string label = Msg("InventoryButton", player);
             string stateKey = label + "|" + bgColor;
             if (buttonViewers.TryGetValue(player.userID, out string shown) && shown == stateKey)
@@ -1474,7 +1481,7 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = bgColor, Material = BlurPanel },
+                Image = { Color = UiLine },
                 RectTransform =
                 {
                     AnchorMin = btn.AnchorMin,
@@ -1483,14 +1490,19 @@ namespace Oxide.Plugins
                     OffsetMax = btn.OffsetMax
                 }
             }, "Inventory", ButtonUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, ButtonUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, ButtonUi);
+            string btnInner = ButtonUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = bgColor },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, ButtonUi, btnInner);
+            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, btnInner);
             ui.Add(new CuiButton
             {
                 Button = { Command = "shop.recycle", Color = "0 0 0 0" },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
                 Text = { Text = label, FontSize = btn.FontSize, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
-            }, ButtonUi);
+            }, btnInner);
 
             CuiHelper.DestroyUi(player, ButtonUi);
             CuiHelper.AddUi(player, ui);

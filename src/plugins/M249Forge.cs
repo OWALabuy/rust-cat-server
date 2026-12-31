@@ -1114,22 +1114,22 @@ namespace Oxide.Plugins
 
         #region CUI Rendering
 
-        private const string BlurPanel = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
-        private const string UiBg = "0.095 0.095 0.088 0.96";
-        private const string UiHeader = "0.068 0.068 0.064 0.98";
-        private const string UiCard = "0.135 0.135 0.125 0.94";
-        private const string UiCardSel = "0.195 0.180 0.135 0.96";
-        private const string UiLine = "0.28 0.27 0.24 0.55";
-        private const string UiGoldBar = "0.86 0.67 0.28 1";
-        private const string UiGoldText = "0.95 0.84 0.56 1";
-        private const string UiBtn = "0.22 0.22 0.205 0.95";
-        private const string UiBtnGreen = "0.20 0.42 0.25 0.96";
-        private const string UiBtnMuted = "0.165 0.165 0.155 0.85";
-        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
-        private const string UiRedText = "0.98 0.72 0.68 1";
-        private const string UiGreenText = "0.68 0.94 0.72 1";
-        private const string UiTitle = "0.95 0.94 0.90 1";
-        private const string UiMuted = "0.64 0.63 0.59 1";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string UiBg = "0.114 0.125 0.129 0.99";
+        private const string UiHeader = "0.090 0.094 0.098 1";
+        private const string UiCard = "0.157 0.157 0.157 1";
+        private const string UiCardSel = "0.240 0.195 0.105 1";
+        private const string UiLine = "0.314 0.286 0.271 1";
+        private const string UiGoldBar = "0.980 0.741 0.184 1";
+        private const string UiGoldText = "0.980 0.741 0.184 1";
+        private const string UiBtn = "0.196 0.188 0.184 1";
+        private const string UiBtnGreen = "0.259 0.302 0.102 1";
+        private const string UiBtnMuted = "0.145 0.141 0.137 0.95";
+        private const string UiRedSoft = "0.800 0.141 0.114 1";
+        private const string UiRedText = "0.922 0.859 0.698 1";
+        private const string UiGreenText = "0.722 0.733 0.149 1";
+        private const string UiTitle = "0.922 0.859 0.698 1";
+        private const string UiMuted = "0.659 0.600 0.518 1";
 
         private void DrawEntryButton(BasePlayer player, string layer)
         {
@@ -1140,7 +1140,7 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.095 0.095 0.088 0.92", Material = BlurPanel },
+                Image = { Color = UiHeader },
                 RectTransform =
                 {
                     AnchorMin = techTree ? "1 1" : "0.5 0.5",
@@ -1153,6 +1153,21 @@ namespace Oxide.Plugins
             {
                 Image = { Color = UiGoldBar },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
+            }, EntryUi);
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiLine },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "3 0", OffsetMax = "0 1" }
+            }, EntryUi);
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiLine },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "3 -1", OffsetMax = "0 0" }
+            }, EntryUi);
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiLine },
+                RectTransform = { AnchorMin = "1 0", AnchorMax = "1 1", OffsetMin = "-1 0", OffsetMax = "0 0" }
             }, EntryUi);
             ui.Add(new CuiButton
             {
@@ -1201,13 +1216,16 @@ namespace Oxide.Plugins
             view.Page = Mathf.Clamp(view.Page, 0, maxPage);
 
             var ui = new CuiElementContainer();
-            // Root modal panel (680 x 430)
+            // Root modal panel (680 x 430) with Gruvbox 1px sharp frame
             ui.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
+                Image = { Color = UiBg },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-340 -215", OffsetMax = "340 215" },
                 CursorEnabled = true
             }, "Overlay", PanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, PanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "1 0" } }, PanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "1 0", AnchorMax = "1 1", OffsetMin = "-1 0", OffsetMax = "0 0" } }, PanelUi);
 
             // Header bar (54px)
             AddBox(ui, PanelUi, UiHeader, 0, 0, 680, 54);

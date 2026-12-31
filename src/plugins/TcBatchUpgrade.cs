@@ -1006,24 +1006,24 @@ namespace Oxide.Plugins
 
         #region CUI Rendering
 
-        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
-        private const string UiBg = "0.115 0.115 0.108 0.95";
-        private const string UiHeader = "0.082 0.082 0.077 0.98";
-        private const string UiCard = "0.155 0.155 0.145 0.94";
-        private const string UiWell = "0.085 0.085 0.080 0.95";
-        private const string UiLine = "0.28 0.28 0.26 0.45";
-        private const string UiGreen = "0.33 0.45 0.19 0.96";
-        private const string UiGreenText = "0.88 0.96 0.74 1";
-        private const string UiBlue = "0.18 0.31 0.41 0.96";
-        private const string UiBlueText = "0.76 0.90 0.99 1";
-        private const string UiGold = "0.34 0.27 0.14 0.96";
-        private const string UiGoldBar = "0.80 0.60 0.26 1";
-        private const string UiGoldText = "0.95 0.84 0.56 1";
-        private const string UiBtn = "0.22 0.22 0.205 0.95";
-        private const string UiBtnMuted = "0.16 0.16 0.15 0.82";
-        private const string UiTitle = "0.95 0.94 0.90 1";
-        private const string UiText = "0.84 0.83 0.80 1";
-        private const string UiMuted = "0.58 0.58 0.55 1";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string UiBg = "0.114 0.125 0.129 0.99";
+        private const string UiHeader = "0.090 0.094 0.098 1";
+        private const string UiCard = "0.157 0.157 0.157 1";
+        private const string UiWell = "0.090 0.094 0.098 1";
+        private const string UiLine = "0.314 0.286 0.271 1";
+        private const string UiGreen = "0.259 0.302 0.102 1";
+        private const string UiGreenText = "0.722 0.733 0.149 1";
+        private const string UiBlue = "0.133 0.227 0.235 1";
+        private const string UiBlueText = "0.557 0.753 0.486 1";
+        private const string UiGold = "0.290 0.220 0.090 1";
+        private const string UiGoldBar = "0.980 0.741 0.184 1";
+        private const string UiGoldText = "0.980 0.741 0.184 1";
+        private const string UiBtn = "0.196 0.188 0.184 1";
+        private const string UiBtnMuted = "0.145 0.141 0.137 0.95";
+        private const string UiTitle = "0.922 0.859 0.698 1";
+        private const string UiText = "0.835 0.769 0.631 1";
+        private const string UiMuted = "0.659 0.600 0.518 1";
 
         private void RenderPanel(BasePlayer player, PlayerUiState state)
         {
@@ -1036,11 +1036,13 @@ namespace Oxide.Plugins
             {
                 container.Add(new CuiPanel
                 {
-                    Image = { Color = "0.095 0.095 0.088 0.88", Material = BlurPanel },
+                    Image = { Color = UiHeader },
                     RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -60", OffsetMax = "194 -24" }
                 }, "Overlay", PanelName);
                 AddTcBox(container, PanelName, UiGoldBar, 0, 0, 3, 36);
-                AddTcBox(container, PanelName, UiLine, 0, 35, 176, 1);
+                AddTcBox(container, PanelName, UiLine, 3, 0, 173, 1);
+                AddTcBox(container, PanelName, UiLine, 3, 35, 173, 1);
+                AddTcBox(container, PanelName, UiLine, 175, 0, 1, 36);
                 container.Add(new CuiButton
                 {
                     Button = { Color = "0 0 0 0", Command = "tcbatchupgrade.toggle" },
@@ -1088,10 +1090,15 @@ namespace Oxide.Plugins
 
             container.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
+                Image = { Color = UiBg },
                 RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = $"18 -{22 + totalH}", OffsetMax = "394 -22" },
                 CursorEnabled = true
             }, "Overlay", PanelName);
+
+            // Gruvbox 1px sharp frame
+            AddTcBox(container, PanelName, UiLine, 0, 0, 1, totalH);
+            AddTcBox(container, PanelName, UiLine, 375, 0, 1, totalH);
+            AddTcBox(container, PanelName, UiLine, 0, totalH - 1, 376, 1);
 
             // Header bar (376x42)
             AddTcBox(container, PanelName, UiHeader, 0, 0, 376, headerH);
