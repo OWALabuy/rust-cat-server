@@ -1,0 +1,26 @@
+{
+  "Item Shortname": "water.barrel",
+  "Item Skin ID": 910261202,
+  "Max Output Flow": 64,
+  "Target Water Amount": 20000,
+  "Refill Interval Seconds": 5.0,
+  "Ignore Gravity": true,
+  "Pure Water Only": true,
+  "Pickup Settings": {
+    "Enabled": true,
+    "Require Building Privilege": true,
+    "Only Owner Or Team": true,
+    "Allow Owner Teammates": true,
+    "Damaged Cooldown Seconds": 30.0
+  },
+  "Ground Check Settings": {
+    "Check Ground Support": true,
+    "Check Interval Seconds": 5.0,
+    "Drop Item On Missing Ground": true,
+    "Destroy Effect Prefab": "assets/bundled/prefabs/fx/item_break.prefab"
+  },
+  "Damage Settings": {
+    "Allow Damage": false,
+    "Reduce Damage Percent": 50.0
+  }
+}

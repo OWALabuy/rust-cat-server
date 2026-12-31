@@ -97,3 +97,15 @@
 - **管道触发自动启停与防吐地**：进料结束后若输入格有可分解物且输出格至少有 1 格空位则自动开机，拆完自动停机；若输出格全满则暂停启动避免废料吐地，待出料传送带抽走空位后自动续开（是否要求适配器接电可在配置切换，默认免额外接电）。
 - **PVE 回收与支撑保护**：仅物主或原生队友且有领地柜权限时可用锤子敲击机身或适配器收回整机物品（满包掉落脚下）；下方地基拆除时自动掉落内容物与整机物品。
 - **配置与管理命令**：外置配置模板见 `config-templates/cat-industrial-recycler/CatIndustrialRecycler.json`；管理命令 `irecycler.give <player> [amount]`、`/irecycler.give [amount]`、`irecycler.status`。
+
+---
+
+## 5. 无限储水桶（`CatInfiniteWaterBarrel` v1.0.0）
+
+面向室内温室、内陆农场与浮空岛建筑的专属无限纯淡水设施（`/shop`「经营补给」买 `2500` / 卖 `500` 猫币，默认清包保留），零 Harmony、免接电、平底摆放不穿楼板。
+
+### 核心机制
+- **无限纯淡水与高流量**：基于 `water.barrel`（`Skin ID 910261202`），默认输出流量 `64`（最多直带 `32` 个洒水器），每 `5` 秒原地补满 `20,000 ml` 纯淡水（不触发原版输水冷却与全网重算），仅接受纯淡水并拦截盐水灌入。
+- **免水泵无视重力**：默认启用 `Ignore Gravity`（`Flags.Reserved8`），摆在一楼地面即可直接向天花板与更高楼层输水，无需额外水泵或接电。
+- **PVE 回收与保护**：完全对齐工业分解机——支持锤子敲击或长按收回（无视桶内有水限制，需物主/队友与领地柜权限）、防破坏、禁 RemoverTool 拆毁、禁分解/研究/改皮、地基消失自动掉物品不白亏；支持中/英/俄三语道具名动态刷新与 `GUIShop` Provider。
+- **配置与管理命令**：外置配置模板见 `config-templates/cat-infinite-water-barrel/CatInfiniteWaterBarrel.json`；管理命令 `iwater.give <player> [amount]`、`/iwater.give [amount]`、`iwater.status`。
