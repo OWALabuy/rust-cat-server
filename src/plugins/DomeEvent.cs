@@ -144,7 +144,7 @@ namespace Oxide.Plugins
             public bool Enabled = true;
             public string AnchorMin = "0.35 0.93";
             public string AnchorMax = "0.65 0.975";
-            public string BackgroundColor = "0.04 0.06 0.09 0.85";
+            public string BackgroundColor = "0.090 0.094 0.098 0.96";
             public int FontSize = 13;
         }
 
@@ -274,7 +274,7 @@ namespace Oxide.Plugins
             if (settings.Combat.HelicopterCrates < 1) settings.Combat.HelicopterCrates = 4;
             if (settings.Combat.RoofClearanceMetres < 5f) settings.Combat.RoofClearanceMetres = 20f;
             if (settings.Marker.UpdateIntervalSeconds < 1f) settings.Marker.UpdateIntervalSeconds = 5f;
-            if (string.IsNullOrWhiteSpace(settings.Ui.BackgroundColor)) settings.Ui.BackgroundColor = "0.04 0.06 0.09 0.85";
+            if (string.IsNullOrWhiteSpace(settings.Ui.BackgroundColor)) settings.Ui.BackgroundColor = "0.090 0.094 0.098 0.96";
         }
 
         #endregion
@@ -1907,28 +1907,30 @@ namespace Oxide.Plugins
                 uiTexts[memberId] = text;
 
                 CuiHelper.DestroyUi(p, UiName);
+                // Gruvbox After Dark event status HUD
                 var container = new CuiElementContainer();
                 container.Add(new CuiPanel
                 {
-                    Image = { Color = settings.Ui.BackgroundColor, Material = "assets/content/ui/uibackgroundblur.mat" },
+                    Image = { Color = "0.314 0.286 0.271 1" },
                     RectTransform = { AnchorMin = settings.Ui.AnchorMin, AnchorMax = settings.Ui.AnchorMax },
                     CursorEnabled = false
                 }, "Hud", UiName);
+                string body = UiName + ".Body";
                 container.Add(new CuiPanel
                 {
-                    Image = { Color = "0.80 0.60 0.26 0.95" },
+                    Image = { Color = settings.Ui.BackgroundColor },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+                }, UiName, body);
+                container.Add(new CuiPanel
+                {
+                    Image = { Color = "0.980 0.741 0.184 1" },
                     RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
-                }, UiName);
-                container.Add(new CuiPanel
-                {
-                    Image = { Color = "0.28 0.28 0.26 0.45" },
-                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" }
-                }, UiName);
+                }, body);
                 container.Add(new CuiLabel
                 {
-                    Text = { Text = text, FontSize = settings.Ui.FontSize, Align = TextAnchor.MiddleCenter, Color = "0.95 0.94 0.90 1" },
+                    Text = { Text = text, FontSize = settings.Ui.FontSize, Align = TextAnchor.MiddleCenter, Color = "0.922 0.859 0.698 1" },
                     RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "8 0", OffsetMax = "-6 0" }
-                }, UiName);
+                }, body);
                 CuiHelper.AddUi(p, container);
             }
         }

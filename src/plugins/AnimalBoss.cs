@@ -2124,34 +2124,41 @@ namespace Oxide.Plugins
             float frac = Mathf.Clamp01(trackedHp / Mathf.Max(1f, settings.MaxHealth));
             bool isCasting = castingSkill != null;
 
+            // Gruvbox After Dark boss HUD
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = isCasting ? "0.32 0.08 0.04 0.92" : "0.09 0.08 0.07 0.86" },
+                Image = { Color = isCasting ? "0.984 0.286 0.204 1" : "0.314 0.286 0.271 1" },
                 RectTransform = { AnchorMin = "0.5 1", AnchorMax = "0.5 1", OffsetMin = "-185 -78", OffsetMax = "185 -18" },
                 CursorEnabled = false
             }, "Hud", HudName);
+            string body = HudName + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = isCasting ? "0.260 0.110 0.100 0.96" : "0.090 0.094 0.098 0.96" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, HudName, body);
 
             string title = $"{BossDisplayName(player)}   {hpDisplay:N0} / {Mathf.CeilToInt(settings.MaxHealth):N0}";
             ui.Add(new CuiLabel
             {
-                Text = { Text = title, FontSize = 14, Align = TextAnchor.MiddleCenter, Color = enraged ? "1 0.55 0.25 1" : "0.98 0.86 0.45 1" },
+                Text = { Text = title, FontSize = 14, Align = TextAnchor.MiddleCenter, Color = enraged ? "0.996 0.502 0.098 1" : "0.980 0.741 0.184 1" },
                 RectTransform = { AnchorMin = "0 0.56", AnchorMax = "1 0.98" }
-            }, HudName);
+            }, body);
 
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.18 0.17 0.16 0.95" },
+                Image = { Color = "0.157 0.157 0.157 1" },
                 RectTransform = { AnchorMin = "0.04 0.34", AnchorMax = "0.96 0.54" }
-            }, HudName);
+            }, body);
             if (frac > 0.001f)
             {
                 float fillMax = 0.04f + 0.92f * frac;
                 ui.Add(new CuiPanel
                 {
-                    Image = { Color = isCasting ? "0.96 0.26 0.16 0.96" : (enraged ? "0.92 0.32 0.10 0.95" : "0.95 0.52 0.12 0.95") },
+                    Image = { Color = isCasting ? "0.984 0.286 0.204 1" : (enraged ? "0.800 0.141 0.114 1" : "0.996 0.502 0.098 1") },
                     RectTransform = { AnchorMin = "0.04 0.34", AnchorMax = $"{fillMax:F4} 0.54" }
-                }, HudName);
+                }, body);
             }
 
             string subKey = isCasting
@@ -2159,9 +2166,9 @@ namespace Oxide.Plugins
                 : (enraged ? "HudSubtitleEnrage" : "HudSubtitle");
             ui.Add(new CuiLabel
             {
-                Text = { Text = L(player, subKey), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = isCasting ? "1 0.88 0.35 1" : "0.82 0.80 0.78 0.95" },
+                Text = { Text = L(player, subKey), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = isCasting ? "0.980 0.741 0.184 1" : "0.835 0.769 0.631 1" },
                 RectTransform = { AnchorMin = "0.02 0.02", AnchorMax = "0.98 0.32" }
-            }, HudName);
+            }, body);
 
             CuiHelper.AddUi(player, ui);
         }

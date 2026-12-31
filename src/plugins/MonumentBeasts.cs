@@ -2343,9 +2343,10 @@ namespace Oxide.Plugins
             float maxHp = Mathf.Max(1f, beast.Entity.MaxHealth());
             float ratio = Mathf.Clamp01(hp / maxHp);
 
+            // Gruvbox After Dark tier colors
             string barColor = beast.Spec.Tier == "T2"
-                ? "0.88 0.36 0.30 0.92"
-                : (beast.Spec.Tier == "T1" ? "0.94 0.71 0.28 0.92" : "0.48 0.78 0.44 0.92");
+                ? "0.984 0.286 0.204 1"
+                : (beast.Spec.Tier == "T1" ? "0.980 0.741 0.184 1" : "0.722 0.733 0.149 1");
 
             string displayName = GetLocalizedName(player, beast.Spec);
             string title = string.Format(CultureInfo.InvariantCulture, "[{0}] {1}", beast.Spec.Tier, displayName);
@@ -2354,28 +2355,35 @@ namespace Oxide.Plugins
             var elements = new CuiElementContainer();
             elements.Add(new CuiPanel
             {
-                Image = { Color = "0.08 0.09 0.11 0.78" },
+                Image = { Color = "0.314 0.286 0.271 1" },
                 RectTransform = { AnchorMin = settings.Hud.AnchorMin, AnchorMax = settings.Hud.AnchorMax },
                 CursorEnabled = false
             }, "Hud", HudName);
 
-            elements.Add(new CuiLabel
+            string body = HudName + ".Body";
+            elements.Add(new CuiPanel
             {
-                Text = { Text = title, FontSize = 12, Align = TextAnchor.MiddleLeft, Color = "0.96 0.96 0.96 1" },
-                RectTransform = { AnchorMin = "0.03 0.45", AnchorMax = "0.68 0.95" }
-            }, HudName);
+                Image = { Color = "0.090 0.094 0.098 0.95" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, HudName, body);
 
             elements.Add(new CuiLabel
             {
-                Text = { Text = hpText, FontSize = 11, Align = TextAnchor.MiddleRight, Color = "0.90 0.90 0.90 0.95" },
+                Text = { Text = title, FontSize = 12, Align = TextAnchor.MiddleLeft, Color = "0.922 0.859 0.698 1" },
+                RectTransform = { AnchorMin = "0.03 0.45", AnchorMax = "0.68 0.95" }
+            }, body);
+
+            elements.Add(new CuiLabel
+            {
+                Text = { Text = hpText, FontSize = 11, Align = TextAnchor.MiddleRight, Color = "0.835 0.769 0.631 1" },
                 RectTransform = { AnchorMin = "0.68 0.45", AnchorMax = "0.97 0.95" }
-            }, HudName);
+            }, body);
 
             elements.Add(new CuiPanel
             {
-                Image = { Color = "0.18 0.20 0.24 0.90" },
+                Image = { Color = "0.157 0.157 0.157 1" },
                 RectTransform = { AnchorMin = "0.03 0.14", AnchorMax = "0.97 0.38" }
-            }, HudName, HudName + ".Bg");
+            }, body, HudName + ".Bg");
 
             if (ratio > 0.005f)
             {

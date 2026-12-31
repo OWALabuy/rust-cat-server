@@ -715,32 +715,39 @@ namespace Oxide.Plugins
             string title = GetPropLabel(player, state.ShortName);
 
             var ui = new CuiElementContainer();
-            // Sleek native-inspired compact bar above crosshair
+            // Gruvbox After Dark compact progress bar above crosshair
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.08 0.08 0.08 0.72" },
+                Image = { Color = "0.314 0.286 0.271 1" },
                 RectTransform = { AnchorMin = "0.5 0.56", AnchorMax = "0.5 0.56", OffsetMin = "-92 -15", OffsetMax = "92 15" }
             }, "Hud", HudUi);
 
+            string body = HudUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0.090 0.094 0.098 0.92" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, HudUi, body);
+
             ui.Add(new CuiLabel
             {
-                Text = { Text = $"{title}  {hpInt}/{maxInt}", FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "0.96 0.96 0.96 0.96" },
+                Text = { Text = $"{title}  {hpInt}/{maxInt}", FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "0.922 0.859 0.698 1" },
                 RectTransform = { AnchorMin = "0 0.42", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "-4 0" }
-            }, HudUi);
+            }, body);
 
             // Track
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.22 0.22 0.22 0.85" },
+                Image = { Color = "0.157 0.157 0.157 1" },
                 RectTransform = { AnchorMin = "0.04 0.14", AnchorMax = "0.96 0.38" }
-            }, HudUi, HudUi + ".Track");
+            }, body, HudUi + ".Track");
 
-            // Pure white native-style health fill
+            // Gruvbox gold progress fill
             if (ratio > 0.001f)
             {
                 ui.Add(new CuiPanel
                 {
-                    Image = { Color = "0.95 0.95 0.95 0.96" },
+                    Image = { Color = "0.980 0.741 0.184 1" },
                     RectTransform = { AnchorMin = "0 0", AnchorMax = $"{ratio:F4} 1" }
                 }, HudUi + ".Track");
             }

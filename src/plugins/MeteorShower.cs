@@ -33,20 +33,19 @@ namespace Oxide.Plugins
         private const float CrateLifetimeSeconds = 900f;
         private const string ProgressHudUi = "MeteorShower.ProgressHud";
 
-        // Warm slate glass + Ministry of Plenty gold palette (matches ZaoPills)
-        private const string HudBlurMat = "assets/content/ui/uibackgroundblur.mat";
-        private const string HudBgColor = "0.095 0.095 0.088 0.90";
-        private const string HudLineColor = "0.28 0.28 0.26 0.50";
-        private const string HudBarBgColor = "0.16 0.16 0.15 0.95";
-        private const string HudGoldColor = "0.80 0.60 0.26 1";
-        private const string HudGoldFillColor = "0.84 0.65 0.28 1";
-        private const string HudLargeAccentColor = "0.92 0.48 0.14 1";
-        private const string HudReservedFillColor = "0.94 0.34 0.20 0.88";
-        private const string HudFullAccentColor = "0.78 0.30 0.22 1";
-        private const string HudDoneAccentColor = "0.46 0.62 0.24 1";
-        private const string HudTitleColor = "0.95 0.84 0.56 1";
-        private const string HudTextColor = "0.86 0.85 0.82 1";
-        private const string HudMutedColor = "0.64 0.63 0.59 1";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string HudBgColor = "0.090 0.094 0.098 0.96";
+        private const string HudLineColor = "0.314 0.286 0.271 1";
+        private const string HudBarBgColor = "0.157 0.157 0.157 1";
+        private const string HudGoldColor = "0.980 0.741 0.184 1";
+        private const string HudGoldFillColor = "0.980 0.741 0.184 1";
+        private const string HudLargeAccentColor = "0.996 0.502 0.098 1";
+        private const string HudReservedFillColor = "0.984 0.286 0.204 0.92";
+        private const string HudFullAccentColor = "0.800 0.141 0.114 1";
+        private const string HudDoneAccentColor = "0.722 0.733 0.149 1";
+        private const string HudTitleColor = "0.980 0.741 0.184 1";
+        private const string HudTextColor = "0.922 0.859 0.698 1";
+        private const string HudMutedColor = "0.659 0.600 0.518 1";
 
         private static readonly string[] MineralKeys = { "stone", "metal", "sulfur", "hqm" };
         private static readonly int[] ValidWidths = { 10, 20, 30 };
@@ -3171,7 +3170,7 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = HudBgColor, Material = HudBlurMat, BlocksRaycast = false },
+                Image = { Color = HudLineColor, BlocksRaycast = false },
                 RectTransform =
                 {
                     AnchorMin = settings.Notifications.HudAnchorMin,
@@ -3183,37 +3182,32 @@ namespace Oxide.Plugins
                 KeyboardEnabled = false
             }, "Hud", ProgressHudUi);
 
-            // Left accent bar & top/bottom hairline borders
+            string body = ProgressHudUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = HudBgColor, BlocksRaycast = false },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, ProgressHudUi, body);
+
+            // Left accent bar
             ui.Add(new CuiPanel
             {
                 Image = { Color = accentColor, BlocksRaycast = false },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
-            }, ProgressHudUi);
-
-            ui.Add(new CuiPanel
-            {
-                Image = { Color = HudLineColor, BlocksRaycast = false },
-                RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "3 -1", OffsetMax = "0 0" }
-            }, ProgressHudUi);
-
-            ui.Add(new CuiPanel
-            {
-                Image = { Color = HudLineColor, BlocksRaycast = false },
-                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "3 0", OffsetMax = "0 1" }
-            }, ProgressHudUi);
+            }, body);
 
             // Top row: mineral title (left) + status badge (right)
             ui.Add(new CuiLabel
             {
                 Text = { Text = headerText, Align = TextAnchor.MiddleLeft, FontSize = 12, Color = HudTitleColor },
                 RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "12 -24", OffsetMax = "-105 -4" }
-            }, ProgressHudUi);
+            }, body);
 
             ui.Add(new CuiLabel
             {
                 Text = { Text = rightStateText, Align = TextAnchor.MiddleRight, FontSize = 11, Color = quotaFull ? HudReservedFillColor : (completed ? HudDoneAccentColor : HudTextColor) },
                 RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-105 -24", OffsetMax = "-12 -4" }
-            }, ProgressHudUi);
+            }, body);
 
             // Middle progress track: available segment + reserved C4 segment
             string barBgName = ProgressHudUi + ".Bar";
@@ -3221,7 +3215,7 @@ namespace Oxide.Plugins
             {
                 Image = { Color = HudBarBgColor, BlocksRaycast = false },
                 RectTransform = { AnchorMin = "0 0.5", AnchorMax = "1 0.5", OffsetMin = "12 -4", OffsetMax = "-12 4" }
-            }, ProgressHudUi, barBgName);
+            }, body, barBgName);
 
             if (availFrac > 0.001f)
             {
@@ -3250,7 +3244,7 @@ namespace Oxide.Plugins
             {
                 Text = { Text = leftFooterText, Align = TextAnchor.MiddleLeft, FontSize = 11, Color = HudMutedColor },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "12 4", OffsetMax = "-145 23" }
-            }, ProgressHudUi);
+            }, body);
 
             if (!string.IsNullOrEmpty(rightFooterText))
             {
@@ -3258,7 +3252,7 @@ namespace Oxide.Plugins
                 {
                     Text = { Text = rightFooterText, Align = TextAnchor.MiddleRight, FontSize = 11, Color = HudTextColor },
                     RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-150 4", OffsetMax = "-12 23" }
-                }, ProgressHudUi);
+                }, body);
             }
 
             CuiHelper.AddUi(player, ui);
