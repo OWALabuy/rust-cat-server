@@ -1052,7 +1052,7 @@ namespace Carbon.Plugins
         {
             var list = new List<SitePreset>();
 
-            // 1. sky_rock_island (35x40m): 2x2 intact helipads + 5 inverted sealed rocks + 4 angled underside windmills + 4 orange beacons
+            // 1. sky_rock_island (36x38m): 5 inverted sealed rocks (pure natural rock plateau) + 4 angled underside windmills + 4 rim beacons
             var p1 = new SitePreset
             {
                 Id = "sky_rock_island",
@@ -1062,23 +1062,19 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 1
             };
-            p1.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, -8.30f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, -8.30f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 8.30f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 8.30f, 0f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, -8.5f, 180f, 0f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, -8.5f, 180f, 90f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, 8.5f, 180f, 270f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, 8.5f, 180f, 180f, 0f));
-            p1.Parts.Add(MakePart(PrefabRockA, 0f, -5.2f, 0f, 180f, 45f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, -13.5f, -3.2f, -15.0f, 145f, 225f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, 13.5f, -3.2f, -15.0f, 145f, 135f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, -13.5f, -3.2f, 15.0f, 145f, 315f, 0f));
-            p1.Parts.Add(MakePart(PrefabWindmill, 13.5f, -3.2f, 15.0f, 145f, 45f, 0f));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -2.8f, -17.2f, 180f, 0f, 0f, poweredLight: true));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -2.8f, -17.2f, 180f, 0f, 0f, poweredLight: true));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -2.8f, 17.2f, 180f, 0f, 0f, poweredLight: true));
-            p1.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -2.8f, 17.2f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabRockA, -8.0f, -1.8f, -8.5f, 180f, 0f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 8.0f, -1.8f, -8.5f, 180f, 90f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, -8.0f, -1.8f, 8.5f, 180f, 270f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 8.0f, -1.8f, 8.5f, 180f, 180f, 0f));
+            p1.Parts.Add(MakePart(PrefabRockA, 0f, -4.4f, 0f, 180f, 45f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, -13.5f, -2.4f, -15.0f, 145f, 225f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, 13.5f, -2.4f, -15.0f, 145f, 135f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, -13.5f, -2.4f, 15.0f, 145f, 315f, 0f));
+            p1.Parts.Add(MakePart(PrefabWindmill, 13.5f, -2.4f, 15.0f, 145f, 45f, 0f));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, -15.0f, -3.55f, -16.0f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, 15.0f, -3.05f, -18.0f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, -15.0f, -3.05f, 18.0f, 180f, 0f, 0f, poweredLight: true));
+            p1.Parts.Add(MakePart(PrefabSirenOrange, 15.0f, -3.55f, 16.0f, 180f, 0f, 0f, poweredLight: true));
             list.Add(p1);
 
             // 2. sky_airship (35x20m): 2x1 intact helipads + 3 frozen balloons + 4 underside turbines + 2 searchlights + 4 beacons
@@ -1137,7 +1133,7 @@ namespace Carbon.Plugins
             p3.Parts.Add(MakePart(PrefabSirenBlue, 0f, -2.5f, 17.2f, 180f, 0f, 0f, poweredLight: true));
             list.Add(p3);
 
-            // 4. sky_rock_mini (18x20m): Compact solo floating rock island + 2 underside thrusters
+            // 4. sky_rock_mini (22x20m): Compact solo floating rock island (pure natural rock plateau) + 2 underside thrusters
             var p4 = new SitePreset
             {
                 Id = "sky_rock_mini",
@@ -1147,16 +1143,15 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 4
             };
-            p4.Parts.Add(MakePart(PrefabHelipad, 0f, 0f, 0f, 0f, 0f, 0f));
-            p4.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, -1.5f, 180f, 0f, 0f));
-            p4.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, 1.5f, 180f, 180f, 0f));
-            p4.Parts.Add(MakePart(PrefabWindmill, -8.2f, -3.0f, 0f, 145f, 270f, 0f));
-            p4.Parts.Add(MakePart(PrefabWindmill, 8.2f, -3.0f, 0f, 145f, 90f, 0f));
-            p4.Parts.Add(MakePart(PrefabSirenOrange, -8.2f, -2.6f, -9.2f, 180f, 0f, 0f, poweredLight: true));
-            p4.Parts.Add(MakePart(PrefabSirenOrange, 8.2f, -2.6f, 9.2f, 180f, 0f, 0f, poweredLight: true));
+            p4.Parts.Add(MakePart(PrefabRockA, 0f, -1.8f, -1.5f, 180f, 0f, 0f));
+            p4.Parts.Add(MakePart(PrefabRockA, 0f, -1.8f, 1.5f, 180f, 180f, 0f));
+            p4.Parts.Add(MakePart(PrefabWindmill, -8.2f, -2.2f, 0f, 145f, 270f, 0f));
+            p4.Parts.Add(MakePart(PrefabWindmill, 8.2f, -2.2f, 0f, 145f, 90f, 0f));
+            p4.Parts.Add(MakePart(PrefabSirenOrange, -10.0f, -2.05f, -7.0f, 180f, 0f, 0f, poweredLight: true));
+            p4.Parts.Add(MakePart(PrefabSirenOrange, 10.0f, -2.05f, 7.0f, 180f, 0f, 0f, poweredLight: true));
             list.Add(p4);
 
-            // 5. sea_island (35x40m): 2x2 raised ocean plateau + 4 submerged rock reefs + 4 beacons
+            // 5. sea_island (36x38m): Pure natural rock ocean island + 4 coastal rim beacons
             var p5 = new SitePreset
             {
                 Id = "sea_island",
@@ -1166,18 +1161,14 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 5
             };
-            p5.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, -8.30f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, -8.30f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabHelipad, -7.55f, 0f, 8.30f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabHelipad, 7.55f, 0f, 8.30f, 0f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, -8.5f, 180f, 0f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, -8.5f, 180f, 90f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, -8.0f, -2.6f, 8.5f, 180f, 270f, 0f));
-            p5.Parts.Add(MakePart(PrefabRockA, 8.0f, -2.6f, 8.5f, 180f, 180f, 0f));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -1.8f, -17.2f, 0f, 0f, 0f, poweredLight: true));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -1.8f, -17.2f, 0f, 0f, 0f, poweredLight: true));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, -15.4f, -1.8f, 17.2f, 0f, 0f, 0f, poweredLight: true));
-            p5.Parts.Add(MakePart(PrefabSirenOrange, 15.4f, -1.8f, 17.2f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabRockA, -8.0f, -1.8f, -8.5f, 180f, 0f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, 8.0f, -1.8f, -8.5f, 180f, 90f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, -8.0f, -1.8f, 8.5f, 180f, 270f, 0f));
+            p5.Parts.Add(MakePart(PrefabRockA, 8.0f, -1.8f, 8.5f, 180f, 180f, 0f));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, -15.0f, -0.83f, -16.0f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, 15.0f, 0.09f, -18.0f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, -15.0f, 0.09f, 18.0f, 0f, 0f, 0f, poweredLight: true));
+            p5.Parts.Add(MakePart(PrefabSirenOrange, 15.0f, -0.83f, 16.0f, 0f, 0f, 0f, poweredLight: true));
             list.Add(p5);
 
             // 6. sea_turbine_rig (35x20m): Offshore wind platform + flanking reefs + 2 outer windmills + corner lighthouse beacon
@@ -1203,7 +1194,7 @@ namespace Carbon.Plugins
             p6.Parts.Add(MakePart(PrefabSearchLight, 14.6f, -2.4f, -9.0f, 180f, 180f, 0f, poweredLight: true));
             list.Add(p6);
 
-            // 7. sea_mini_atoll (18x20m): Compact solo ocean reef island
+            // 7. sea_mini_atoll (22x20m): Compact solo natural ocean reef island + 2 coastal rim beacons
             var p7 = new SitePreset
             {
                 Id = "sea_mini_atoll",
@@ -1213,11 +1204,10 @@ namespace Carbon.Plugins
                 DefaultAltitudeOffset = 0f,
                 BeaconSkinId = _config.BeaconSkinBase + 7
             };
-            p7.Parts.Add(MakePart(PrefabHelipad, 0f, 0f, 0f, 0f, 0f, 0f));
-            p7.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, -1.0f, 180f, 0f, 0f));
-            p7.Parts.Add(MakePart(PrefabRockA, 0f, -2.6f, 1.0f, 180f, 180f, 0f));
-            p7.Parts.Add(MakePart(PrefabSirenOrange, -8.2f, -1.8f, -9.2f, 0f, 0f, 0f, poweredLight: true));
-            p7.Parts.Add(MakePart(PrefabSirenOrange, 8.2f, -1.8f, -9.2f, 0f, 0f, 0f, poweredLight: true));
+            p7.Parts.Add(MakePart(PrefabRockA, 0f, -1.8f, -1.0f, 180f, 0f, 0f));
+            p7.Parts.Add(MakePart(PrefabRockA, 0f, -1.8f, 1.0f, 180f, 180f, 0f));
+            p7.Parts.Add(MakePart(PrefabSirenOrange, -10.0f, 0.02f, -7.0f, 0f, 0f, 0f, poweredLight: true));
+            p7.Parts.Add(MakePart(PrefabSirenOrange, 10.0f, 0.02f, 7.0f, 0f, 0f, 0f, poweredLight: true));
             list.Add(p7);
 
             // 8. ground_rock_bunker (35x20m): Flat cavern floor + interlocking natural rock mountain cavern (zero scientists!)

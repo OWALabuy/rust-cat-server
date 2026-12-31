@@ -53,9 +53,9 @@
             "Ru": "Размеры S и M (5×6 и 10×6)"
           },
           "Body": {
-            "Zh": "• 独狼海上礁台 (5×6) — 15,000：单停机坪甲板 + 水下礁石底座 + 航标灯。\n• 独狼精致浮空岛 (5×6) — 20,000：单停机坪 + 倒扣尖岩 + 底部双风车。\n• 巨岩掩体地堡 (10×6) — 30,000：陆地天然巨岩山洞，无科学家。\n• 海上风电钻井台 (10×6) — 38,000：防浪甲板 + 双风车 + 灯塔。\n• 天空航母飞艇 (10×6) — 45,000：2×1 甲板 + 3 颗固定热气球（约 4 层高净空）+ 底部四涡轮。",
-            "En": "• Solo Ocean Reef Atoll (5×6) — 15,000: single deck + reef base + beacon lights.\n• Solo Floating Rock Isle (5×6) — 20,000: single sky deck + rock base + 2 windmills.\n• Giant Rock Cavern Bunker (10×6) — 30,000: natural rock cavern on land (no scientists).\n• Offshore Wind Platform (10×6) — 38,000: raised sea deck + 2 windmills + lighthouse.\n• Sky Carrier Airship (10×6) — 45,000: 2×1 deck + 3 locked balloons (13.5m headroom) + 4 underside turbines.",
-            "Ru": "• Малый морской атолл (5×6) — 15 000: площадка на рифе с маяками.\n• Малый парящий остров (5×6) — 20 000: небесная площадка + 2 ветряка.\n• Скальный бункер (10×6) — 30 000: природная пещера в скалах (без учёных).\n• Морская платформа (10×6) — 38 000: морская палуба + 2 ветряка + маяк.\n• Небесный дирижабль (10×6) — 45 000: палуба 2×1 + 3 шара (13.5 м высоты) + 4 турбины."
+            "Zh": "• 独狼海上礁台 (5×6) — 15,000：纯自然海礁岩顶（无停机坪）+ 岸缘航标灯。\n• 独狼精致浮空岛 (5×6) — 20,000：纯自然浮石岩顶（无停机坪）+ 底部双风车 + 航标灯。\n• 巨岩掩体地堡 (10×6) — 30,000：陆地天然巨岩山洞，无科学家。\n• 海上风电钻井台 (10×6) — 38,000：防浪铁甲板 + 双风车 + 灯塔。\n• 天空航母飞艇 (10×6) — 45,000：2×1 铁甲板 + 3 颗固定热气球（约 4 层高净空）+ 底部四涡轮。",
+            "En": "• Solo Ocean Reef Atoll (5×6) — 15,000: natural flat-top rock reef (no helipad) + coastal beacons.\n• Solo Floating Rock Isle (5×6) — 20,000: natural floating rock plateau (no helipad) + 2 windmills.\n• Giant Rock Cavern Bunker (10×6) — 30,000: natural rock cavern on land (no scientists).\n• Offshore Wind Platform (10×6) — 38,000: raised steel sea deck + 2 windmills + lighthouse.\n• Sky Carrier Airship (10×6) — 45,000: 2×1 deck + 3 locked balloons (13.5m headroom) + 4 underside turbines.",
+            "Ru": "• Малый морской атолл (5×6) — 15 000: природная скальная площадка (без вертолётной плиты) с маяками.\n• Малый парящий остров (5×6) — 20 000: природная парящая скала + 2 ветряка.\n• Скальный бункер (10×6) — 30 000: природная пещера в скалах (без учёных).\n• Морская платформа (10×6) — 38 000: стальная палуба + 2 ветряка + маяк.\n• Небесный дирижабль (10×6) — 45 000: палуба 2×1 + 3 шара (13.5 м высоты) + 4 турбины."
           }
         },
         {
@@ -65,9 +65,9 @@
             "Ru": "Крупные участки L (10×11)"
           },
           "Body": {
-            "Zh": "• 拔地高台平层 (10×11) — 55,000：抬高 7.5m 的 2×2 悬崖平层，适合在山地直接铺大平地。\n• 海上超级浮岛 (10×11) — 65,000：2×2 防浪海岛 + 水下礁座 + 四角航标灯。\n• 巨型浮空岩台空岛 (10×11) — 80,000：2×2 浮空甲板 + 5 块封底巨岩 + 4 台斜挂风车。\n• 浮空涡轮堡垒 (10×11) — 100,000：2×2 甲板 + 4 台垂直涡轮 + 倒挂灯塔核心 + 4 盏探照灯。",
-            "En": "• Elevated Highland Mesa (10×11) — 55,000: +7.5m flat 2×2 cliff plateau for uneven terrain.\n• Super Floating Sea Island (10×11) — 65,000: raised 2×2 ocean island + underwater rock reefs.\n• Giant Floating Rock Island (10×11) — 80,000: 2×2 sky deck + 5 sealed rocks + 4 angled windmills.\n• Floating Turbine Citadel (10×11) — 100,000: 2×2 deck + 4 vertical turbines + inverted lighthouse core + 4 searchlights.",
-            "Ru": "• Высокогорное плато (10×11) — 55 000: ровное плато 2×2 на высоте +7.5 м.\n• Супер-остров на воде (10×11) — 65 000: морская площадка 2×2 на рифах.\n• Гигантский парящий остров (10×11) — 80 000: небесная площадка 2×2 + 5 скал + 4 ветряка.\n• Парящая турбинная цитадель (10×11) — 100 000: палуба 2×2, 4 турбины, перевёрнутый маяк и прожекторы."
+            "Zh": "• 拔地高台平层 (10×11) — 55,000：抬高 7.5m 的 2×2 悬崖平层，适合在山地直接铺大平地。\n• 海上超级浮岛 (10×11) — 65,000：4 块自然巨岩海岛平顶（无停机坪）+ 四角岸缘航标灯。\n• 巨型浮空岩台空岛 (10×11) — 80,000：5 块浮空巨岩自然平顶（无停机坪）+ 4 台斜挂风车。\n• 浮空涡轮堡垒 (10×11) — 100,000：2×2 铁甲板 + 4 台垂直涡轮 + 倒挂灯塔核心 + 4 盏探照灯。",
+            "En": "• Elevated Highland Mesa (10×11) — 55,000: +7.5m flat 2×2 cliff plateau for uneven terrain.\n• Super Floating Sea Island (10×11) — 65,000: 4-rock natural flat-top ocean island (no helipad) + corner beacons.\n• Giant Floating Rock Island (10×11) — 80,000: 5-rock natural floating mesa (no helipad) + 4 angled windmills.\n• Floating Turbine Citadel (10×11) — 100,000: 2×2 steel deck + 4 vertical turbines + inverted lighthouse core + 4 searchlights.",
+            "Ru": "• Высокогорное плато (10×11) — 55 000: ровное плато 2×2 на высоте +7.5 м.\n• Супер-остров на воде (10×11) — 65 000: природный скальный остров из 4 скал (без вертолётных плит) и маяки.\n• Гигантский парящий остров (10×11) — 80 000: природная парящая скала из 5 блоков + 4 ветряка.\n• Парящая турбинная цитадель (10×11) — 100 000: палуба 2×2, 4 турбины, перевёрнутый маяк и прожекторы."
           }
         }
       ],
