@@ -1668,7 +1668,6 @@ namespace Oxide.Plugins
         #region CUI Rendering
 
         private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
-        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
 
         // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
         private const string UiBackdrop = "0.078 0.082 0.086 0.84";
