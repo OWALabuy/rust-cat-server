@@ -4971,28 +4971,28 @@ namespace Oxide.Plugins
             }, parent, name);
         }
 
-        private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
-        private const string UiBg = "0.115 0.115 0.108 0.96";
-        private const string UiHeader = "0.082 0.082 0.077 0.98";
-        private const string UiCard = "0.155 0.155 0.145 0.94";
-        private const string UiRowA = "0.148 0.148 0.138 0.90";
-        private const string UiRowB = "0.125 0.125 0.118 0.78";
-        private const string UiSlot = "0.095 0.095 0.088 0.95";
-        private const string UiWell = "0.085 0.085 0.080 0.95";
-        private const string UiLine = "0.28 0.28 0.26 0.45";
-        private const string UiGreen = "0.33 0.45 0.19 0.96";
-        private const string UiGreenBar = "0.46 0.62 0.24 1";
-        private const string UiGreenText = "0.88 0.96 0.74 1";
-        private const string UiGold = "0.34 0.27 0.14 0.96";
-        private const string UiGoldBar = "0.80 0.60 0.26 1";
-        private const string UiGoldText = "0.95 0.84 0.56 1";
-        private const string UiBtn = "0.22 0.22 0.205 0.95";
-        private const string UiRed = "0.52 0.19 0.14 0.95";
-        private const string UiRedSoft = "0.33 0.15 0.13 0.94";
-        private const string UiRedText = "0.98 0.84 0.80 1";
-        private const string UiTitle = "0.95 0.94 0.90 1";
-        private const string UiText = "0.84 0.83 0.80 1";
-        private const string UiMuted = "0.58 0.58 0.55 1";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string UiBg = "0.114 0.125 0.129 0.99";
+        private const string UiHeader = "0.090 0.094 0.098 1";
+        private const string UiCard = "0.157 0.157 0.157 1";
+        private const string UiRowA = "0.157 0.157 0.157 1";
+        private const string UiRowB = "0.133 0.137 0.137 1";
+        private const string UiSlot = "0.090 0.094 0.098 1";
+        private const string UiWell = "0.090 0.094 0.098 1";
+        private const string UiLine = "0.314 0.286 0.271 1";
+        private const string UiGreen = "0.259 0.302 0.102 1";
+        private const string UiGreenBar = "0.722 0.733 0.149 1";
+        private const string UiGreenText = "0.722 0.733 0.149 1";
+        private const string UiGold = "0.290 0.220 0.090 1";
+        private const string UiGoldBar = "0.980 0.741 0.184 1";
+        private const string UiGoldText = "0.980 0.741 0.184 1";
+        private const string UiBtn = "0.196 0.188 0.184 1";
+        private const string UiRed = "0.800 0.141 0.114 1";
+        private const string UiRedSoft = "0.260 0.110 0.100 1";
+        private const string UiRedText = "0.984 0.286 0.204 1";
+        private const string UiTitle = "0.922 0.859 0.698 1";
+        private const string UiText = "0.835 0.769 0.631 1";
+        private const string UiMuted = "0.659 0.600 0.518 1";
 
         private void AddEffectInventoryButton(BasePlayer player)
         {
@@ -5001,17 +5001,22 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.095 0.095 0.088 0.90", Material = BlurPanel },
+                Image = { Color = UiLine },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "255 -360", OffsetMax = "340 -326" }
             }, "Inventory", BuffButtonUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, BuffButtonUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, BuffButtonUi);
+            string body = BuffButtonUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiHeader },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, BuffButtonUi, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, body);
             ui.Add(new CuiButton
             {
                 Button = { Command = "zao.buff.open", Color = "0 0 0 0" },
                 Text = { Text = L(player, "ui.buff_btn"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = UiGreenText },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" }
-            }, BuffButtonUi);
+            }, body);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -5111,19 +5116,25 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
+                Image = { Color = UiLine },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-300 -245", OffsetMax = "300 245" },
                 CursorEnabled = false
             }, "Inventory", BuffPanelUi);
+            string body = BuffPanelUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, BuffPanelUi, body);
 
             // Header bar (50px)
-            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -50", OffsetMax = "0 0" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -50", OffsetMax = "0 0" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, body);
 
-            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.buff_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-200 -6" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = UiBtn }, Text = { Text = L(player, "ui.book_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-162 -39", OffsetMax = "-54 -11" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.buff_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-200 -6" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = UiBtn }, Text = { Text = L(player, "ui.book_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-162 -39", OffsetMax = "-54 -11" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, body);
 
             const int rowHeight = 92;
             int totalRows = ordered.Count + (hrMode > 0 ? 1 : 0);
@@ -5132,7 +5143,7 @@ namespace Oxide.Plugins
             ui.Add(new CuiElement
             {
                 Name = scrollName,
-                Parent = BuffPanelUi,
+                Parent = body,
                 Components =
                 {
                     new CuiImageComponent { Color = UiWell },
@@ -5144,14 +5155,14 @@ namespace Oxide.Plugins
                         Elasticity = 0f, Inertia = true, DecelerationRate = 0.15f, ScrollSensitivity = 24f,
                         VerticalNormalizedPosition = 1f,
                         ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + contentHeight, OffsetMax = "-10 0", Pivot = "0.5 1" },
-                        VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.46 0.62 0.24 0.85", HighlightColor = "0.56 0.72 0.34 1", PressedColor = "0.33 0.45 0.19 1", TrackColor = "0.06 0.06 0.06 0.8" }
+                        VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.722 0.733 0.149 0.85", HighlightColor = "0.722 0.733 0.149 1", PressedColor = "0.596 0.592 0.102 1", TrackColor = "0.090 0.094 0.098 1" }
                     }
                 }
             });
 
             if (totalRows == 0)
             {
-                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.no_buffs"), FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.1 0.3", AnchorMax = "0.9 0.75" } }, BuffPanelUi);
+                ui.Add(new CuiLabel { Text = { Text = L(player, "ui.no_buffs"), FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.1 0.3", AnchorMax = "0.9 0.75" } }, body);
             }
 
             int startIndex = 0;
@@ -5202,9 +5213,9 @@ namespace Oxide.Plugins
             }
 
             // Footer bar
-            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 30" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 30", OffsetMax = "0 31" } }, BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.footer_short"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.04 0", AnchorMax = "0.96 0", OffsetMin = "0 3", OffsetMax = "0 27" } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 30" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 30", OffsetMax = "0 31" } }, body);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.footer_short"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.04 0", AnchorMax = "0.96 0", OffsetMin = "0 3", OffsetMax = "0 27" } }, body);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -5214,16 +5225,22 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
+                Image = { Color = UiLine },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-265 -110", OffsetMax = "265 110" },
                 CursorEnabled = false
             }, "Inventory", BuffConfirmUi);
-            ui.Add(new CuiPanel { Image = { Color = UiRed }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -3", OffsetMax = "0 0" } }, BuffConfirmUi);
+            string body = BuffConfirmUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, BuffConfirmUi, body);
+            ui.Add(new CuiPanel { Image = { Color = UiRed }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, body);
             var values = BuildEffectTemplateValues(player, active);
-            ui.Add(new CuiLabel { Text = { Text = Msg(player, prof.CancelTitleKey, values), FontSize = 18, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.04 0.74", AnchorMax = "0.96 0.94" } }, BuffConfirmUi);
-            ui.Add(new CuiLabel { Text = { Text = Msg(player, prof.CancelBodyKey, values), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.06 0.28", AnchorMax = "0.94 0.72" } }, BuffConfirmUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.confirm " + active.InstanceId, Color = UiRed }, Text = { Text = L(player, "ui.confirm_end"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "0.14 0.08", AnchorMax = "0.47 0.25" } }, BuffConfirmUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.dismiss", Color = UiGreen }, Text = { Text = L(player, "ui.keep_effect"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiGreenText }, RectTransform = { AnchorMin = "0.53 0.08", AnchorMax = "0.86 0.25" } }, BuffConfirmUi);
+            ui.Add(new CuiLabel { Text = { Text = Msg(player, prof.CancelTitleKey, values), FontSize = 18, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.04 0.74", AnchorMax = "0.96 0.94" } }, body);
+            ui.Add(new CuiLabel { Text = { Text = Msg(player, prof.CancelBodyKey, values), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.06 0.28", AnchorMax = "0.94 0.72" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.confirm " + active.InstanceId, Color = UiRed }, Text = { Text = L(player, "ui.confirm_end"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiTitle }, RectTransform = { AnchorMin = "0.14 0.08", AnchorMax = "0.47 0.25" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.dismiss", Color = UiGreen }, Text = { Text = L(player, "ui.keep_effect"), FontSize = 14, Align = TextAnchor.MiddleCenter, Color = UiGreenText }, RectTransform = { AnchorMin = "0.53 0.08", AnchorMax = "0.86 0.25" } }, body);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -5244,21 +5261,27 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
+                Image = { Color = UiLine },
                 RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -265", OffsetMax = "330 265" },
                 CursorEnabled = false
             }, "Inventory", BuffPanelUi);
+            string body = BuffPanelUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, BuffPanelUi, body);
 
             // Header bar (50px)
-            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -50", OffsetMax = "0 0" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -50", OffsetMax = "0 0" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, body);
 
-            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.book_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-392 -6" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists crops", Color = UiBtn }, Text = { Text = L(player, "ui.crops_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-386 -39", OffsetMax = "-282 -11" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = UiBtn }, Text = { Text = L(player, "ui.lists_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-274 -39", OffsetMax = "-164 -11" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.open", Color = UiBtn }, Text = { Text = L(player, "ui.active_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-156 -39", OffsetMax = "-54 -11" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, "ui.book_title"), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-392 -6" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists crops", Color = UiBtn }, Text = { Text = L(player, "ui.crops_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-386 -39", OffsetMax = "-282 -11" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = UiBtn }, Text = { Text = L(player, "ui.lists_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-274 -39", OffsetMax = "-164 -11" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.open", Color = UiBtn }, Text = { Text = L(player, "ui.active_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-156 -39", OffsetMax = "-54 -11" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, body);
 
             for (int i = 0; i < Math.Min(perPage, variants.Count - page * perPage); i++)
             {
@@ -5270,7 +5293,7 @@ namespace Oxide.Plugins
                 {
                     Image = { Color = UiCard },
                     RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = $"18 -{y + 184}", OffsetMax = $"-18 -{y}" }
-                }, BuffPanelUi, rowName);
+                }, body, rowName);
                 ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, rowName);
                 ui.Add(new CuiPanel { Image = { Color = UiSlot }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "14 -58", OffsetMax = "62 -10" } }, rowName);
                 AddItemIcon(ui, rowName, def, new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -54", OffsetMax = "58 -14" });
@@ -5280,18 +5303,18 @@ namespace Oxide.Plugins
             }
 
             // Footer & pager
-            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 72" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 72", OffsetMax = "0 73" } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 72" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 72", OffsetMax = "0 73" } }, body);
             ui.Add(new CuiLabel
             {
                 Text = { Text = L(player, "ui.footer_full"), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted },
                 RectTransform = { AnchorMin = "0.02 0", AnchorMax = "0.98 0", OffsetMin = "0 39", OffsetMax = "0 71" }
-            }, BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = $"{page + 1} / {maxPage + 1}", FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.25 0", AnchorMax = "0.75 0", OffsetMin = "0 10", OffsetMax = "0 38" } }, BuffPanelUi);
+            }, body);
+            ui.Add(new CuiLabel { Text = { Text = $"{page + 1} / {maxPage + 1}", FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0.25 0", AnchorMax = "0.75 0", OffsetMin = "0 10", OffsetMax = "0 38" } }, body);
             if (page > 0)
-                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page - 1), Color = UiBtn }, Text = { Text = L(player, "ui.prev"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 0", OffsetMin = "18 10", OffsetMax = "118 38" } }, BuffPanelUi);
+                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page - 1), Color = UiBtn }, Text = { Text = L(player, "ui.prev"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 0", OffsetMin = "18 10", OffsetMax = "118 38" } }, body);
             if (page < maxPage)
-                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page + 1), Color = UiBtn }, Text = { Text = L(player, "ui.next"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-118 10", OffsetMax = "-18 38" } }, BuffPanelUi);
+                ui.Add(new CuiButton { Button = { Command = "zao.buff.book " + (page + 1), Color = UiBtn }, Text = { Text = L(player, "ui.next"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-118 10", OffsetMax = "-18 38" } }, body);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -5346,10 +5369,10 @@ namespace Oxide.Plugins
             string label = L(player, "ui.grade_" + g);
             switch (g)
             {
-                case 4: return $"<color=#F2C94C>{label}</color>";
-                case 3: return $"<color=#6EC1FF>{label}</color>";
-                case 2: return $"<color=#8CD97A>{label}</color>";
-                default: return $"<color=#B8C0B8>{label}</color>";
+                case 4: return $"<color=#fabd2f>{label}</color>";
+                case 3: return $"<color=#83a598>{label}</color>";
+                case 2: return $"<color=#b8bb26>{label}</color>";
+                default: return $"<color=#a89984>{label}</color>";
             }
         }
 
@@ -5361,22 +5384,24 @@ namespace Oxide.Plugins
 
             CuiHelper.DestroyUi(player, BuffPanelUi);
             var ui = new CuiElementContainer();
-            ui.Add(new CuiPanel { Image = { Color = UiBg, Material = BlurPanel }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -265", OffsetMax = "330 265" } }, "Inventory", BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -50", OffsetMax = "0 0" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-330 -265", OffsetMax = "330 265" } }, "Inventory", BuffPanelUi);
+            string body = BuffPanelUi + ".Body";
+            ui.Add(new CuiPanel { Image = { Color = UiBg }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" } }, BuffPanelUi, body);
+            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -50", OffsetMax = "0 0" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -51", OffsetMax = "0 -50" } }, body);
 
             string titleKey = showCrops ? "ui.list_crops_title" : (showTargets ? "ui.list_targets_title" : "ui.list_gear_title");
-            ui.Add(new CuiLabel { Text = { Text = L(player, titleKey), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-180 -6" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = UiBtn }, Text = { Text = L(player, "ui.book_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-162 -39", OffsetMax = "-54 -11" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, BuffPanelUi);
+            ui.Add(new CuiLabel { Text = { Text = L(player, titleKey), FontSize = 18, Align = TextAnchor.MiddleLeft, Color = UiTitle }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -44", OffsetMax = "-180 -6" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.book 0", Color = UiBtn }, Text = { Text = L(player, "ui.book_btn"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-162 -39", OffsetMax = "-54 -11" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.close", Color = UiRedSoft }, Text = { Text = "×", FontSize = 16, Align = TextAnchor.MiddleCenter, Color = UiRedText }, RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = "-46 -39", OffsetMax = "-14 -11" } }, body);
 
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = showGear ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_gear"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showGear ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -92", OffsetMax = "172 -60" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists targets", Color = showTargets ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_targets"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showTargets ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "180 -92", OffsetMax = "334 -60" } }, BuffPanelUi);
-            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists crops", Color = showCrops ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_crops"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showCrops ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "342 -92", OffsetMax = "496 -60" } }, BuffPanelUi);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists equipment", Color = showGear ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_gear"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showGear ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "18 -92", OffsetMax = "172 -60" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists targets", Color = showTargets ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_targets"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showTargets ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "180 -92", OffsetMax = "334 -60" } }, body);
+            ui.Add(new CuiButton { Button = { Command = "zao.buff.lists crops", Color = showCrops ? UiGold : UiCard }, Text = { Text = L(player, "ui.tab_crops"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = showCrops ? UiGoldText : UiText }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = "342 -92", OffsetMax = "496 -60" } }, body);
             string activeBarMin = showCrops ? "342 -92" : (showTargets ? "180 -92" : "18 -92");
             string activeBarMax = showCrops ? "496 -90" : (showTargets ? "334 -90" : "172 -90");
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = activeBarMin, OffsetMax = activeBarMax } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = activeBarMin, OffsetMax = activeBarMax } }, body);
 
             const int listRowH = 28;
             string scroll = BuffPanelUi + ".lists";
@@ -5385,7 +5410,7 @@ namespace Oxide.Plugins
                 var crops = config?.CropBiomes ?? new List<CropBiomeDef>();
                 // Sticky column header above scroll area
                 string hdr = BuffPanelUi + ".crops.hdr";
-                ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -130", OffsetMax = "-18 -102" } }, BuffPanelUi, hdr);
+                ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "18 -130", OffsetMax = "-18 -102" } }, body, hdr);
                 ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_crop"), FontSize = 12, Align = TextAnchor.MiddleLeft, Color = UiGoldText }, RectTransform = { AnchorMin = "0.02 0", AnchorMax = "0.32 1" } }, hdr);
                 ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_green"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.32 0", AnchorMax = "0.49 1" } }, hdr);
                 ui.Add(new CuiLabel { Text = { Text = L(player, "ui.col_desert"), FontSize = 12, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0.49 0", AnchorMax = "0.66 1" } }, hdr);
@@ -5397,7 +5422,7 @@ namespace Oxide.Plugins
                 ui.Add(new CuiElement
                 {
                     Name = scroll,
-                    Parent = BuffPanelUi,
+                    Parent = body,
                     Components =
                     {
                         new CuiImageComponent { Color = UiWell },
@@ -5407,7 +5432,7 @@ namespace Oxide.Plugins
                             Vertical = true, Horizontal = false, Inertia = false, ScrollSensitivity = 24f,
                             MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
                             ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + cropHeight, OffsetMax = "-10 0", Pivot = "0.5 1" },
-                            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.80 0.60 0.26 0.85", TrackColor = "0.06 0.06 0.06 0.8" }
+                            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.980 0.741 0.184 0.85", TrackColor = "0.090 0.094 0.098 1" }
                         }
                     }
                 });
@@ -5465,7 +5490,7 @@ namespace Oxide.Plugins
                 ui.Add(new CuiElement
                 {
                     Name = scroll,
-                    Parent = BuffPanelUi,
+                    Parent = body,
                     Components =
                     {
                         new CuiImageComponent { Color = UiWell },
@@ -5475,7 +5500,7 @@ namespace Oxide.Plugins
                             Vertical = true, Horizontal = false, Inertia = false, ScrollSensitivity = 24f,
                             MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
                             ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + height, OffsetMax = "-10 0", Pivot = "0.5 1" },
-                            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.80 0.60 0.26 0.85", TrackColor = "0.06 0.06 0.06 0.8" }
+                            VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 7, HandleColor = "0.980 0.741 0.184 0.85", TrackColor = "0.090 0.094 0.098 1" }
                         }
                     }
                 });
@@ -5487,9 +5512,9 @@ namespace Oxide.Plugins
             }
 
             string footerKey = showCrops ? "ui.crops_footer" : (showTargets ? "ui.targets_footer" : "ui.gear_footer");
-            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 38" } }, BuffPanelUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 38", OffsetMax = "0 39" } }, BuffPanelUi);
-            ui.Add(new CuiLabel { Text = { Text = L(player, footerKey), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.03 0", AnchorMax = "0.97 0", OffsetMin = "0 4", OffsetMax = "0 34" } }, BuffPanelUi);
+            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 38" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 38", OffsetMax = "0 39" } }, body);
+            ui.Add(new CuiLabel { Text = { Text = L(player, footerKey), FontSize = 11, Align = TextAnchor.MiddleCenter, Color = UiMuted }, RectTransform = { AnchorMin = "0.03 0", AnchorMax = "0.97 0", OffsetMin = "0 4", OffsetMax = "0 34" } }, body);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -5498,9 +5523,11 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected || string.IsNullOrEmpty(message)) return;
             CuiHelper.DestroyUi(player, BuffReminderUi);
             var ui = new CuiElementContainer();
-            ui.Add(new CuiPanel { Image = { Color = "0.095 0.095 0.088 0.92", Material = BlurPanel }, RectTransform = { AnchorMin = "0.5 1", AnchorMax = "0.5 1", OffsetMin = "-240 -106", OffsetMax = "240 -66" }, CursorEnabled = false }, "Hud", BuffReminderUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, BuffReminderUi);
-            ui.Add(new CuiLabel { Text = { Text = message, FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "10 0", OffsetMax = "-10 0" } }, BuffReminderUi);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0.5 1", AnchorMax = "0.5 1", OffsetMin = "-240 -106", OffsetMax = "240 -66" }, CursorEnabled = false }, "Hud", BuffReminderUi);
+            string body = BuffReminderUi + ".Body";
+            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" } }, BuffReminderUi, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, body);
+            ui.Add(new CuiLabel { Text = { Text = message, FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGoldText }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "10 0", OffsetMax = "-10 0" } }, body);
             CuiHelper.AddUi(player, ui);
             timer.Once(5f, () => { if (player != null && player.IsConnected) CuiHelper.DestroyUi(player, BuffReminderUi); });
         }
@@ -5699,17 +5726,22 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.095 0.095 0.088 0.90", Material = BlurPanel },
+                Image = { Color = UiLine },
                 RectTransform = { AnchorMin = "0.025 0.88", AnchorMax = "0.025 0.88", OffsetMin = "0 0", OffsetMax = "146 30" }
             }, "Overlay", CraftEntryUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, CraftEntryUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, CraftEntryUi);
+            string body = CraftEntryUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiHeader },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, CraftEntryUi, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" } }, body);
             ui.Add(new CuiButton
             {
                 Button = { Command = "zao.craft open", Color = "0 0 0 0" },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "4 0", OffsetMax = "0 0" },
                 Text = { Text = L(player, "ui.craft_entry"), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = UiGreenText }
-            }, CraftEntryUi);
+            }, body);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -5791,26 +5823,32 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = UiBg, Material = BlurPanel },
+                Image = { Color = UiLine },
                 CursorEnabled = true,
                 RectTransform = { AnchorMin = "0.025 0.52", AnchorMax = "0.635 0.52", OffsetMin = "0 0", OffsetMax = "0 284" }
             }, "Overlay", CraftUi);
+            string body = CraftUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, CraftUi, body);
 
             // Header bar (36px at top of 284px panel)
-            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 248", OffsetMax = "0 284" } }, CraftUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 282", OffsetMax = "0 284" } }, CraftUi);
-            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 247", OffsetMax = "0 248" } }, CraftUi);
+            ui.Add(new CuiPanel { Image = { Color = UiHeader }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 246", OffsetMax = "0 282" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGreenBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 280", OffsetMax = "0 282" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiLine }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 245", OffsetMax = "0 246" } }, body);
 
-            AddCraftText(ui, CraftUi, L(player, "ui.craft_header"), MakeRect("0 0", "1 0", "14 253", "-66 278"), 15);
+            AddCraftText(ui, body, L(player, "ui.craft_header"), MakeRect("0 0", "1 0", "14 251", "-66 276"), 15);
             ui.Add(new CuiButton
             {
                 Button = { Command = "zao.craft close", Color = UiRedSoft },
                 Text = { Text = "×", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiRedText },
-                RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-42 254", OffsetMax = "-12 278" }
-            }, CraftUi);
+                RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-42 252", OffsetMax = "-12 276" }
+            }, body);
 
             string familyScroll = CraftUi + ".families";
-            AddCraftScroll(ui, familyScroll, MakeRect("0 0", "0 0", "12 10", "150 240"), Math.Max(230, orderedFamilies.Count * 26));
+            AddCraftScroll(ui, body, familyScroll, MakeRect("0 0", "0 0", "12 10", "150 238"), Math.Max(228, orderedFamilies.Count * 26));
             for (int n = 0; n < orderedFamilies.Count; n++)
             {
                 string fam = orderedFamilies[n];
@@ -5824,8 +5862,8 @@ namespace Oxide.Plugins
             ui.Add(new CuiElement
             {
                 Name = variantsPanel,
-                Parent = CraftUi,
-                Components = { new CuiImageComponent { Color = "0 0 0 0" }, MakeRect("0 0", "1 0", "160 216", "-12 240") }
+                Parent = body,
+                Components = { new CuiImageComponent { Color = "0 0 0 0" }, MakeRect("0 0", "1 0", "160 214", "-12 238") }
             });
             string langCode = PlayerLanguage(player.UserIDString);
             bool russian = langCode == "ru";
@@ -5857,33 +5895,33 @@ namespace Oxide.Plugins
 
             int descHeight = Math.Max(82, desc.Split('\n').Sum(line => Math.Max(1, (line.Length + 27) / 28)) * 17 + 8);
             string descScroll = CraftUi + ".description";
-            AddCraftScroll(ui, descScroll, MakeRect("0 0", "1 0", "160 124", "-12 208"), descHeight);
+            AddCraftScroll(ui, body, descScroll, MakeRect("0 0", "1 0", "160 122", "-12 206"), descHeight);
             AddCraftText(ui, descScroll, desc, MakeRect("0 1", "1 1", $"6 {-descHeight}", "-6 -4"), 12);
 
-            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "160 40", OffsetMax = "-92 118" } }, CraftUi);
+            ui.Add(new CuiPanel { Image = { Color = UiWell }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "160 40", OffsetMax = "-92 116" } }, body);
             string ingredients = string.Join("\n", chosen.Inputs.Select(r => $"{ItemDisplayName(player, r.InputItemId)} × {r.Amount}"));
-            AddCraftText(ui, CraftUi, L(player, "ui.ingredients_hdr", ingredients),
-                MakeRect("0 0", "1 0", "168 42", "-98 115"), russian && chosen.Inputs.Count >= 5 ? 10 : 11);
+            AddCraftText(ui, body, L(player, "ui.ingredients_hdr", ingredients),
+                MakeRect("0 0", "1 0", "168 42", "-98 113"), russian && chosen.Inputs.Count >= 5 ? 10 : 11);
 
-            ui.Add(new CuiPanel { Image = { Color = UiSlot }, RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-84 54", OffsetMax = "-14 118" } }, CraftUi);
-            AddItemIcon(ui, CraftUi, product, MakeRect("1 0", "1 0", "-80 56", "-18 116"));
+            ui.Add(new CuiPanel { Image = { Color = UiSlot }, RectTransform = { AnchorMin = "1 0", AnchorMax = "1 0", OffsetMin = "-84 54", OffsetMax = "-14 116" } }, body);
+            AddItemIcon(ui, body, product, MakeRect("1 0", "1 0", "-80 56", "-18 114"));
             ui.Add(new CuiElement
             {
                 Name = CraftUi + ".fillIcon",
-                Parent = CraftUi,
+                Parent = body,
                 Components =
                 {
                     new CuiButtonComponent { Command = "zao.craft fill " + selected, Color = "0 0 0 0" },
-                    MakeRect("1 0", "1 0", "-84 54", "-14 118")
+                    MakeRect("1 0", "1 0", "-84 54", "-14 116")
                 }
             });
-            AddCraftText(ui, CraftUi, L(player, "ui.fill_hint"), MakeRect("1 0", "1 0", "-84 39", "-12 53"), 10);
+            AddCraftText(ui, body, L(player, "ui.fill_hint"), MakeRect("1 0", "1 0", "-84 39", "-12 53"), 10);
 
             string actions = CraftUi + ".actions";
             ui.Add(new CuiElement
             {
                 Name = actions,
-                Parent = CraftUi,
+                Parent = body,
                 Components = { new CuiImageComponent { Color = "0 0 0 0" }, MakeRect("0 0", "1 0", "160 8", "-12 34") }
             });
             AddCraftButton(ui, actions, L(player, "ui.fill_1"), "zao.craft fill " + selected, MakeRect("0 0", "0.28 1", "0 0", "-4 0"));
@@ -5917,12 +5955,12 @@ namespace Oxide.Plugins
             }, parent);
         }
 
-        private static void AddCraftScroll(CuiElementContainer ui, string name, CuiRectTransformComponent rect, int contentHeight)
+        private static void AddCraftScroll(CuiElementContainer ui, string parent, string name, CuiRectTransformComponent rect, int contentHeight)
         {
             ui.Add(new CuiElement
             {
                 Name = name,
-                Parent = CraftUi,
+                Parent = parent,
                 Components =
                 {
                     new CuiImageComponent { Color = UiWell },
@@ -5933,7 +5971,7 @@ namespace Oxide.Plugins
                         MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
                         Inertia = false, ScrollSensitivity = 20f, VerticalNormalizedPosition = 1f,
                         ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + contentHeight, OffsetMax = "-8 0", Pivot = "0.5 1" },
-                        VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 5, HandleColor = "0.80 0.60 0.26 0.85", HighlightColor = "0.90 0.70 0.36 1", PressedColor = "0.60 0.45 0.20 1", TrackColor = "0.06 0.06 0.06 0.8" }
+                        VerticalScrollbar = new CuiScrollbar { AutoHide = true, Size = 5, HandleColor = "0.980 0.741 0.184 0.85", HighlightColor = "0.980 0.741 0.184 1", PressedColor = "0.843 0.600 0.129 1", TrackColor = "0.090 0.094 0.098 1" }
                     }
                 }
             });
@@ -6877,21 +6915,27 @@ namespace Oxide.Plugins
                 var ui = new CuiElementContainer();
                 ui.Add(new CuiPanel
                 {
-                    Image = { Color = "0.095 0.095 0.088 0.88", Material = BlurPanel, BlocksRaycast = false },
+                    Image = { Color = UiLine, BlocksRaycast = false },
                     RectTransform = { AnchorMin = "0.5 0.20", AnchorMax = "0.5 0.20", OffsetMin = "-220 0", OffsetMax = "220 44" },
                     CursorEnabled = false,
                     KeyboardEnabled = false
                 }, "Overlay", SmokingStatusUi);
+                string body = SmokingStatusUi + ".Body";
+                ui.Add(new CuiPanel
+                {
+                    Image = { Color = UiHeader, BlocksRaycast = false },
+                    RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+                }, SmokingStatusUi, body);
                 ui.Add(new CuiPanel
                 {
                     Image = { Color = dizzy > 0 ? UiRed : UiGoldBar, BlocksRaycast = false },
                     RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
-                }, SmokingStatusUi);
+                }, body);
                 ui.Add(new CuiLabel
                 {
                     Text = { Text = text, Align = TextAnchor.MiddleCenter, FontSize = 13, Color = dizzy > 0 ? UiRedText : UiGoldText },
                     RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "8 0", OffsetMax = "-8 0" }
-                }, SmokingStatusUi);
+                }, body);
                 if (!CuiHelper.AddUi(player, ui)) return;
             }
             smokingUiKeys[player.userID] = key;
@@ -7897,17 +7941,23 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.24 0.14 0.08 0.92", Material = BlurPanel },
+                Image = { Color = UiGoldBar },
                 RectTransform = { AnchorMin = "0.5 0.18", AnchorMax = "0.5 0.18", OffsetMin = "-130 -18", OffsetMax = "130 18" },
                 CursorEnabled = false
             }, "Hud", HeartRescueInvulnUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 2" } }, HeartRescueInvulnUi);
-            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -2", OffsetMax = "0 0" } }, HeartRescueInvulnUi);
+            string body = HeartRescueInvulnUi + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = UiGold },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, HeartRescueInvulnUi, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" } }, body);
+            ui.Add(new CuiPanel { Image = { Color = UiGoldBar }, RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -1", OffsetMax = "0 0" } }, body);
             ui.Add(new CuiLabel
             {
                 Text = { Text = L(player, "heart_rescue.invuln_hud", secText), FontSize = 15, Align = TextAnchor.MiddleCenter, Color = UiGoldText },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
-            }, HeartRescueInvulnUi);
+            }, body);
             CuiHelper.AddUi(player, ui);
         }
 

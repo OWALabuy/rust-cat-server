@@ -1458,7 +1458,7 @@ namespace Oxide.Plugins
             if (batch == null)
             {
                 label = L(player, "HudOn");
-                accentColor = "0.44 0.85 0.48 0.95";
+                accentColor = "0.722 0.733 0.149 1";
             }
             else
             {
@@ -1469,13 +1469,14 @@ namespace Oxide.Plugins
                     : batch.Kind == BatchKind.Clear ? "HudClear"
                     : "HudPlant";
                 label = L(player, key, done, total);
-                accentColor = "0.96 0.79 0.36 0.95";
+                accentColor = "0.980 0.741 0.184 1";
             }
 
+            // Gruvbox After Dark compact HUD bar
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.10 0.12 0.11 0.84" },
+                Image = { Color = "0.314 0.286 0.271 1" },
                 RectTransform =
                 {
                     AnchorMin = settings.HudAnchor,
@@ -1486,11 +1487,18 @@ namespace Oxide.Plugins
                 CursorEnabled = false
             }, "Hud", HudPanel);
 
+            string body = HudPanel + ".Body";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0.090 0.094 0.098 0.96" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, HudPanel, body);
+
             ui.Add(new CuiPanel
             {
                 Image = { Color = accentColor },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = "3 0" }
-            }, HudPanel);
+            }, body);
 
             ui.Add(new CuiLabel
             {
@@ -1499,17 +1507,17 @@ namespace Oxide.Plugins
                     Text = label,
                     FontSize = 11,
                     Align = TextAnchor.MiddleLeft,
-                    Color = "0.92 0.96 0.92 0.95"
+                    Color = "0.922 0.859 0.698 1"
                 },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "10 0", OffsetMax = "-26 0" }
-            }, HudPanel);
+            }, body);
 
             ui.Add(new CuiButton
             {
-                Button = { Command = HudCloseCmd, Color = "0.24 0.16 0.16 0.85" },
+                Button = { Command = HudCloseCmd, Color = "0.260 0.110 0.100 1" },
                 RectTransform = { AnchorMin = "1 0", AnchorMax = "1 1", OffsetMin = "-24 2", OffsetMax = "-2 -2" },
-                Text = { Text = "x", FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "0.96 0.65 0.60 0.95" }
-            }, HudPanel);
+                Text = { Text = "×", FontSize = 12, Align = TextAnchor.MiddleCenter, Color = "0.984 0.286 0.204 1" }
+            }, body);
 
             CuiHelper.DestroyUi(player, HudPanel);
             CuiHelper.AddUi(player, ui);
