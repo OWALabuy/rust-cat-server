@@ -291,13 +291,13 @@ public bool BackgroundImage = true;
 
 namespace Oxide.Plugins
 {
-    [Info("GUIShop", "Khan", "2.4.50")]
+    [Info("GUIShop", "Khan", "2.4.51")]
     [Description("GUI Shop Supports all known Currency, with NPC support - Re-Write Edition 2")]
     public class GUIShop : RustPlugin
     {
         #region References
 
-        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge, ShopRecycling, OilRigWaves;
+        [PluginReference] Plugin Economics, Kits, ImageLibrary, ServerRewards, LangAPI, HeliChallenge, TankChallenge, ShopRecycling, OilRigWaves, ServerItemIcons;
         private Plugin OilRigCards => OilRigWaves;
 
         #endregion
@@ -1184,6 +1184,7 @@ namespace Oxide.Plugins
                 {"装备设施回收", "Armor & Gear"},
                 {"卡及蓝图", "Cards & Blueprints"},
                 {"油井卡回收", "Rig Cards"},
+                {"园区地产", "Luxury Sites"},
 
                 {"CatDesc.战利品收购", "Balance: {0} Cat Coins | No sell caps, scaled by durability. Use Quick-Sell for main bag."},
                 {"CatDesc.基础补缺", "Balance: {0} Cat Coins | Emergency raw mats and basic supplies."},
@@ -1198,6 +1199,7 @@ namespace Oxide.Plugins
                 {"CatDesc.装备设施回收", "Balance: {0} Cat Coins | Armor, tools, doors, and base gear buyback."},
                 {"CatDesc.卡及蓝图", "Balance: {0} Cat Coins | Vanilla keycards and tech-tree blueprints."},
                 {"CatDesc.油井卡回收", "Balance: {0} Cat Coins | Buyback only for 4-tier Oil Rig event cards."},
+                {"CatDesc.园区地产", "Balance: {0} Cat Coins | Single-wipe floating islands, sea rigs & rock bunkers (1 active site/player; /site reclaim while empty)."},
 
                 {"ShopInvalid", "Invalid shop <color=#32CD32>{0}</color>. Available:\n{1}"},
                 {"Economics", "Economy unavailable. Try again shortly."},
@@ -1667,6 +1669,7 @@ namespace Oxide.Plugins
                 {"装备设施回收", "装备设施回收"},
                 {"卡及蓝图", "卡及蓝图"},
                 {"油井卡回收", "油井卡回收"},
+                {"园区地产", "园区地产"},
 
                 {"CatDesc.战利品收购", "余额 {0} 猫币｜卖货不限额，装备按耐久折价；可点一键清包。"},
                 {"CatDesc.基础补缺", "余额 {0} 猫币｜救急原材料与常规物资。"},
@@ -1681,6 +1684,7 @@ namespace Oxide.Plugins
                 {"CatDesc.装备设施回收", "余额 {0} 猫币｜护甲、工具、门与防御设施回收。"},
                 {"CatDesc.卡及蓝图", "余额 {0} 猫币｜原生绿/蓝/红卡与三档科技树蓝图买卖。"},
                 {"CatDesc.油井卡回收", "余额 {0} 猫币｜仅回收四档油井活动卡，不出售。"},
+                {"CatDesc.园区地产", "余额 {0} 猫币｜单档专属空岛、海岛与掩体地堡信标（清档重置，每人限占 1 座；未建基前可 /site reclaim 收回）。"},
 
                 {"ShopInvalid", "未找到商店 <color=#32CD32>{0}</color>。可用商店：\n{1}"},
                 {"Economics", "经济服务暂不可用，稍后再试。"},
@@ -1949,6 +1953,7 @@ namespace Oxide.Plugins
                 {"装备设施回收", "Снаряга"},
                 {"卡及蓝图", "Карты и чертежи"},
                 {"油井卡回收", "Карты вышки"},
+                {"园区地产", "Участки"},
 
                 {"CatDesc.战利品收购", "Котокоины: {0} | Продажа без лимита. Цена зависит от прочности. «Быстрая продажа» — только из основного инвентаря."},
                 {"CatDesc.基础补缺", "Котокоины: {0} | Основные ресурсы и припасы на случай нехватки."},
@@ -1963,6 +1968,7 @@ namespace Oxide.Plugins
                 {"CatDesc.装备设施回收", "Котокоины: {0} | Скупка брони, инструментов, дверей и средств защиты базы."},
                 {"CatDesc.卡及蓝图", "Котокоины: {0} | Покупка и продажа зелёных, синих и красных карт доступа и чертежей трёх уровней."},
                 {"CatDesc.油井卡回收", "Котокоины: {0} | Карты нефтевышки всех четырёх уровней принимаем, но не продаём."},
+                {"CatDesc.园区地产", "Котокоины: {0} | Острова, морские платформы и бункеры на один вайп (макс. 1 участок; /site reclaim пока пуст)."},
 
                 {"ShopInvalid", "Магазин <color=#32CD32>{0}</color> не найден. Доступны:\n{1}"},
                 {"Economics", "Счёт временно недоступен. Попробуйте позже."},
@@ -3174,20 +3180,37 @@ namespace Oxide.Plugins
             }
             else
             {
-               // Puts($"{data.DisplayName} ,{data.SkinId}");
-                container.Add(new CuiElement
+                string customPng = data.SkinId != 0UL && ServerItemIcons?.IsLoaded == true
+                    ? ServerItemIcons.Call<string>("GetIcon", data.Shortname, data.SkinId)
+                    : null;
+                if (!string.IsNullOrEmpty(customPng))
                 {
-                    Parent = GUIShopContentName,
-                    Components =
+                    container.Add(new CuiElement
                     {
-                        new CuiImageComponent
+                        Parent = GUIShopContentName,
+                        Components =
                         {
-                            ItemId = data.ItemId,
-                            SkinId = data.SkinId,
-                        },
-                        new CuiRectTransformComponent { AnchorMin = $"0.01 {ymin}", AnchorMax = $"0.04 {ymax}" } // 0.05 0.08
-                    }
-                });
+                            new CuiRawImageComponent { Png = customPng },
+                            new CuiRectTransformComponent { AnchorMin = $"0.01 {ymin}", AnchorMax = $"0.04 {ymax}" }
+                        }
+                    });
+                }
+                else
+                {
+                    container.Add(new CuiElement
+                    {
+                        Parent = GUIShopContentName,
+                        Components =
+                        {
+                            new CuiImageComponent
+                            {
+                                ItemId = data.ItemId,
+                                SkinId = data.SkinId,
+                            },
+                            new CuiRectTransformComponent { AnchorMin = $"0.01 {ymin}", AnchorMax = $"0.04 {ymax}" } // 0.05 0.08
+                        }
+                    });
+                }
             }
 
         }

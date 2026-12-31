@@ -13,7 +13,7 @@
   - Implement 3-state `ExistsDatafile` checks and `_dataLoadFailed` write-locks across all 9 `GUIShop` data files so deserialization failures never overwrite existing data with empty collections.
 - **Challenge Signals & Configured Item Providers**:
   - Route `HeliChallenge` (`78802410101`–`78802410104`) and `TankChallenge` (`78802410201`–`78802410204`) signal purchases/buybacks through exact tier skin validation and readiness checks.
-  - Support per-product `ItemProvider` (`CanShopBuy`, `CreateShopItem`, `IsShopItem`, `GetShopDisplayName`, and `UseProviderConditionFactor` -> `GetShopConditionFactor`) for custom plugins (`ExtendedRecycler`, `CatIndustrialRecycler`, custom medicines, etc.).
+  - Support per-product `ItemProvider` (`CanShopBuy`, `CreateShopItem`, `IsShopItem`, `GetShopDisplayName`, and `UseProviderConditionFactor` -> `GetShopConditionFactor`) for custom plugins (`ExtendedRecycler`, `CatIndustrialRecycler`, `CatBuildSites`, custom medicines, etc.), and resolve custom PNG icons via `ServerItemIcons.GetIcon` when `Image` is empty.
 - **Safe Recycling & Catalog Diagnostics (`ShopRecycling` Adapter)**:
   - Route `Safe recycling item keys` and `RequireExactIdentity` products through unified quoting (`GetRecyclingOffer`), enforcing exact identity, durability, `AllowCosmeticSkins` (only on base skin 0), `AllowNativeFoodMetadata` (`ItemModFoodSpoiling`), `AllowNativeFrequencyMetadata` (`ItemModSetFrequency`), and `OilRigCards` verification.
   - `CheckRecyclingCatalog` probes visible storefront purchases/sales, native factories, valid `MakeBlueprint` items, signals, and item providers without granting items or currency to players.

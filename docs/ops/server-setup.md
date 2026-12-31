@@ -32,14 +32,14 @@
 | `NTeleportation`（1.9.6） | 开放 `/home`（默认 2 家、`300s` 冷却、`5s` 读条）、全服 `/tpr` + `/tpa` + `/tpc`、`/outpost`、`/bandit`（默认 `180s` 冷却、`5s` 读条、自动生成安全区坐标、不限次、免费）与 `/tpb`（`5s` 读条），安全区允许传出；联动 `/vip` 传送特权 `vip1`/`vip2` 全线提速；标点传送 `tpmarker` 未对玩家开放 | 含 Rust 兼容性补丁 |
 | `RemoverTool`（4.3.48） | 仅放行 `removertool.normal`（限本人/队友实体、单次 60s/25 个、冷却 60s、非空箱禁拆） | 含 Rust 兼容性补丁 |
 | `ExtendedRecycler`（1.2.8） | 个人分解机改为 `/shop` 买（800 猫币），`/recycler.craft` 关闭；本人或队友可锤子收回 | `src/third-party/extended-recycler/` |
-| `Economics`（3.9.2） + `GUIShop`（2.4.50） | 猫币账户与商店价格主库 | 含防错退款与精确身份校验 |
+| `Economics`（3.9.2） + `GUIShop`（2.4.51） | 猫币账户与商店价格主库 | 含防错退款、精确身份校验与 `ServerItemIcons` 定制图标展示 |
 | `BetterLoot`（4.4.0） + `RaidableBases`（3.2.x） | 战利品与 NPC 突袭基地底座 | `src/third-party/raidable-bases/`（含 Kitty 桥接） |
 | `BetterChat`（5.2.15） | 单聊天标签 `[玩家]` / `[管理员]`，接入 `WipeTitles` 榜首称号 | — |
 | `QuickSort` + `SortButton` + `Kits` + `ServerInfo` | 存取/箱内排序、首生自动入门包 + 铁工具新手/建家包、`/info` 首登自动弹出渐进式中英俄园区手册 | — |
 | `ZoneManager` + `AdminLogger` + `CopyPaste` + `ImageLibrary` + `InfiniteVendingStock` | 区域/日志/粘贴/图标/NPC 无限补货基础组件 | `CopyPaste`、`ImageLibrary` 与 `InfiniteVendingStock` 含本地适配 |
 
 ### `default` 组基础权限基线
-`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`nteleportation.tpr`、`nteleportation.tpoutpost`、`nteleportation.tpbandit`、`nteleportation.tpb`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
+`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`nteleportation.tpr`、`nteleportation.tpoutpost`、`nteleportation.tpbandit`、`nteleportation.tpb`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`、`catbuildsites.use`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
 
 ### 已知待跟进运行事项
 - 堆叠使用 Carbon 内置 `StackManager`（不另装堆叠插件；详见 [config-templates/stack-manager/README.md](../../config-templates/stack-manager/README.md)：废料 `20000` / 基础资源与高金、高金矿 `10000` / 油料 `5000` / 枪弹 `1024` / 火箭 `100` / C4 与手雷及枪配件 `50` / `Construction`、`Electrical`、`Traps`、`Items`、`Fun` 均 `20x`、`Component` 与 `Ammunition` `10x`；枪械/护甲/有耐久工具与电池/磁带等带状态物品锁 `1`）。

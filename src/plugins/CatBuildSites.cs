@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Carbon.Plugins
 {
-    [Info("CatBuildSites", "OWALabuy", "1.2.0")]
+    [Info("CatBuildSites", "OWALabuy", "1.2.1")]
     [Description("Dynamic, reclaimable custom building sites (floating islands, airships, turbine citadels, rock bunkers, sea rigs) with 9 built-in presets, preview, and in-game micro-editor.")]
     public class CatBuildSites : CarbonPlugin
     {
@@ -117,6 +117,9 @@ namespace Carbon.Plugins
 
             [JsonProperty("AllowPlayerReclaimWhenEmpty")]
             public bool AllowPlayerReclaimWhenEmpty = true;
+
+            [JsonProperty("BroadcastSiteSpawn")]
+            public bool BroadcastSiteSpawn = true;
 
             [JsonProperty("ReclaimCheckRadius")]
             public float ReclaimCheckRadius = 32f;
@@ -262,6 +265,7 @@ namespace Carbon.Plugins
                 ["PreviewNone"] = "<color=#ffd166>[场地]</color> 当前没有进行中的预览。手持场地信标扔出或输入 <color=#7bf1a8>/site preview <预设名></color> 开始。",
                 ["PreviewCancelled"] = "<color=#ffd166>[场地]</color> 已取消本次预览。",
                 ["SiteSpawned"] = "<color=#7bf1a8>[场地落地]</color> <color=#ffd166>{0}</color> 已生成在 {1}！现在可以直接掏出建造图纸自由建家啦。",
+                ["SiteSpawnBroadcast"] = "<color=#ffd166>【富裕部地产局】</color> 大户人家 <color=#7bf1a8>{0}</color> 购置的 <color=#90e0ef>{1}</color> 已正式落成，欢迎园区居民仰望学习致富经验。",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[场地回收]</color> 已回收你的场地 <color=#ffd166>{0}</color>，信标已退回背包。",
                 ["ReclaimNotEmpty"] = "<color=#ff6b6b>[无法回收]</color> 场地范围内已有建筑或部署物（共 {0} 个），请先拆除后再回收。",
                 ["ReclaimDisabled"] = "<color=#ff6b6b>[场地]</color> 当前服务器未开启玩家自助回收。",
@@ -314,15 +318,15 @@ namespace Carbon.Plugins
                 ["EditorCloned"] = "<color=#7bf1a8>[编辑器]</color> 已复制 <color=#ffd166>{0}</color> -> {1}。",
                 ["EditorNoSelection"] = "<color=#ffd166>[编辑器]</color> 未选中任何零件。",
                 ["EditorDeleted"] = "<color=#7bf1a8>[编辑器]</color> 已删除零件 <color=#ffd166>{0}</color>。",
-                ["preset.sky_rock_island"] = "巨型浮空岩台空岛 (35×40m)",
-                ["preset.sky_airship"] = "天空航母飞艇 (35×20m)",
-                ["preset.sky_turbine_citadel"] = "浮空涡轮堡垒 (35×40m)",
-                ["preset.sky_rock_mini"] = "独狼精致浮空岛 (18×20m)",
-                ["preset.sea_island"] = "海上超级浮岛 (35×40m)",
-                ["preset.sea_turbine_rig"] = "海上风电钻井台 (35×20m)",
-                ["preset.sea_mini_atoll"] = "独狼海上礁台 (18×20m)",
-                ["preset.ground_rock_bunker"] = "巨岩掩体地堡 (35×20m)",
-                ["preset.ground_mesa_fortress"] = "拔地高台平层 (35×40m)"
+                ["preset.sky_rock_island"] = "巨型浮空岩台空岛 (10×11地基)",
+                ["preset.sky_airship"] = "天空航母飞艇 (10×6地基)",
+                ["preset.sky_turbine_citadel"] = "浮空涡轮堡垒 (10×11地基)",
+                ["preset.sky_rock_mini"] = "独狼精致浮空岛 (5×6地基)",
+                ["preset.sea_island"] = "海上超级浮岛 (10×11地基)",
+                ["preset.sea_turbine_rig"] = "海上风电钻井台 (10×6地基)",
+                ["preset.sea_mini_atoll"] = "独狼海上礁台 (5×6地基)",
+                ["preset.ground_rock_bunker"] = "巨岩掩体地堡 (10×6地基)",
+                ["preset.ground_mesa_fortress"] = "拔地高台平层 (10×11地基)"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
@@ -346,6 +350,7 @@ namespace Carbon.Plugins
                 ["PreviewNone"] = "<color=#ffd166>[BuildSites]</color> No active preview. Throw a site beacon or run <color=#7bf1a8>/site preview <preset></color>.",
                 ["PreviewCancelled"] = "<color=#ffd166>[BuildSites]</color> Preview cancelled.",
                 ["SiteSpawned"] = "<color=#7bf1a8>[BuildSites]</color> <color=#ffd166>{0}</color> spawned at {1}! Pull out your Building Plan and build freely.",
+                ["SiteSpawnBroadcast"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color>. Citizens are encouraged to admire and study their prosperity.",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[BuildSites]</color> Reclaimed <color=#ffd166>{0}</color> and returned the beacon to your inventory.",
                 ["ReclaimNotEmpty"] = "<color=#ff6b6b>[BuildSites]</color> Cannot reclaim: {0} player building/deployable object(s) still exist on this site.",
                 ["ReclaimDisabled"] = "<color=#ff6b6b>[BuildSites]</color> Player self-reclaim is disabled on this server.",
@@ -398,15 +403,15 @@ namespace Carbon.Plugins
                 ["EditorCloned"] = "<color=#7bf1a8>[Editor]</color> Cloned <color=#ffd166>{0}</color> -> {1}.",
                 ["EditorNoSelection"] = "<color=#ffd166>[Editor]</color> No part selected.",
                 ["EditorDeleted"] = "<color=#7bf1a8>[Editor]</color> Deleted part <color=#ffd166>{0}</color>.",
-                ["preset.sky_rock_island"] = "Giant Floating Rock Island (35×40m)",
-                ["preset.sky_airship"] = "Sky Carrier Airship (35×20m)",
-                ["preset.sky_turbine_citadel"] = "Floating Turbine Citadel (35×40m)",
-                ["preset.sky_rock_mini"] = "Solo Floating Rock Isle (18×20m)",
-                ["preset.sea_island"] = "Super Floating Sea Island (35×40m)",
-                ["preset.sea_turbine_rig"] = "Offshore Wind Platform (35×20m)",
-                ["preset.sea_mini_atoll"] = "Solo Ocean Reef Atoll (18×20m)",
-                ["preset.ground_rock_bunker"] = "Giant Rock Cavern Bunker (35×20m)",
-                ["preset.ground_mesa_fortress"] = "Elevated Highland Mesa (35×40m)"
+                ["preset.sky_rock_island"] = "Giant Floating Rock Island (10×11)",
+                ["preset.sky_airship"] = "Sky Carrier Airship (10×6)",
+                ["preset.sky_turbine_citadel"] = "Floating Turbine Citadel (10×11)",
+                ["preset.sky_rock_mini"] = "Solo Floating Rock Isle (5×6)",
+                ["preset.sea_island"] = "Super Floating Sea Island (10×11)",
+                ["preset.sea_turbine_rig"] = "Offshore Wind Platform (10×6)",
+                ["preset.sea_mini_atoll"] = "Solo Ocean Reef Atoll (5×6)",
+                ["preset.ground_rock_bunker"] = "Giant Rock Cavern Bunker (10×6)",
+                ["preset.ground_mesa_fortress"] = "Elevated Highland Mesa (10×11)"
             }, this, "en");
 
             lang.RegisterMessages(new Dictionary<string, string>
@@ -428,6 +433,7 @@ namespace Carbon.Plugins
                 ["PreviewNone"] = "<color=#ffd166>[Площадки]</color> Нет активного предпросмотра. Бросьте маяк или введите <color=#7bf1a8>/site preview <пресет></color>.",
                 ["PreviewCancelled"] = "<color=#ffd166>[Площадки]</color> Предпросмотр отменён.",
                 ["SiteSpawned"] = "<color=#7bf1a8>[Площадки]</color> <color=#ffd166>{0}</color> создана в {1}! Можно строить.",
+                ["SiteSpawnBroadcast"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл новый объект <color=#90e0ef>{1}</color>. Гражданам рекомендуется восхищаться и перенимать опыт процветания.",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[Площадки]</color> Площадка <color=#ffd166>{0}</color> убрана, маяк возвращён в инвентарь.",
                 ["ReclaimNotEmpty"] = "<color=#ff6b6b>[Площадки]</color> Нельзя убрать: на площадке остались постройки или предметы ({0} шт.).",
                 ["ReclaimDisabled"] = "<color=#ff6b6b>[Площадки]</color> Самостоятельный возврат площадок отключён.",
@@ -480,15 +486,15 @@ namespace Carbon.Plugins
                 ["EditorCloned"] = "<color=#7bf1a8>[Редактор]</color> Клонировано <color=#ffd166>{0}</color> -> {1}.",
                 ["EditorNoSelection"] = "<color=#ffd166>[Редактор]</color> Ничего не выбрано.",
                 ["EditorDeleted"] = "<color=#7bf1a8>[Редактор]</color> Удалена деталь <color=#ffd166>{0}</color>.",
-                ["preset.sky_rock_island"] = "Гигантский парящий каменный остров (35×40m)",
-                ["preset.sky_airship"] = "Небесный дирижабль-авианосец (35×20m)",
-                ["preset.sky_turbine_citadel"] = "Парящая турбинная цитадель (35×40m)",
-                ["preset.sky_rock_mini"] = "Малый парящий каменный остров (18×20m)",
-                ["preset.sea_island"] = "Супер-остров на воде (35×40m)",
-                ["preset.sea_turbine_rig"] = "Морская ветряная платформа (35×20m)",
-                ["preset.sea_mini_atoll"] = "Малый морской атолл (18×20m)",
-                ["preset.ground_rock_bunker"] = "Скальный пещерный бункер (35×20m)",
-                ["preset.ground_mesa_fortress"] = "Высокогорное плато (35×40m)"
+                ["preset.sky_rock_island"] = "Гигантский парящий остров (10×11)",
+                ["preset.sky_airship"] = "Небесный дирижабль-авианосец (10×6)",
+                ["preset.sky_turbine_citadel"] = "Парящая турбинная цитадель (10×11)",
+                ["preset.sky_rock_mini"] = "Малый парящий остров (5×6)",
+                ["preset.sea_island"] = "Супер-остров на воде (10×11)",
+                ["preset.sea_turbine_rig"] = "Морская ветряная платформа (10×6)",
+                ["preset.sea_mini_atoll"] = "Малый морской атолл (5×6)",
+                ["preset.ground_rock_bunker"] = "Скальный пещерный бункер (10×6)",
+                ["preset.ground_mesa_fortress"] = "Высокогорное плато (10×11)"
             }, this, "ru");
         }
 
@@ -1010,7 +1016,7 @@ namespace Carbon.Plugins
             var p1 = new SitePreset
             {
                 Id = "sky_rock_island",
-                DisplayName = "巨型浮空岩台空岛 (35×40m)",
+                DisplayName = "巨型浮空岩台空岛 (10×11地基)",
                 Category = "sky",
                 FootprintRadius = 26f,
                 DefaultAltitudeOffset = 0f,
@@ -1039,7 +1045,7 @@ namespace Carbon.Plugins
             var p2 = new SitePreset
             {
                 Id = "sky_airship",
-                DisplayName = "天空航母飞艇 (35×20m)",
+                DisplayName = "天空航母飞艇 (10×6地基)",
                 Category = "sky",
                 FootprintRadius = 24f,
                 DefaultAltitudeOffset = 0f,
@@ -1066,7 +1072,7 @@ namespace Carbon.Plugins
             var p3 = new SitePreset
             {
                 Id = "sky_turbine_citadel",
-                DisplayName = "浮空涡轮堡垒 (35×40m)",
+                DisplayName = "浮空涡轮堡垒 (10×11地基)",
                 Category = "sky",
                 FootprintRadius = 26f,
                 DefaultAltitudeOffset = 0f,
@@ -1095,7 +1101,7 @@ namespace Carbon.Plugins
             var p4 = new SitePreset
             {
                 Id = "sky_rock_mini",
-                DisplayName = "独狼精致浮空岛 (18×20m)",
+                DisplayName = "独狼精致浮空岛 (5×6地基)",
                 Category = "sky",
                 FootprintRadius = 16f,
                 DefaultAltitudeOffset = 0f,
@@ -1114,7 +1120,7 @@ namespace Carbon.Plugins
             var p5 = new SitePreset
             {
                 Id = "sea_island",
-                DisplayName = "海上超级浮岛 (35×40m)",
+                DisplayName = "海上超级浮岛 (10×11地基)",
                 Category = "sea",
                 FootprintRadius = 26f,
                 DefaultAltitudeOffset = 0f,
@@ -1138,7 +1144,7 @@ namespace Carbon.Plugins
             var p6 = new SitePreset
             {
                 Id = "sea_turbine_rig",
-                DisplayName = "海上风电钻井台 (35×20m)",
+                DisplayName = "海上风电钻井台 (10×6地基)",
                 Category = "sea",
                 FootprintRadius = 26f,
                 DefaultAltitudeOffset = 0.5f,
@@ -1161,7 +1167,7 @@ namespace Carbon.Plugins
             var p7 = new SitePreset
             {
                 Id = "sea_mini_atoll",
-                DisplayName = "独狼海上礁台 (18×20m)",
+                DisplayName = "独狼海上礁台 (5×6地基)",
                 Category = "sea",
                 FootprintRadius = 16f,
                 DefaultAltitudeOffset = 0f,
@@ -1178,7 +1184,7 @@ namespace Carbon.Plugins
             var p8 = new SitePreset
             {
                 Id = "ground_rock_bunker",
-                DisplayName = "巨岩掩体地堡 (35×20m)",
+                DisplayName = "巨岩掩体地堡 (10×6地基)",
                 Category = "ground",
                 FootprintRadius = 26f,
                 DefaultAltitudeOffset = 0.6f,
@@ -1200,7 +1206,7 @@ namespace Carbon.Plugins
             var p9 = new SitePreset
             {
                 Id = "ground_mesa_fortress",
-                DisplayName = "拔地高台平层 (35×40m)",
+                DisplayName = "拔地高台平层 (10×11地基)",
                 Category = "ground",
                 FootprintRadius = 28f,
                 DefaultAltitudeOffset = 7.5f,
@@ -2086,12 +2092,21 @@ namespace Carbon.Plugins
                         return;
                     }
 
+                    bool broadcast = _config.BroadcastSiteSpawn && s.RequiresBeacon;
                     var origin = s.Origin;
                     var yaw = s.Yaw;
                     CancelPreview(player.userID);
 
                     SpawnSite(pr, origin, yaw, player.userID, player.displayName);
                     player.ChatMessage(Msg(player, "SiteSpawned", PresetDisplayName(player, pr), FormatPos(origin)));
+                    if (broadcast)
+                    {
+                        foreach (var viewer in BasePlayer.activePlayerList)
+                        {
+                            if (viewer == null || !viewer.IsConnected) continue;
+                            viewer.ChatMessage(Msg(viewer, "SiteSpawnBroadcast", player.displayName, PresetDisplayName(viewer, pr)));
+                        }
+                    }
                     return;
                 }
 
