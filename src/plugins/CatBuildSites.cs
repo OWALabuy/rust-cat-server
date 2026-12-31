@@ -1,16 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Libraries.Covalence;
+using Oxide.Core.Plugins;
 using Oxide.Plugins;
 using UnityEngine;
 
 namespace Carbon.Plugins
 {
-    [Info("CatBuildSites", "OWALabuy", "1.1.2")]
+    [Info("CatBuildSites", "OWALabuy", "1.2.0")]
     [Description("Dynamic, reclaimable custom building sites (floating islands, airships, turbine citadels, rock bunkers, sea rigs) with 9 built-in presets, preview, and in-game micro-editor.")]
     public class CatBuildSites : CarbonPlugin
     {
@@ -50,6 +52,7 @@ namespace Carbon.Plugins
         private PluginConfig _config;
         private SiteDatabase _db;
         private readonly Dictionary<string, SitePreset> _presets = new Dictionary<string, SitePreset>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<ulong, SitePreset> _presetsBySkin = new Dictionary<ulong, SitePreset>();
         private readonly HashSet<ulong> _siteEntityIds = new HashSet<ulong>();
         private readonly Dictionary<ulong, string> _entityToSiteId = new Dictionary<ulong, string>();
         private readonly Dictionary<ulong, PreviewSession> _previews = new Dictionary<ulong, PreviewSession>();
@@ -310,7 +313,16 @@ namespace Carbon.Plugins
                 ["EditorCloneFailed"] = "<color=#ff6b6b>[编辑器]</color> 复制失败。",
                 ["EditorCloned"] = "<color=#7bf1a8>[编辑器]</color> 已复制 <color=#ffd166>{0}</color> -> {1}。",
                 ["EditorNoSelection"] = "<color=#ffd166>[编辑器]</color> 未选中任何零件。",
-                ["EditorDeleted"] = "<color=#7bf1a8>[编辑器]</color> 已删除零件 <color=#ffd166>{0}</color>。"
+                ["EditorDeleted"] = "<color=#7bf1a8>[编辑器]</color> 已删除零件 <color=#ffd166>{0}</color>。",
+                ["preset.sky_rock_island"] = "巨型浮空岩台空岛 (35×40m)",
+                ["preset.sky_airship"] = "天空航母飞艇 (35×20m)",
+                ["preset.sky_turbine_citadel"] = "浮空涡轮堡垒 (35×40m)",
+                ["preset.sky_rock_mini"] = "独狼精致浮空岛 (18×20m)",
+                ["preset.sea_island"] = "海上超级浮岛 (35×40m)",
+                ["preset.sea_turbine_rig"] = "海上风电钻井台 (35×20m)",
+                ["preset.sea_mini_atoll"] = "独狼海上礁台 (18×20m)",
+                ["preset.ground_rock_bunker"] = "巨岩掩体地堡 (35×20m)",
+                ["preset.ground_mesa_fortress"] = "拔地高台平层 (35×40m)"
             };
             lang.RegisterMessages(zh, this, "zh-CN");
             lang.RegisterMessages(zh, this, "zh");
@@ -385,7 +397,16 @@ namespace Carbon.Plugins
                 ["EditorCloneFailed"] = "<color=#ff6b6b>[Editor]</color> Clone failed.",
                 ["EditorCloned"] = "<color=#7bf1a8>[Editor]</color> Cloned <color=#ffd166>{0}</color> -> {1}.",
                 ["EditorNoSelection"] = "<color=#ffd166>[Editor]</color> No part selected.",
-                ["EditorDeleted"] = "<color=#7bf1a8>[Editor]</color> Deleted part <color=#ffd166>{0}</color>."
+                ["EditorDeleted"] = "<color=#7bf1a8>[Editor]</color> Deleted part <color=#ffd166>{0}</color>.",
+                ["preset.sky_rock_island"] = "Giant Floating Rock Island (35×40m)",
+                ["preset.sky_airship"] = "Sky Carrier Airship (35×20m)",
+                ["preset.sky_turbine_citadel"] = "Floating Turbine Citadel (35×40m)",
+                ["preset.sky_rock_mini"] = "Solo Floating Rock Isle (18×20m)",
+                ["preset.sea_island"] = "Super Floating Sea Island (35×40m)",
+                ["preset.sea_turbine_rig"] = "Offshore Wind Platform (35×20m)",
+                ["preset.sea_mini_atoll"] = "Solo Ocean Reef Atoll (18×20m)",
+                ["preset.ground_rock_bunker"] = "Giant Rock Cavern Bunker (35×20m)",
+                ["preset.ground_mesa_fortress"] = "Elevated Highland Mesa (35×40m)"
             }, this, "en");
 
             lang.RegisterMessages(new Dictionary<string, string>
@@ -458,7 +479,16 @@ namespace Carbon.Plugins
                 ["EditorCloneFailed"] = "<color=#ff6b6b>[Редактор]</color> Не удалось клонировать.",
                 ["EditorCloned"] = "<color=#7bf1a8>[Редактор]</color> Клонировано <color=#ffd166>{0}</color> -> {1}.",
                 ["EditorNoSelection"] = "<color=#ffd166>[Редактор]</color> Ничего не выбрано.",
-                ["EditorDeleted"] = "<color=#7bf1a8>[Редактор]</color> Удалена деталь <color=#ffd166>{0}</color>."
+                ["EditorDeleted"] = "<color=#7bf1a8>[Редактор]</color> Удалена деталь <color=#ffd166>{0}</color>.",
+                ["preset.sky_rock_island"] = "Гигантский парящий каменный остров (35×40m)",
+                ["preset.sky_airship"] = "Небесный дирижабль-авианосец (35×20m)",
+                ["preset.sky_turbine_citadel"] = "Парящая турбинная цитадель (35×40m)",
+                ["preset.sky_rock_mini"] = "Малый парящий каменный остров (18×20m)",
+                ["preset.sea_island"] = "Супер-остров на воде (35×40m)",
+                ["preset.sea_turbine_rig"] = "Морская ветряная платформа (35×20m)",
+                ["preset.sea_mini_atoll"] = "Малый морской атолл (18×20m)",
+                ["preset.ground_rock_bunker"] = "Скальный пещерный бункер (35×20m)",
+                ["preset.ground_mesa_fortress"] = "Высокогорное плато (35×40m)"
             }, this, "ru");
         }
 
@@ -467,16 +497,106 @@ namespace Carbon.Plugins
             if (string.IsNullOrEmpty(userId)) return "en";
             string code = lang.GetLanguage(userId) ?? "en";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
-            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+            if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return code == "zh" ? "zh" : "zh-CN";
             return "en";
+        }
+
+        private string MsgByLang(string language, string key, params object[] args)
+        {
+            string raw = lang.GetMessageByLanguage(key, this, language);
+            if (string.IsNullOrEmpty(raw) || raw == key)
+                raw = lang.GetMessageByLanguage(key, this, "en");
+            return args != null && args.Length > 0 ? string.Format(CultureInfo.InvariantCulture, raw, args) : raw;
         }
 
         private string Msg(BasePlayer player, string key, params object[] args)
         {
-            string raw = lang.GetMessage(key, this, player != null ? player.UserIDString : null);
-            if (string.IsNullOrEmpty(raw) || raw == key)
-                raw = lang.GetMessage(key, this, null);
-            return args != null && args.Length > 0 ? string.Format(raw, args) : raw;
+            return MsgByLang(ResolveLang(player?.UserIDString), key, args);
+        }
+
+        private string PresetDisplayName(string userId, SitePreset preset)
+        {
+            if (preset == null) return string.Empty;
+            string key = "preset." + preset.Id;
+            if (!string.IsNullOrEmpty(userId))
+            {
+                string localized = lang.GetMessageByLanguage(key, this, ResolveLang(userId));
+                if (!string.IsNullOrEmpty(localized) && localized != key)
+                    return localized;
+            }
+            string en = lang.GetMessageByLanguage(key, this, "en");
+            if (!string.IsNullOrEmpty(en) && en != key)
+                return en;
+            return !string.IsNullOrEmpty(preset.DisplayName) ? preset.DisplayName : preset.Id;
+        }
+
+        private string PresetDisplayName(BasePlayer player, SitePreset preset) =>
+            PresetDisplayName(player?.UserIDString, preset);
+
+        private string BeaconDisplayName(string userId, SitePreset preset)
+        {
+            if (preset == null) return string.Empty;
+            return MsgByLang(ResolveLang(userId), "BeaconItemName", PresetDisplayName(userId, preset));
+        }
+
+        private string NeutralBeaconDisplayName(SitePreset preset)
+        {
+            if (preset == null) return string.Empty;
+            string key = "preset." + preset.Id;
+            string en = lang.GetMessageByLanguage(key, this, "en");
+            string zh = lang.GetMessageByLanguage(key, this, "zh-CN");
+            if (string.IsNullOrEmpty(zh) || zh == key) zh = preset.DisplayName;
+            string inner = string.IsNullOrEmpty(en) || en == key || en == zh ? zh : $"{en} / {zh}";
+            return MsgByLang("en", "BeaconItemName", inner);
+        }
+
+        private static BasePlayer ResolveItemOwner(Item item, ItemContainer container = null)
+        {
+            BasePlayer owner = item?.GetOwnerPlayer();
+            if (owner == null && container != null)
+                owner = container.GetOwnerPlayer() ?? (container.entityOwner as BasePlayer);
+            if (owner != null && (owner.IsNpc || !owner.userID.IsSteamId()))
+                return null;
+            return owner;
+        }
+
+        private void ApplyBeaconVisual(Item item, BasePlayer ownerOverride = null)
+        {
+            if (item?.info == null || item.skin == 0UL || !_presetsBySkin.TryGetValue(item.skin, out var preset)) return;
+            if (item.info.shortname != _config.BeaconItemShortname) return;
+
+            BasePlayer owner = ownerOverride ?? ResolveItemOwner(item, item.parent);
+            string expectedName = owner != null
+                ? BeaconDisplayName(owner.UserIDString, preset)
+                : NeutralBeaconDisplayName(preset);
+
+            if (item.name != expectedName)
+            {
+                item.name = expectedName;
+                item.MarkDirty();
+            }
+        }
+
+        private void RefreshContainerBeacons(ItemContainer container, BasePlayer ownerOverride = null)
+        {
+            if (container?.itemList == null) return;
+            for (int i = 0; i < container.itemList.Count; i++)
+                ApplyBeaconVisual(container.itemList[i], ownerOverride);
+        }
+
+        private void RefreshPlayerBeacons(BasePlayer player)
+        {
+            if (player?.inventory == null) return;
+            RefreshContainerBeacons(player.inventory.containerMain, player);
+            RefreshContainerBeacons(player.inventory.containerBelt, player);
+            RefreshContainerBeacons(player.inventory.containerWear, player);
+            RefreshContainerBeacons(player.inventory.GetBackpackWithInventory()?.contents, player);
+        }
+
+        private void RefreshAllPlayerBeacons()
+        {
+            foreach (var player in BasePlayer.activePlayerList) RefreshPlayerBeacons(player);
+            foreach (var player in BasePlayer.sleepingPlayerList) RefreshPlayerBeacons(player);
         }
 
         #endregion
@@ -500,6 +620,7 @@ namespace Carbon.Plugins
                 return;
             }
             RebindAndStabilizeSavedSites();
+            RefreshAllPlayerBeacons();
 
             if (_config.AutoSpawnOnWipe && _db.Sites.Count == 0)
             {
@@ -526,6 +647,12 @@ namespace Carbon.Plugins
         private void OnServerSave()
         {
             if (_dataDirty) SaveDatabase();
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player == null) return;
+            RefreshPlayerBeacons(player);
         }
 
         private void OnPlayerDisconnected(BasePlayer player)
@@ -693,6 +820,71 @@ namespace Carbon.Plugins
             return null;
         }
 
+        private void OnItemAddedToContainer(ItemContainer container, Item item)
+        {
+            if (item == null || item.skin == 0UL || !_presetsBySkin.ContainsKey(item.skin)) return;
+            ApplyBeaconVisual(item, ResolveItemOwner(item, container));
+        }
+
+        private void OnItemStacked(Item target, Item source, ItemContainer container, int amount)
+        {
+            if (target == null || target.skin == 0UL || !_presetsBySkin.ContainsKey(target.skin)) return;
+            ApplyBeaconVisual(target, ResolveItemOwner(target, container));
+        }
+
+        private void OnItemDropped(Item item, BaseEntity entity)
+        {
+            if (item == null || item.skin == 0UL || !_presetsBySkin.ContainsKey(item.skin)) return;
+            ApplyBeaconVisual(item, null);
+        }
+
+        private object CanStackItem(Item source, Item target)
+        {
+            if (source == null || target == null) return null;
+            bool srcBeacon = source.skin != 0UL && _presetsBySkin.ContainsKey(source.skin) && source.info?.shortname == _config.BeaconItemShortname;
+            bool dstBeacon = target.skin != 0UL && _presetsBySkin.ContainsKey(target.skin) && target.info?.shortname == _config.BeaconItemShortname;
+            if (!srcBeacon && !dstBeacon) return null;
+            if (!srcBeacon || !dstBeacon || source.skin != target.skin) return false;
+            if (source.blueprintTarget != 0 || target.blueprintTarget != 0 || source.instanceData != null || target.instanceData != null) return false;
+            return true;
+        }
+
+        [HookMethod("CanShopBuy")]
+        private bool CanShopBuy(string shortname, ulong skin)
+        {
+            return !_dataLoadFailed && shortname == _config.BeaconItemShortname && skin != 0UL && _presetsBySkin.ContainsKey(skin);
+        }
+
+        [HookMethod("GetShopDisplayName")]
+        private string GetShopDisplayName(string shortname, ulong skin, string playerId)
+        {
+            if (shortname != _config.BeaconItemShortname || skin == 0UL || !_presetsBySkin.TryGetValue(skin, out var preset))
+                return null;
+            return BeaconDisplayName(playerId, preset);
+        }
+
+        [HookMethod("CreateShopItem")]
+        private Item CreateShopItem(string shortname, ulong skin)
+        {
+            if (shortname != _config.BeaconItemShortname || skin == 0UL || !_presetsBySkin.TryGetValue(skin, out var preset))
+                return null;
+            var def = ItemManager.FindItemDefinition(_config.BeaconItemShortname);
+            if (def == null) return null;
+            Item item = ItemManager.Create(def, 1, preset.BeaconSkinId);
+            if (item == null) return null;
+            item.name = NeutralBeaconDisplayName(preset);
+            return item;
+        }
+
+        [HookMethod("IsShopItem")]
+        private bool IsShopItem(Item actual, string shortname, ulong skin)
+        {
+            if (actual == null || !actual.IsValid() || actual.info == null) return false;
+            if (shortname != _config.BeaconItemShortname || actual.info.shortname != shortname) return false;
+            if (skin == 0UL || actual.skin != skin || !_presetsBySkin.ContainsKey(skin)) return false;
+            return actual.blueprintTarget == 0 && actual.instanceData == null && actual.amount >= 1;
+        }
+
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity, ThrownWeapon item)
         {
             HandleBeaconThrowOrDrop(player, entity, item);
@@ -777,6 +969,7 @@ namespace Carbon.Plugins
         private void LoadOrSeedPresets()
         {
             _presets.Clear();
+            _presetsBySkin.Clear();
             string dir = GetPresetsDir();
             foreach (var preset in BuildDefaultPresets())
             {
@@ -797,6 +990,8 @@ namespace Carbon.Plugins
                     if (preset.BeaconSkinId == 0)
                         preset.BeaconSkinId = _config.BeaconSkinBase + (ulong)(_presets.Count + 1);
                     _presets[preset.Id] = preset;
+                    if (preset.BeaconSkinId != 0UL)
+                        _presetsBySkin[preset.BeaconSkinId] = preset;
                 }
                 catch (Exception ex)
                 {
@@ -1045,12 +1240,8 @@ namespace Carbon.Plugins
 
         private SitePreset FindPresetBySkin(ulong skinId)
         {
-            if (skinId == 0) return null;
-            foreach (var p in _presets.Values)
-            {
-                if (p.BeaconSkinId == skinId) return p;
-            }
-            return null;
+            if (skinId == 0UL) return null;
+            return _presetsBySkin.TryGetValue(skinId, out var preset) ? preset : null;
         }
 
         #endregion
@@ -1602,7 +1793,7 @@ namespace Carbon.Plugins
 
             if (requiresBeacon && !HasBeaconItem(player, preset.BeaconSkinId))
             {
-                player.ChatMessage(Msg(player, "NoBeaconItem", preset.DisplayName));
+                player.ChatMessage(Msg(player, "NoBeaconItem", PresetDisplayName(player, preset)));
                 return;
             }
 
@@ -1637,7 +1828,7 @@ namespace Carbon.Plugins
                     DrawPreviewVisual(pl, session, pr);
             });
 
-            player.ChatMessage(Msg(player, "PreviewStarted", preset.DisplayName, FormatPos(origin), yaw));
+            player.ChatMessage(Msg(player, "PreviewStarted", PresetDisplayName(player, preset), FormatPos(origin), yaw));
             if (!ValidateSitePlacement(player, preset, origin, isAdmin, out string err))
                 player.ChatMessage(Msg(player, "PreviewInvalid", err));
         }
@@ -1654,7 +1845,7 @@ namespace Carbon.Plugins
                 Vector3 fwd = Quaternion.Euler(0f, session.Yaw, 0f) * Vector3.forward * (preset.FootprintRadius + 4f);
                 player.SendConsoleCommand("ddraw.arrow", 2.1f, Color.cyan, session.Origin + Vector3.up * 2f, session.Origin + Vector3.up * 2f + fwd, 1.5f);
                 player.SendConsoleCommand("ddraw.text", 2.1f, col, session.Origin + Vector3.up * 5f,
-                    $"{preset.DisplayName}\nYaw:{session.Yaw:F0}° Y:{session.Origin.y:F1}m [{(valid ? "OK" : "BLOCKED")}]");
+                    $"{PresetDisplayName(player, preset)}\nYaw:{session.Yaw:F0}° Y:{session.Origin.y:F1}m [{(valid ? "OK" : "BLOCKED")}]");
             }
         }
 
@@ -1711,17 +1902,24 @@ namespace Carbon.Plugins
             }
             var item = ItemManager.Create(def, amount, preset.BeaconSkinId);
             if (item == null) return false;
-            item.name = Msg(player, "BeaconItemName", preset.DisplayName);
+            item.name = BeaconDisplayName(player.UserIDString, preset);
 
             ItemContainer wearBackpack = player.inventory?.GetBackpackWithInventory()?.contents;
             bool given = player.inventory != null && (
                 player.inventory.GiveItem(item) ||
                 (wearBackpack != null && item.MoveToContainer(wearBackpack)));
             if (!given)
+            {
+                ApplyBeaconVisual(item, null);
                 item.Drop(player.GetDropPosition(), player.GetDropVelocity());
+            }
+            else
+            {
+                ApplyBeaconVisual(item, player);
+            }
 
             if (!silent && player.IsConnected)
-                player.ChatMessage(Msg(player, "BeaconReceived", preset.DisplayName, preset.Id));
+                player.ChatMessage(Msg(player, "BeaconReceived", PresetDisplayName(player, preset), preset.Id));
             return true;
         }
 
@@ -1750,10 +1948,12 @@ namespace Carbon.Plugins
             }
             if (args == null || args.Length == 0)
             {
+                RefreshPlayerBeacons(player);
                 SendHelp(player);
                 return;
             }
 
+            RefreshPlayerBeacons(player);
             string sub = args[0].ToLowerInvariant();
             switch (sub)
             {
@@ -1761,7 +1961,7 @@ namespace Carbon.Plugins
                 {
                     var lines = new List<string> { Msg(player, "ListHeader") };
                     foreach (var p in _presets.Values)
-                        lines.Add(Msg(player, "ListRow", p.Id, p.DisplayName, p.Category, p.Parts.Count));
+                        lines.Add(Msg(player, "ListRow", p.Id, PresetDisplayName(player, p), p.Category, p.Parts.Count));
                     lines.Add(Msg(player, "ListFooter"));
                     player.ChatMessage(string.Join("\n", lines));
                     return;
@@ -1881,7 +2081,7 @@ namespace Carbon.Plugins
 
                     if (s.RequiresBeacon && !ConsumeBeaconItem(player, s.BeaconSkinId))
                     {
-                        player.ChatMessage(Msg(player, "NoBeaconItem", pr.DisplayName));
+                        player.ChatMessage(Msg(player, "NoBeaconItem", PresetDisplayName(player, pr)));
                         CancelPreview(player.userID);
                         return;
                     }
@@ -1891,7 +2091,7 @@ namespace Carbon.Plugins
                     CancelPreview(player.userID);
 
                     SpawnSite(pr, origin, yaw, player.userID, player.displayName);
-                    player.ChatMessage(Msg(player, "SiteSpawned", pr.DisplayName, FormatPos(origin)));
+                    player.ChatMessage(Msg(player, "SiteSpawned", PresetDisplayName(player, pr), FormatPos(origin)));
                     return;
                 }
 
@@ -1921,7 +2121,7 @@ namespace Carbon.Plugins
                     if (_presets.TryGetValue(presetId, out var pr))
                     {
                         GiveBeaconItem(player, pr, 1, silent: true);
-                        player.ChatMessage(Msg(player, "SiteReclaimed", pr.DisplayName));
+                        player.ChatMessage(Msg(player, "SiteReclaimed", PresetDisplayName(player, pr)));
                     }
                     else
                     {
@@ -1951,7 +2151,8 @@ namespace Carbon.Plugins
                     _skyAccessCooldowns[player.userID] = Time.realtimeSinceStartup + _config.SkyAccessCooldownSeconds;
                     Vector3 dest = new Vector3(skySite.Origin[0], skySite.Origin[1] + 1.5f, skySite.Origin[2]);
                     player.Teleport(dest);
-                    player.ChatMessage(Msg(player, "SkyAccessDone", skySite.PresetId));
+                    string skyLabel = _presets.TryGetValue(skySite.PresetId, out var skyPr) ? PresetDisplayName(player, skyPr) : skySite.PresetId;
+                    player.ChatMessage(Msg(player, "SkyAccessDone", skyLabel));
                     return;
                 }
 
@@ -2072,7 +2273,7 @@ namespace Carbon.Plugins
             float yaw = Mathf.Round(player.eyes.rotation.eulerAngles.y / 15f) * 15f;
 
             var inst = SpawnSite(preset, origin, yaw, player.userID, player.displayName);
-            player.ChatMessage(Msg(player, "SiteSpawned", $"{preset.DisplayName} (#{inst.SiteId})", FormatPos(origin)));
+            player.ChatMessage(Msg(player, "SiteSpawned", $"{PresetDisplayName(player, preset)} (#{inst.SiteId})", FormatPos(origin)));
         }
 
         [ChatCommand("killsite")]
@@ -2148,7 +2349,7 @@ namespace Carbon.Plugins
             }
             int amount = args.Length >= 3 && int.TryParse(args[2], out int a) ? Mathf.Clamp(a, 1, 20) : 1;
             if (GiveBeaconItem(target, preset, amount))
-                player.ChatMessage(Msg(player, "BeaconGiven", target.displayName, amount, preset.DisplayName));
+                player.ChatMessage(Msg(player, "BeaconGiven", target.displayName, amount, PresetDisplayName(player, preset)));
         }
 
         [ChatCommand("respawnsites")]
