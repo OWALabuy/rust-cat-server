@@ -253,7 +253,6 @@ namespace Oxide.Plugins
         private sealed class SeenDatabase
         {
             public Dictionary<ulong, string> SeenVersions = new Dictionary<ulong, string>();
-            public Dictionary<ulong, string> PreferredLang = new Dictionary<ulong, string>();
         }
 
         private sealed class ViewState
@@ -352,7 +351,6 @@ namespace Oxide.Plugins
             }
 
             if (_seenDb.SeenVersions == null) _seenDb.SeenVersions = new Dictionary<ulong, string>();
-            if (_seenDb.PreferredLang == null) _seenDb.PreferredLang = new Dictionary<ulong, string>();
         }
 
         private void SaveSeenDatabase()
@@ -673,9 +671,6 @@ namespace Oxide.Plugins
         private string ResolvePlayerLang(BasePlayer player)
         {
             if (player == null) return "en";
-            if (_seenDb != null && _seenDb.PreferredLang.TryGetValue(player.userID, out string pref) && IsSupportedLang(pref))
-                return pref;
-
             string code = lang.GetLanguage(player.UserIDString) ?? "en";
             if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return "zh";
             if (code.StartsWith("ru", StringComparison.OrdinalIgnoreCase)) return "ru";
@@ -908,11 +903,6 @@ namespace Oxide.Plugins
                     string code = arg.GetString(1, "zh");
                     if (!IsSupportedLang(code)) return;
                     state.LangCode = code;
-                    if (!_dataLoadFailed && _seenDb != null)
-                    {
-                        _seenDb.PreferredLang[player.userID] = code;
-                        _dataDirty = true;
-                    }
                     RenderUi(player, state);
                     return;
                 }
