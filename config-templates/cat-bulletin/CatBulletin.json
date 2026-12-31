@@ -8,30 +8,30 @@
   "BrandMark": "CAT",
   "BrandRest": "SERVER",
   "BrandSubtitle": {
-    "Zh": "小猫咪 PVE · 园区资讯与百科",
-    "En": "CatServer PVE · Facility Bulletin & Guide",
-    "Ru": "CatServer PvE · Вестник и справочник"
+    "Zh": "小猫咪 PVE · 公告与玩法指南",
+    "En": "CatServer PVE · Updates & Guide",
+    "Ru": "CatServer PvE · Новости и гайд"
   },
   "SidebarFooterTitle": {
-    "Zh": "园区服务台",
-    "En": "FACILITY DESK",
-    "Ru": "СЛУЖБА КОМПЛЕКСА"
+    "Zh": "常用入口",
+    "En": "QUICK INFO",
+    "Ru": "СПРАВКА"
   },
   "SidebarFooterBody": {
-    "Zh": "QQ 群 957294766\n/menu 总菜单 · /info 百科\n/news 资讯 · Linux / Proton",
-    "En": "QQ Group 957294766\n/menu Terminal · /info Guide\n/news Updates · Linux Ready",
-    "Ru": "QQ 957294766\n/menu Терминал · /info Гид\n/news Новости · Linux / Proton"
+    "Zh": "QQ 群 957294766\n/menu 总菜单 · /info 指南\n/news 公告 · Linux / Proton",
+    "En": "QQ Group 957294766\n/menu Menu · /info Guide\n/news Updates · Linux / Proton",
+    "Ru": "QQ 957294766\n/menu Меню · /info Гайд\n/news Новости · Linux / Proton"
   },
-  "SidebarCredit": "OWALabuy · Gruvbox Edition",
+  "SidebarCredit": "CatServer PVE",
   "WelcomeMessage": {
-    "Zh": "<color=#fabd2f>【真理部】</color> 欢迎 <color=#ebdbb2>{name}</color> 来到小猫咪 PVE，大猫正在看着你。\n<color=#b8bb26>/info</color> 园区资讯与百科  |  <color=#b8bb26>/menu</color> 总菜单  |  <color=#b8bb26>/kit</color> 新手包",
-    "En": "<color=#fabd2f>[Ministry of Truth]</color> Welcome to CatServer PVE, <color=#ebdbb2>{name}</color>. Big Cat is watching you.\n<color=#b8bb26>/info</color> Bulletin & Guide  |  <color=#b8bb26>/menu</color> Terminal  |  <color=#b8bb26>/kit</color> Starter Kits",
-    "Ru": "<color=#fabd2f>[Министерство правды]</color> С возвращением, <color=#ebdbb2>{name}</color>. Большой Кот следит за тобой.\n<color=#b8bb26>/info</color> Вестник и гид  |  <color=#b8bb26>/menu</color> Терминал  |  <color=#b8bb26>/kit</color> Наборы"
+    "Zh": "<color=#fabd2f>【真理部】</color> 欢迎 <color=#ebdbb2>{name}</color>，大猫正在看着你。\n<color=#b8bb26>/info</color> 公告与指南  |  <color=#b8bb26>/menu</color> 总菜单  |  <color=#b8bb26>/kit</color> 礼包",
+    "En": "<color=#fabd2f>[Ministry of Truth]</color> Welcome, <color=#ebdbb2>{name}</color>. Big Cat is watching you.\n<color=#b8bb26>/info</color> Guide & News  |  <color=#b8bb26>/menu</color> Menu  |  <color=#b8bb26>/kit</color> Kits",
+    "Ru": "<color=#fabd2f>[Министерство правды]</color> С возвращением, <color=#ebdbb2>{name}</color>. Большой Кот следит за тобой.\n<color=#b8bb26>/info</color> Гайд и новости  |  <color=#b8bb26>/menu</color> Меню  |  <color=#b8bb26>/kit</color> Наборы"
   },
   "UnreadNoticeHint": {
-    "Zh": "<color=#fe8019>[最新资讯 {version}]</color> 园区上新了无限储水桶、空岛海岛地产等玩法，输入 <color=#b8bb26>/news</color> 查看详情与使用指南。",
-    "En": "<color=#fe8019>[New Update {version}]</color> Infinite Water Barrel, Floating Islands & more are live! Type <color=#b8bb26>/news</color> for guides.",
-    "Ru": "<color=#fe8019>[Обновление {version}]</color> Бесконечная бочка воды, острова и новинки уже в игре! Введите <color=#b8bb26>/news</color>."
+    "Zh": "<color=#fe8019>[更新 {version}]</color> 无限储水桶和空岛/海岛场地已上线，输入 <color=#b8bb26>/news</color> 查看说明。",
+    "En": "<color=#fe8019>[Update {version}]</color> Infinite Water Barrel & Build Sites are live. Type <color=#b8bb26>/news</color> for guides.",
+    "Ru": "<color=#fe8019>[Обновление {version}]</color> Добавлены бесконечная бочка воды и участки. Введите <color=#b8bb26>/news</color>."
   },
   "NewsDataPath": "CatBulletin/news.json",
   "GuidesDirectory": "CatBulletin/guides",

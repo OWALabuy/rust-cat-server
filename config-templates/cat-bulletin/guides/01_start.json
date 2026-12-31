@@ -1,46 +1,58 @@
 {
   "Id": "start",
-  "Eyebrow": "02 / START HERE",
+  "Eyebrow": {
+    "Zh": "02 / 新手开局",
+    "En": "02 / START HERE",
+    "Ru": "02 / СТАРТ"
+  },
   "Title": {
     "Zh": "新手开局",
     "En": "Start Here",
     "Ru": "Старт"
   },
   "Subtitle": {
-    "Zh": "纯 PVE 死亡保物 · 前 1 小时三步起飞",
-    "En": "Pure PVE · Keep Loot on Death · 3-Step Start",
-    "Ru": "Чистый PvE · Сохранение лута · 3 шага на старте"
+    "Zh": "死亡不掉装备 · 建家 3 折维护",
+    "En": "Keep loot on death · 30% upkeep",
+    "Ru": "Лут не выпадает · 30% содержание"
   },
   "Items": [
     {
       "Id": "start_step1",
-      "Badge": "STEP 01",
+      "Badge": {
+        "Zh": "第 1 步",
+        "En": "STEP 1",
+        "Ru": "ШАГ 1"
+      },
       "IconShortname": "bow.hunting",
       "IconSkin": 0,
       "Title": {
-        "Zh": "领新手包 + 随身飞机 + 签到",
-        "En": "Starter Kits, Portable Mini & Daily",
+        "Zh": "领新手包、小飞机和签到",
+        "En": "Starter Kits, Mini & Daily",
         "Ru": "Наборы, миникоптер и награды"
       },
       "Summary": {
-        "Zh": "• 输入 /kit 领新手工具包与建家起步包（含一级台、小熔炉、铁门密码锁与弓箭）。\n• 输入 /mini 随时唤出个人小飞机，/daily 每日签到白嫖猫币与抽奖。",
-        "En": "• Type /kit for starter tools, bow & base-building pack (WB1, furnace, iron doors).\n• Use /mini anytime to summon your personal minicopter, and /daily for login rewards.",
-        "Ru": "• Введите /kit для стартового и строительного наборов (верстак 1, печь, двери, лук).\n• /mini вызывает личный миникоптер, /daily открывает ежедневные награды."
+        "Zh": "• 首次进服自动发入门装备；输入 /kit 还能领工具包与建家包（含一级台、小炉、铁门和密码锁）。\n• 输入 /mini 随时召唤个人小飞机，/daily 打开每日签到。",
+        "En": "• You spawn with basic gear; run /kit for tools and a base kit (WB1, furnace, metal doors, code locks).\n• Use /mini to summon a personal minicopter and /daily for login rewards.",
+        "Ru": "• При первом входе выдаётся базовый набор; через /kit возьмите инструменты и стройнабор (верстак 1, печь, двери, замки).\n• /mini вызывает личный миникоптер, /daily открывает ежедневные награды."
       },
-      "CommandHint": "/kit  ·  /mini  ·  /daily  ·  /menu",
+      "CommandHint": {
+        "Zh": "/kit  ·  /mini  ·  /daily  ·  /menu",
+        "En": "/kit  ·  /mini  ·  /daily  ·  /menu",
+        "Ru": "/kit  ·  /mini  ·  /daily  ·  /menu"
+      },
       "FooterTag": {
-        "Zh": "FREE · INSTANT",
-        "En": "FREE · INSTANT",
-        "Ru": "БЕСПЛАТНО"
+        "Zh": "新手起步",
+        "En": "Starter",
+        "Ru": "Старт"
       },
       "Actions": [
         {
-          "Label": { "Zh": "领新手包 /kit", "En": "Open /kit", "Ru": "Наборы /kit" },
+          "Label": { "Zh": "领礼包 /kit", "En": "Open /kit", "Ru": "Наборы /kit" },
           "Command": "kit",
           "Style": "primary"
         },
         {
-          "Label": { "Zh": "每日签到 /daily", "En": "Daily /daily", "Ru": "Награды /daily" },
+          "Label": { "Zh": "签到 /daily", "En": "Daily /daily", "Ru": "Награды /daily" },
           "Command": "daily",
           "Style": "ghost"
         }
@@ -48,28 +60,36 @@
     },
     {
       "Id": "start_step2",
-      "Badge": "STEP 02",
+      "Badge": {
+        "Zh": "第 2 步",
+        "En": "STEP 2",
+        "Ru": "ШАГ 2"
+      },
       "IconShortname": "scrap",
       "IconSkin": 0,
       "Title": {
-        "Zh": "卖货变现：猫币商店与一键清包",
-        "En": "Earn Coins: /shop & Quick-Sell /clearbag",
-        "Ru": "Заработок: /shop и быстрая продажа"
+        "Zh": "卖货换猫币与一键清包",
+        "En": "Selling Loot & Quick-Sell",
+        "Ru": "Продажа лута и /clearbag"
       },
       "Summary": {
-        "Zh": "• 废料、零件、枪械与农作物全部可在 /shop 无限出售换猫币（无卖货限额）。\n• 打完野满包杂物直接输 /clearbag 一键卖出主背包垃圾，核心零件、红蓝卡与药丸自动保留。",
-        "En": "• Sell scrap, components, weapons & crops in /shop with no sell caps.\n• Use /clearbag to quick-sell main-inventory junk while keeping keycards, core comps & pills safe.",
-        "Ru": "• Продавайте скрап, детали, оружие и урожай в /shop без лимитов.\n• /clearbag быстро продаст хлам из основного инвентаря, сохранив карты и препараты."
+        "Zh": "• 废料、零件、枪械和农作物都可在 /shop 出售换猫币，不限卖出次数。\n• 满包杂物直接输 /clearbag（或点背包右上角按钮）一键卖出，红蓝绿卡、药丸和核心材料会自动跳过。",
+        "En": "• Sell scrap, components, guns & crops in /shop with no sell cap.\n• Use /clearbag (or the inventory button) to quick-sell main-bag junk; keycards, pills & core mats are skipped.",
+        "Ru": "• Продавайте скрап, детали, оружие и урожай в /shop без лимитов.\n• /clearbag (или кнопка в инвентаре) быстро продаёт хлам из основного рюкзака; карты и препараты не трогает."
       },
-      "CommandHint": "/shop  ·  /clearbag  ·  /order",
+      "CommandHint": {
+        "Zh": "/shop  ·  /clearbag  ·  /order",
+        "En": "/shop  ·  /clearbag  ·  /order",
+        "Ru": "/shop  ·  /clearbag  ·  /order"
+      },
       "FooterTag": {
-        "Zh": "ECONOMY · NO SELL CAP",
-        "En": "ECONOMY · NO SELL CAP",
-        "Ru": "ЭКОНОМИКА"
+        "Zh": "商店不限卖",
+        "En": "No sell cap",
+        "Ru": "Без лимита продаж"
       },
       "Actions": [
         {
-          "Label": { "Zh": "打开商店 /shop", "En": "Open /shop", "Ru": "Магазин /shop" },
+          "Label": { "Zh": "商店 /shop", "En": "Open /shop", "Ru": "Магазин /shop" },
           "Command": "shop",
           "Style": "primary"
         },
@@ -82,28 +102,36 @@
     },
     {
       "Id": "start_step3",
-      "Badge": "STEP 03",
+      "Badge": {
+        "Zh": "第 3 步",
+        "En": "STEP 3",
+        "Ru": "ШАГ 3"
+      },
       "IconShortname": "cupboard.tool",
       "IconSkin": 0,
       "Title": {
-        "Zh": "建家安心指南与夜晚 5 倍采集",
-        "En": "Safe Building & 5× Night Gather",
-        "Ru": "Безопасный дом и x5 ночью"
+        "Zh": "建家维护与夜晚 5 倍采集",
+        "En": "30% Upkeep & 5× Night Gather",
+        "Ru": "30% содержание и x5 ночью"
       },
       "Summary": {
-        "Zh": "• 建筑维护仅 3 折，全服禁抄家、禁偷箱、正常死亡 100% 保留背包与装备。\n• 夜晚开启 5 倍采集加速发育，不想摸黑可输 /vt 发起全服投票跳夜。",
-        "En": "• Base upkeep is 30% of vanilla; zero raiding, zero looting, 100% loot kept on death.\n• Nighttime gives 5× gather rates, or type /vt to vote-skip night.",
-        "Ru": "• Содержание базы — 30%; нет рейдов и воровства, при смерти лут не выпадает.\n• Ночью сбор x5; введите /vt, чтобы проголосовать за пропуск ночи."
+        "Zh": "• 建筑维护费为原版 3 折，正常死亡保留身上装备与背包物品。\n• 夜晚开启 5 倍采集倍率；不想摸黑可输 /vt 发起投票跳夜。",
+        "En": "• Base upkeep is 30% of vanilla, and you keep your gear on death.\n• Gathering is 5× at night; type /vt to start a vote to skip night.",
+        "Ru": "• Содержание базы снижено до 30%, при смерти броня и инвентарь сохраняются.\n• Ночью сбор x5; введите /vt, чтобы проголосовать за пропуск ночи."
       },
-      "CommandHint": "/home  ·  /outpost  ·  /vt  ·  /backpack",
+      "CommandHint": {
+        "Zh": "/home  ·  /outpost  ·  /vt  ·  /backpack",
+        "En": "/home  ·  /outpost  ·  /vt  ·  /backpack",
+        "Ru": "/home  ·  /outpost  ·  /vt  ·  /backpack"
+      },
       "FooterTag": {
-        "Zh": "PVE · 30% UPKEEP",
-        "En": "PVE · 30% UPKEEP",
-        "Ru": "PVE · 30% СОДЕРЖАНИЕ"
+        "Zh": "3 折维护 · 死亡保物",
+        "En": "30% upkeep · Keep loot",
+        "Ru": "30% содержание"
       },
       "Actions": [
         {
-          "Label": { "Zh": "打开总菜单 /menu", "En": "Terminal /menu", "Ru": "Меню /menu" },
+          "Label": { "Zh": "总菜单 /menu", "En": "Menu /menu", "Ru": "Меню /menu" },
           "Command": "menu",
           "Style": "accent"
         }
@@ -111,24 +139,32 @@
     },
     {
       "Id": "start_tip_beasts",
-      "Badge": "TIP",
+      "Badge": {
+        "Zh": "提醒",
+        "En": "TIP",
+        "Ru": "СОВЕТ"
+      },
       "IconShortname": "chicken.cooked",
       "IconSkin": 0,
       "Title": {
-        "Zh": "前期避坑：路过纪念碑别乱打巨型动物",
-        "En": "Early Tip: Monument Giant Beasts Are Neutral",
-        "Ru": "Совет: гигантские звери на РТ нейтральны"
+        "Zh": "路过纪念碑别乱打巨型动物",
+        "En": "Monument Giant Beasts Are Neutral",
+        "Ru": "Гигантские звери у РТ нейтральны"
       },
       "Summary": {
-        "Zh": "• 纪念碑旁游荡的巨型白羽鸡、变异鹿等异兽默认中立，和平搜刮分解不会打你。\n• 先手攻击就会触发追击（且无法站房顶无伤白嫖），备好枪与绷带再挑战，掉落前期好货！",
-        "En": "• Giant beasts roaming monuments stay neutral while you loot or recycle.\n• Provoking them triggers relentless pursuit (anti-rooftop cheese); gear up first for strong early drops.",
-        "Ru": "• Гигантские мутанты у РТ не трогают вас, пока вы мирно лутаетесь.\n• Нападёте — начнётся жёсткая погоня; подготовьте оружие и бинты ради отличной добычи."
+        "Zh": "• 纪念碑里的巨型白羽鸡、鹿、猪、狼、熊等默认中立，你不打它，搜箱分解都很安全。\n• 先手开火会被追击（站房顶也会被反制），备好枪和绷带再打，掉落前期装备与材料。",
+        "En": "• Giant chickens, deer, boars, wolves & bears at monuments stay neutral if you leave them alone.\n• Hitting one triggers a chase (rooftops aren't safe); bring a gun and bandages for early gear and mats.",
+        "Ru": "• Гигантские звери у РТ не трогают вас, пока вы их не бьёте — можно спокойно лутаться.\n• При атаке начнётся погоня (на крыше не отсидеться); готовьте оружие и бинты ради раннего лута."
       },
-      "CommandHint": "/vp (胜利广场每日献花领经验)",
+      "CommandHint": {
+        "Zh": "/vp（胜利广场每日献花领经验）",
+        "En": "/vp (Victory Plaza daily flowers for XP)",
+        "Ru": "/vp (Площадь Победы — цветы за опыт)"
+      },
       "FooterTag": {
-        "Zh": "NEUTRAL UNTIL PROVOKED",
-        "En": "NEUTRAL UNTIL PROVOKED",
-        "Ru": "НЕЙТРАЛЬНЫ"
+        "Zh": "不先打不还手",
+        "En": "Passive until hit",
+        "Ru": "Нейтральны"
       },
       "LinkSection": "combat",
       "LinkItemId": "world_bosses_beasts"

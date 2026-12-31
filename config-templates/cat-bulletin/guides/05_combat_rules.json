@@ -1,86 +1,114 @@
 {
   "Id": "combat",
-  "Eyebrow": "06 / EVENTS & RULES",
+  "Eyebrow": {
+    "Zh": "06 / 活动与公约",
+    "En": "06 / EVENTS & RULES",
+    "Ru": "06 / СОБЫТИЯ И ПРАВИЛА"
+  },
   "Title": {
     "Zh": "活动与公约",
     "En": "Events & Rules",
     "Ru": "События и правила"
   },
   "Subtitle": {
-    "Zh": "公共活动 · 异兽首领 · 召唤挑战 · 命令与 PVE 公约",
+    "Zh": "公共活动 · 异兽首领 · 召唤挑战 · 命令与公约",
     "En": "World Events · Bosses · Challenges · Commands & Rules",
     "Ru": "События · Боссы · Вызовы · Команды и правила"
   },
   "Items": [
     {
       "Id": "world_bosses_beasts",
-      "Badge": "WORLD",
+      "Badge": {
+        "Zh": "公共活动",
+        "En": "WORLD",
+        "Ru": "МИР"
+      },
       "IconShortname": "rifle.lr300",
       "IconSkin": 0,
       "Title": {
-        "Zh": "公共活动、纪念碑异兽 & 野外双首领",
+        "Zh": "公共活动、纪念碑异兽 & 野外首领",
         "En": "World Events, Monument Beasts & Bosses",
         "Ru": "Мировые события, мутанты и боссы"
       },
       "Summary": {
-        "Zh": "• 免费循环活动：大铁球、装甲车队、装甲列车、流星雨与免费 NPC 突袭基地，带队标与归属保护。\n• 纪念碑驻守中立巨型变异动物（不主动攻击）；野外常驻近战「坤」与 25 万血远程「小老虎」！",
-        "En": "• Free world events: Dome, Armored Convoy, Armored Train, Meteor Shower & public NPC Raid Bases with loot protection.\n• Neutral giant beasts guard monuments; roaming bosses Kun (melee) & Little Tiger (250k HP) patrol the wild.",
-        "Ru": "• Бесплатные события: Сфера, Конвой, Бронепоезд, Метеориты и базы NPC с защитой лута.\n• У РТ бродят нейтральные мутанты; в мире постоянно гуляют боссы Кунь и Тигрёнок (250к HP)."
+        "Zh": "• 免费活动：大铁球、装甲车队、装甲列车、流星雨与免费 NPC 突袭基地，战利品按贡献归属。\n• 纪念碑驻守中立巨型动物；野外常驻近战首领「坤」与 25 万血远程首领「小老虎」。",
+        "En": "• Free events: Dome, Armored Convoy, Armored Train, Meteor Shower & public NPC Raid Bases with loot protection.\n• Neutral giant beasts roam monuments; world bosses Kun (melee) and Little Tiger (250k HP) patrol the map.",
+        "Ru": "• Бесплатные события: Сфера, Конвой, Бронепоезд, Метеориты и базы NPC с защитой лута.\n• У РТ бродят нейтральные мутанты; в мире постоянно ходят боссы Кун (ближний бой) и Тигрёнок (250к HP)."
       },
-      "CommandHint": "关注地图标记与全服公报 · 纪念碑异兽无地图标",
+      "CommandHint": {
+        "Zh": "活动看地图标与公告 · 纪念碑异兽无地图标",
+        "En": "Check map markers & chat · Monument beasts have no marker",
+        "Ru": "Смотрите метки на карте · У мутантов на РТ меток нет"
+      },
       "FooterTag": {
-        "Zh": "FREE EVENTS · LOOT PROTECTED",
-        "En": "FREE EVENTS · LOOT PROTECTED",
-        "Ru": "ЗАЩИТА ЛУТА"
+        "Zh": "免费参与 · 战利品归属",
+        "En": "Free · Loot protected",
+        "Ru": "Защита лута"
       },
       "DetailBlocks": [
         {
-          "Heading": { "Zh": "01 · 纪念碑中立变异异兽（前期可打）", "En": "01 · Neutral Monument Beasts", "Ru": "01 · Нейтральные мутанты на РТ" },
+          "Heading": {
+            "Zh": "01 · 纪念碑中立变异动物",
+            "En": "01 · Neutral Monument Beasts",
+            "Ru": "01 · Нейтральные мутанты на РТ"
+          },
           "Body": {
-            "Zh": "• 巨型白羽鸡、变异野猪、鹿、狼、北极熊、黑豹与鳄鱼等驻守在各纪念碑，不主动攻击路人。\n• 只要你不打它，就可以安心搜刮和分解；一旦开火会追击并具备防房顶白嫖机制。\n• 击败掉落实用前期枪械、基础零件、药材与惊喜补给，非常适合萌新过渡。",
-            "En": "• Giant chickens, boars, stags, wolves, bears, panthers & crocs guard monuments peacefully.\n• Loot and recycle safely without aggro; attacking triggers chase with anti-rooftop measures.\n• Great early-game guns, components and alchemy mats.",
-            "Ru": "• Гигантские куры, кабаны, олени, волки, медведи и пантеры мирно охраняют РТ.\n• Можно спокойно лутаться; при атаке зверь преследует игрока (есть защита от отстрела с крыш).\n• Отличный ранний лут, компоненты и реагенты для алхимии."
+            "Zh": "• 巨型白羽鸡、野猪、鹿、狼、北极熊、黑豹和鳄鱼等驻守在各纪念碑，不主动攻击路人。\n• 不招惹就能安心搜刮分解；先手开火会追击并反制房顶站桩。\n• 击杀掉落前期枪械、基础零件、药材与补给。",
+            "En": "• Giant chickens, boars, deer, wolves, polar bears, panthers & crocs guard monuments without attacking passersby.\n• You can loot and recycle safely if you leave them alone; firing first triggers pursuit and anti-rooftop behavior.\n• Drops early-game guns, components, alchemy mats & supplies.",
+            "Ru": "• Гигантские куры, кабаны, олени, волки, медведи, пантеры и крокодилы мирно ходят у РТ.\n• Можно спокойно лутаться и перерабатывать; если напасть, зверь преследует и не даёт сидеть на крыше.\n• Выпадает раннее оружие, детали, реагенты для аптеки и припасы."
           }
         },
         {
-          "Heading": { "Zh": "02 · 野外双首领（坤 & 小老虎）与大型活动", "En": "02 · World Bosses & Major Events", "Ru": "02 · Мировые боссы и крупные события" },
+          "Heading": {
+            "Zh": "02 · 野外双首领（坤 & 小老虎）与大型活动",
+            "En": "02 · World Bosses (Kun & Little Tiger) & Events",
+            "Ru": "02 · Мировые боссы (Кун и Тигрёнок) и события"
+          },
           "Body": {
-            "Zh": "• 野外近战首领「坤」与远程高血首领「小老虎」（25 万血）：毕业装备 + 肾上腺素/含笑半步癫/蓝丸绝佳试金石。\n• 装甲车队、装甲列车、流星雨与大铁球轮换刷新，按伤害贡献归属战利品箱，不怕被路人抢包。",
-            "En": "• Roaming Boss Kun (melee) and Little Tiger (250k HP ranged): ultimate endgame tests for forged M249 & combat pills.\n• Convoy, Armored Train, Meteor Shower & Dome rotate automatically with owner-protected crates.",
-            "Ru": "• Босс Кунь (ближний бой) и Тигрёнок (250к HP): главная проверка для кованого M249 и боевых препаратов.\n• Конвой, Бронепоезд, Метеориты и Сфера работают по расписанию с защитой добычи."
+            "Zh": "• 野外近战首领「坤」与 25 万血远程首领「小老虎」适合成型后用锻造 M249 配战斗药挑战。\n• 装甲车队、装甲列车、流星雨与大铁球按周期刷新，战利品按伤害归属保护。",
+            "En": "• World boss Kun (melee) and Little Tiger (250k HP ranged) are endgame fights for forged M249s and combat pills.\n• Convoy, Armored Train, Meteor Shower & Dome rotate automatically with owner-protected crates.",
+            "Ru": "• Босс Кун (ближний бой) и Тигрёнок (250к HP) рассчитаны на кованый M249 и боевые препараты.\n• Конвой, Бронепоезд, Метеориты и Сфера запускаются по расписанию с защитой добычи."
           }
         }
       ]
     },
     {
       "Id": "paid_challenges",
-      "Badge": "CHALLENGES",
+      "Badge": {
+        "Zh": "召唤挑战",
+        "En": "CHALLENGES",
+        "Ru": "ВЫЗОВЫ"
+      },
       "IconShortname": "supply.signal",
       "IconSkin": 78802410104,
       "Title": {
-        "Zh": "玩家召唤挑战：武直 / 坦克 / 油井 / 突袭",
-        "En": "Player Challenges: Heli, Tank, Oil Rig & Raids",
-        "Ru": "Вызовы: вертолёт, танк, вышка и рейды"
+        "Zh": "召唤挑战：武直 / 坦克 / 突袭 / 油井",
+        "En": "Challenges: Heli, Tank, Raids & Oil Rig",
+        "Ru": "Вызовы: вертолёт, танк, рейды и вышка"
       },
       "Summary": {
-        "Zh": "• /shop 挑战补给购买四档武直烟与坦克烟，随时随地扔烟开打，战利品全归召唤者与队友。\n• 输入 /buyraid 购买 5 档 NPC 突袭基地（炸完即爽）；四档油井卡支持手动开启油井增援波次。",
-        "En": "• Buy 4-tier Heli & Bradley signals in /shop Boss Signals — throw anytime for private owner-locked loot.\n• Type /buyraid to summon 5-tier NPC Raid Bases, or use Oil Rig cards for 4-tier reinforcement waves.",
-        "Ru": "• Купите сигналы вертолёта и Брэдли 4 уровней в /shop — добыча закреплена за вашей командой.\n• /buyraid вызывает NPC-базу (5 уровней сложности); карты нефтевышки запускают волны подкреплений."
+        "Zh": "• /shop 挑战补给可买四档武直烟和坦克烟，扔出即刷，箱子仅归召唤者与队友。\n• 输入 /buyraid 购买 5 档 NPC 突袭基地；四档油井卡可手动开启油井增援波次。",
+        "En": "• Buy 4-tier Heli & Bradley signals in /shop Boss Signals; loot is locked to you and your team.\n• Type /buyraid to spawn 5-tier NPC Raid Bases, or use Oil Rig cards for 4-tier reinforcement waves.",
+        "Ru": "• Купите сигналы вертолёта и Брэдли 4 уровней в /shop «Сигналы» — добыча закреплена за вашей командой.\n• /buyraid создаёт базу NPC (5 уровней); карты нефтевышки запускают волны подкреплений."
       },
-      "CommandHint": "/shop (挑战补给)  ·  /buyraid",
+      "CommandHint": {
+        "Zh": "/shop → 挑战补给  ·  /buyraid",
+        "En": "/shop → Boss Signals  ·  /buyraid",
+        "Ru": "/shop → Сигналы  ·  /buyraid"
+      },
       "FooterTag": {
-        "Zh": "PRIVATE LOOT · 4–5 TIERS",
-        "En": "PRIVATE LOOT · 4–5 TIERS",
-        "Ru": "ЛИЧНЫЙ ЛУТ"
+        "Zh": "队伍独享 · 4–5 档难度",
+        "En": "Private loot · 4–5 tiers",
+        "Ru": "Личный лут · 4–5 ур."
       },
       "Actions": [
         {
-          "Label": { "Zh": "买挑战烟 /shop", "En": "Signals /shop", "Ru": "Сигналы /shop" },
+          "Label": { "Zh": "买烟 /shop", "En": "Signals /shop", "Ru": "Сигналы /shop" },
           "Command": "shop",
           "Style": "primary"
         },
         {
-          "Label": { "Zh": "突袭基地 /buyraid", "En": "Raids /buyraid", "Ru": "Рейды /buyraid" },
+          "Label": { "Zh": "突袭 /buyraid", "En": "Raids /buyraid", "Ru": "Рейды /buyraid" },
           "Command": "buyraid",
           "Style": "ghost"
         }
@@ -88,28 +116,36 @@
     },
     {
       "Id": "command_cheatsheet",
-      "Badge": "COMMANDS",
+      "Badge": {
+        "Zh": "命令",
+        "En": "COMMANDS",
+        "Ru": "КОМАНДЫ"
+      },
       "IconShortname": "computerstation",
       "IconSkin": 0,
       "Title": {
-        "Zh": "全服常用命令速查",
-        "En": "Essential Command Cheat Sheet",
-        "Ru": "Шпаргалка по командам"
+        "Zh": "常用命令速查",
+        "En": "Common Commands",
+        "Ru": "Основные команды"
       },
       "Summary": {
-        "Zh": "• 核心界面：/menu 总菜单 · /info /news 资讯百科 · /shop 商店 · /vip 特权 · /order 订单 · /daily 签到\n• 效率日常：/clearbag 清包 · /plink 种田 · /mini 飞机 · /vt 跳夜 · /st 技能 · /xp 经验 · /stats 榜单\n• 传送与场地：/home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light（特权）",
-        "En": "• Core UI: /menu · /info /news · /shop · /vip · /order · /daily · /kit\n• Daily QoL: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Travel & Sites: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)",
+        "Zh": "• 面板：/menu 总菜单 · /info /news 公告指南 · /shop 商店 · /vip 特权 · /order 订单 · /daily 签到\n• 日常：/clearbag 清包 · /plink 种田 · /mini 飞机 · /vt 跳夜 · /st 技能 · /xp 经验 · /stats 榜单\n• 传送与场地：/home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light（特权）",
+        "En": "• Menus: /menu · /info /news · /shop · /vip · /order · /daily · /kit\n• Daily: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Travel & Sites: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)",
         "Ru": "• Меню: /menu · /info /news · /shop · /vip · /order · /daily · /kit\n• Быт: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Телепорт и участки: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)"
       },
-      "CommandHint": "/menu 打开可视化总控台，几乎不用背命令",
+      "CommandHint": {
+        "Zh": "多数功能都在 /menu 里，点一下就能用",
+        "En": "Most features are also clickable inside /menu",
+        "Ru": "Почти всё доступно кнопками в /menu"
+      },
       "FooterTag": {
-        "Zh": "ALL VERIFIED COMMANDS",
-        "En": "ALL VERIFIED COMMANDS",
-        "Ru": "ВСЕ КОМАНДЫ"
+        "Zh": "全服常用命令",
+        "En": "Server commands",
+        "Ru": "Основные команды"
       },
       "Actions": [
         {
-          "Label": { "Zh": "打开总菜单 /menu", "En": "Open /menu", "Ru": "Меню /menu" },
+          "Label": { "Zh": "总菜单 /menu", "En": "Menu /menu", "Ru": "Меню /menu" },
           "Command": "menu",
           "Style": "primary"
         }
@@ -117,24 +153,32 @@
     },
     {
       "Id": "facility_rules_wipe",
-      "Badge": "RULES",
+      "Badge": {
+        "Zh": "公约",
+        "En": "RULES",
+        "Ru": "ПРАВИЛА"
+      },
       "IconShortname": "sign.wooden.large",
       "IconSkin": 0,
       "Title": {
-        "Zh": "园区公约、清图周期与数据保留",
-        "En": "Facility Rules, Wipe Cycle & Carry-Over",
-        "Ru": "Правила комплекса и расписание вайпов"
+        "Zh": "园区公约与清图周期",
+        "En": "Facility Rules & Wipe Cycle",
+        "Ru": "Правила и расписание вайпов"
       },
       "Summary": {
-        "Zh": "• 严禁卡 BUG、恶意圈占纪念碑/路边、偷抢他人活动战利品、骚扰辱骂或外挂脚本。\n• 双周清图（保留蓝图）：永久保留跨档经验 /xp、已买断 /vip 永久特权与历史战绩；单档建筑、背包、园区地产与炉具清档重置。",
-        "En": "• Zero exploits, no blocking monuments/roads, no loot griefing, no harassment or cheats.\n• Bi-weekly map wipe (BPs kept): permanent cross-wipe /xp, unlocked permanent /vip perks & stats carry over; bases, loot & build sites reset.",
-        "Ru": "• Запрещены баги, застройка РТ/дорог, гриферство лута, оскорбления и читы.\n• Вайп карты раз в 2 недели (чертежи сохраняются): вечный /xp и купленные навсегда /vip переносятся; базы и участки сбрасываются."
+        "Zh": "• 禁卡 BUG、禁圈占纪念碑与道路、禁抢他人活动战利品、禁外挂与辱骂骚扰。\n• 双周清图（保留蓝图）：跨档经验 /xp、永久买断 /vip 与历史战绩保留；建筑、背包、园区地产与炉具清档重置。",
+        "En": "• No exploits, no blocking monuments or roads, no stealing event loot, no cheats or harassment.\n• Bi-weekly map wipe (BPs kept): /xp, permanent /vip unlocks & career stats carry over; bases, items, sites & furnaces reset.",
+        "Ru": "• Запрещены баги, застройка РТ и дорог, кража чужого лута с событий, читы и оскорбления.\n• Вайп карты раз в 2 недели (чертежи остаются): /xp, вечные /vip и статистика переносятся; базы, вещи, участки и печи сбрасываются."
       },
-      "CommandHint": "每日 05:00 自动重启维护（提前 5 分钟播报） · QQ 群 957294766",
+      "CommandHint": {
+        "Zh": "每日 05:00 自动重启（提前 5 分钟播报） · QQ 群 957294766",
+        "En": "Daily restart 05:00 UTC+8 (5m notice) · QQ 957294766",
+        "Ru": "Рестарт каждый день в 05:00 UTC+8 · QQ 957294766"
+      },
       "FooterTag": {
-        "Zh": "BI-WEEKLY WIPE · BP KEPT",
-        "En": "BI-WEEKLY WIPE · BP KEPT",
-        "Ru": "ВАЙП РАЗ В 2 НЕД."
+        "Zh": "双周清图 · 保留蓝图",
+        "En": "Bi-weekly wipe · BPs kept",
+        "Ru": "Вайп раз в 2 нед. · Чертежи"
       },
       "Actions": [
         {

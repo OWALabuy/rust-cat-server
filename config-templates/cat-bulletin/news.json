@@ -1,35 +1,43 @@
 [
   {
     "Id": "news_2026_12_31_water_sites",
-    "Badge": "FEATURED",
+    "Badge": {
+      "Zh": "置顶",
+      "En": "NEW",
+      "Ru": "НОВОЕ"
+    },
     "Date": "2026.12.31",
     "Featured": true,
     "IconShortname": "flare",
     "IconSkin": 9200000000000000001,
     "Title": {
-      "Zh": "年末双新：无限储水桶 & 园区空岛海岛地产上线",
-      "En": "New Release: Infinite Water Barrel & Luxury Build Sites",
-      "Ru": "Новинки: Бесконечная бочка воды и частные острова"
+      "Zh": "近期更新：无限储水桶、空岛与海岛场地",
+      "En": "New: Infinite Water Barrel & Build Sites",
+      "Ru": "Новое: бочка воды и частные участки"
     },
     "Summary": {
-      "Zh": "• 无限储水桶上架 /shop 经营补给（2,500 猫币）：免接电、无视重力直上楼层、64 流量直带 32 个洒水器。\n• 园区地产专柜上架 9 套浮空岛/天空航母/海上浮岛/巨岩地堡（1.5万–10万），支持自由建基与空场地收回。",
-      "En": "• Infinite Water Barrel now in /shop Home & Gear (2,500 Coins): no power, ignores gravity, 64 flow (32 sprinklers).\n• Luxury Sites tab adds 9 floating islands, airships, sea rigs & bunkers (15k–100k) with free building & empty reclaim.",
-      "Ru": "• Бесконечная бочка воды в /shop (2 500 монет): без электричества, без гравитации, поток 64 (32 разбрызгивателя).\n• Раздел «Участки»: 9 островов, дирижаблей и бункеров (15к–100к) со свободной стройкой и возвратом пустого участка."
+      "Zh": "• 无限储水桶上架 /shop 经营补给（2,500 猫币）：免接电、无视重力往楼上送水，64 流量最多带 32 个洒水器。\n• /shop 园区地产上架 9 套浮空岛、海岛与巨岩地堡（1.5万–10万猫币），拆光建筑后可用 /site reclaim 收回信标。",
+      "En": "• Infinite Water Barrel is in /shop Home & Gear (2,500 Coins): no power, pumps uphill, 64 flow (up to 32 sprinklers).\n• 9 floating islands, sea rigs & rock bunkers are in /shop Luxury Sites (15k–100k Coins); use /site reclaim when empty.",
+      "Ru": "• Бесконечная бочка воды в /shop («Для дома», 2 500 монет): без тока, качает вверх, поток 64 (до 32 разбрызгивателей).\n• В /shop («Участки») 9 островов, платформ и бункеров (15к–100к монет); пустой участок можно вернуть через /site reclaim."
     },
-    "CommandHint": "/shop (经营补给 / 园区地产)  ·  /site list",
+    "CommandHint": {
+      "Zh": "/shop（经营补给 / 园区地产） · /site list",
+      "En": "/shop (Home & Gear / Luxury Sites) · /site list",
+      "Ru": "/shop (Для дома / Участки) · /site list"
+    },
     "FooterTag": {
-      "Zh": "LIVE · 2026.12.31",
-      "En": "LIVE · 2026.12.31",
-      "Ru": "В ИГРЕ · 2026.12.31"
+      "Zh": "2026.12.31",
+      "En": "2026.12.31",
+      "Ru": "2026.12.31"
     },
     "LinkSection": "farming",
     "LinkItemId": "infinite_water_barrel",
     "Actions": [
       {
         "Label": {
-          "Zh": "去逛商店 /shop",
+          "Zh": "打开 /shop",
           "En": "Open /shop",
-          "Ru": "Магазин /shop"
+          "Ru": "Открыть /shop"
         },
         "Command": "shop",
         "Style": "ghost"
@@ -38,100 +46,116 @@
   },
   {
     "Id": "news_build_sites",
-    "Badge": "LUXURY",
+    "Badge": {
+      "Zh": "地产",
+      "En": "SITES",
+      "Ru": "УЧАСТКИ"
+    },
     "Date": "2026.12.31",
     "Featured": false,
     "IconShortname": "flare",
     "IconSkin": 9200000000000000003,
     "Title": {
-      "Zh": "园区地产专柜：在云端与海上自由盖家",
-      "En": "Luxury Sites: Build in the Sky or Open Sea",
-      "Ru": "Участки комплекса: стройтесь в небе и на воде"
+      "Zh": "园区地产：空岛、海岛与地堡",
+      "En": "Build Sites: Sky, Sea & Bunkers",
+      "Ru": "Участки: небо, море и бункеры"
     },
     "Summary": {
-      "Zh": "S/M/L 三档规格（5×6 至 10×11 地基），扔出信标预览旋转调高后落地，未动工随时 /site reclaim 退信标。",
-      "En": "S/M/L sizes (5×6 to 10×11 foundations). Throw beacon to preview, rotate & adjust height; /site reclaim when empty.",
-      "Ru": "Размеры S/M/L (от 5×6 до 10×11 фундаментов). Бросьте маяк для предпросмотра; пустой участок можно вернуть."
+      "Zh": "5×6 到 10×11 三档规格，扔信标预览调高度与朝向，确认后可直接拍地基建家。",
+      "En": "Sizes from 5×6 to 10×11 foundations. Throw the beacon to preview, rotate, adjust height, then confirm.",
+      "Ru": "Размеры от 5×6 до 10×11 фундаментов. Бросьте маяк для предпросмотра, поверните, задайте высоту и подтвердите."
     },
     "FooterTag": {
       "Zh": "15,000 – 100,000 猫币",
-      "En": "15,000 – 100,000 COINS",
-      "Ru": "15 000 – 100 000 МОНЕТ"
+      "En": "15,000 – 100,000 Coins",
+      "Ru": "15 000 – 100 000 монет"
     },
     "LinkSection": "sites",
     "LinkItemId": "sites_catalog"
   },
   {
     "Id": "news_industrial_recycler",
-    "Badge": "TECH",
+    "Badge": {
+      "Zh": "设施",
+      "En": "TECH",
+      "Ru": "ТЕХНИКА"
+    },
     "Date": "2026.12.29",
     "Featured": false,
     "IconShortname": "box.repair.bench",
     "IconSkin": 910261201,
     "Title": {
-      "Zh": "工业分解机上线：直连传送带全自动分解",
-      "En": "Industrial Recycler: Full Pipe Automation",
-      "Ru": "Промышленный переработчик с конвейерами"
+      "Zh": "工业分解机：接传送带自动拆",
+      "En": "Industrial Recycler: Conveyor Setup",
+      "Ru": "Промышленный переработчик"
     },
     "Summary": {
-      "Zh": "/shop 经营补给 2,000 猫币，落地自带工业适配器、输入输出分槽、进料自动启停且防废料吐地，锤子可收回。",
-      "En": "2,000 Coins in Home & Gear. Built-in storage adaptor, split I/O slots, auto-start on pipe transfer & hammer pickup.",
-      "Ru": "2 000 монет в «Для дома». Встроенный адаптер, раздельные слоты входа/выхода, автозапуск и подбор киянкой."
+      "Zh": "/shop 经营补给 2,000 猫币。自带适配器，输入输出分槽，进料自动开机，锤子可收回。",
+      "En": "2,000 Coins in Home & Gear. Built-in adaptor, split input/output slots, auto-starts on pipe feed, hammer pickup.",
+      "Ru": "2 000 монет в «Для дома». Встроенный адаптер, раздельные слоты входа/выхода, автозапуск от конвейера, подбор киянкой."
     },
     "FooterTag": {
-      "Zh": "HOME · 2,000 猫币",
-      "En": "HOME · 2,000 COINS",
-      "Ru": "ДОМ · 2 000 МОНЕТ"
+      "Zh": "经营补给 · 2,000 猫币",
+      "En": "Home & Gear · 2,000 Coins",
+      "Ru": "Для дома · 2 000 монет"
     },
     "LinkSection": "farming",
     "LinkItemId": "industrial_recycler"
   },
   {
     "Id": "news_zao_new_drugs",
-    "Badge": "PILLS",
+    "Badge": {
+      "Zh": "药品",
+      "En": "PILLS",
+      "Ru": "АПТЕКА"
+    },
     "Date": "2026.12.30",
     "Featured": false,
     "IconShortname": "mixingtable",
     "IconSkin": 0,
     "Title": {
-      "Zh": "吃枣药丸收官：肾上腺素 & 含笑半步癫实装",
-      "En": "Zao Pills Complete: Adrenaline & Half-Step Smile",
-      "Ru": "Новые препараты: Адреналин и «Полшага с улыбкой»"
+      "Zh": "新增药品：肾上腺素 & 含笑半步癫",
+      "En": "New Pills: Adrenaline & Half-Step Smile",
+      "Ru": "Новые препараты: Адреналин и Улыбка на полшага"
     },
     "Summary": {
-      "Zh": "肾上腺素（四档战斗吸血，加快饱食水分消耗）与含笑半步癫（站桩高额减伤，聊天带笑触发四大部档案彩蛋）已入调制台与商店。",
-      "En": "Adrenaline (4-tier combat lifesteal) and Half-Step Smile (stand-still damage reduction + chat laugh easter egg) now live.",
-      "Ru": "Адреналин (вампиризм 4 уровней) и «Полшага с улыбкой» (снижение урона на месте + пасхалка в чате) уже доступны."
+      "Zh": "肾上腺素四档吸血（加快掉饱食水分）；含笑半步癫站定高减伤、移动削弱，已在调制台和商店上线。",
+      "En": "Adrenaline gives 4-tier lifesteal (drains food/water faster); Half-Step Smile gives high stand-still DR. Craft or buy in /shop.",
+      "Ru": "Адреналин даёт вампиризм (ускоряет голод и жажду); Улыбка на полшага режет урон стоя на месте. Крафт или /shop."
     },
     "FooterTag": {
-      "Zh": "MIXING TABLE · 64 ICONS",
-      "En": "MIXING TABLE · 64 ICONS",
-      "Ru": "СТОЛ СМЕШИВАНИЯ"
+      "Zh": "调制台 · /shop 吃枣药丸",
+      "En": "Mixing Table · /shop Zao Pills",
+      "Ru": "Стол смешивания · /shop Аптека"
     },
     "LinkSection": "power",
     "LinkItemId": "zao_pills_guide"
   },
   {
     "Id": "news_monument_beasts",
-    "Badge": "WORLD",
+    "Badge": {
+      "Zh": "野外",
+      "En": "WORLD",
+      "Ru": "МИР"
+    },
     "Date": "2026.12.30",
     "Featured": false,
     "IconShortname": "rifle.ak",
     "IconSkin": 0,
     "Title": {
-      "Zh": "纪念碑变异异兽 & 野外双首领（坤 / 小老虎）",
-      "En": "Monument Beasts & Roaming World Bosses",
-      "Ru": "Мутанты на РТ и бродячие мировые боссы"
+      "Zh": "纪念碑变异动物 & 野外双首领",
+      "En": "Monument Beasts & World Bosses",
+      "Ru": "Мутанты на РТ и мировые боссы"
     },
     "Summary": {
-      "Zh": "各纪念碑现已驻守中立巨型变异动物（不主动攻击，反击极猛，掉前期实用补给）；野外常驻近战「坤」与远程「小老虎」。",
-      "En": "Neutral giant mutated beasts now guard monuments (passive until provoked, great early loot) alongside world bosses Kun & Little Tiger.",
-      "Ru": "Нейтральные гигантские мутанты на РТ (не нападают первыми, хороший лут) и мировые боссы Кунь и Тигрёнок."
+      "Zh": "纪念碑驻守中立巨型动物，不打不还手，击杀掉前期装备与材料；野外常驻首领「坤」和「小老虎」。",
+      "En": "Neutral giant beasts roam monuments (passive until hit, drop early gear); world bosses Kun & Little Tiger patrol the map.",
+      "Ru": "У РТ бродят нейтральные гигантские звери (не бьют первыми, хороший ранний лут); по карте ходят боссы Кун и Тигрёнок."
     },
     "FooterTag": {
-      "Zh": "PVE · NO MAP MARKER",
-      "En": "PVE · EXPLORE",
-      "Ru": "PVE · МИР"
+      "Zh": "野外与纪念碑",
+      "En": "Monuments & World",
+      "Ru": "РТ и карта"
     },
     "LinkSection": "combat",
     "LinkItemId": "world_bosses_beasts"

@@ -64,6 +64,7 @@ namespace Oxide.Plugins
 
         #region Config & Data Models
 
+        [JsonConverter(typeof(LocTextConverter))]
         public sealed class LocText
         {
             public string Zh = string.Empty;
@@ -86,6 +87,43 @@ namespace Oxide.Plugins
                 if (!string.IsNullOrEmpty(En)) return En;
                 return !string.IsNullOrEmpty(Zh) ? Zh : (Ru ?? string.Empty);
             }
+
+            public bool IsEmpty() => string.IsNullOrWhiteSpace(Zh) && string.IsNullOrWhiteSpace(En) && string.IsNullOrWhiteSpace(Ru);
+        }
+
+        private sealed class LocTextConverter : JsonConverter
+        {
+            public override bool CanConvert(Type objectType) => objectType == typeof(LocText);
+
+            public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+            {
+                if (reader.TokenType == JsonToken.Null) return new LocText();
+                if (reader.TokenType == JsonToken.String)
+                {
+                    string s = Convert.ToString(reader.Value, CultureInfo.InvariantCulture) ?? string.Empty;
+                    return new LocText(s, s, s);
+                }
+                if (reader.TokenType == JsonToken.StartObject)
+                {
+                    var obj = Newtonsoft.Json.Linq.JObject.Load(reader);
+                    return new LocText(
+                        (string)obj["Zh"] ?? (string)obj["zh"] ?? string.Empty,
+                        (string)obj["En"] ?? (string)obj["en"] ?? string.Empty,
+                        (string)obj["Ru"] ?? (string)obj["ru"] ?? string.Empty
+                    );
+                }
+                return new LocText();
+            }
+
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+            {
+                var lt = value as LocText ?? new LocText();
+                writer.WriteStartObject();
+                writer.WritePropertyName("Zh"); writer.WriteValue(lt.Zh ?? string.Empty);
+                writer.WritePropertyName("En"); writer.WriteValue(lt.En ?? string.Empty);
+                writer.WritePropertyName("Ru"); writer.WriteValue(lt.Ru ?? string.Empty);
+                writer.WriteEndObject();
+            }
         }
 
         public sealed class ActionButtonDef
@@ -106,14 +144,14 @@ namespace Oxide.Plugins
         public sealed class BulletinEntry
         {
             public string Id = string.Empty;
-            public string Badge = string.Empty;
+            public LocText Badge = new LocText();
             public string Date = string.Empty;
             public bool Featured;
             public string IconShortname = string.Empty;
             public ulong IconSkin;
             public LocText Title = new LocText();
             public LocText Summary = new LocText();
-            public string CommandHint = string.Empty;
+            public LocText CommandHint = new LocText();
             public LocText FooterTag = new LocText();
             public string LinkSection = string.Empty;
             public string LinkItemId = string.Empty;
@@ -124,7 +162,7 @@ namespace Oxide.Plugins
         public sealed class GuideCategory
         {
             public string Id = string.Empty;
-            public string Eyebrow = string.Empty;
+            public LocText Eyebrow = new LocText();
             public LocText Title = new LocText();
             public LocText Subtitle = new LocText();
             public List<BulletinEntry> Items = new List<BulletinEntry>();
@@ -158,40 +196,40 @@ namespace Oxide.Plugins
 
             [JsonProperty("BrandSubtitle")]
             public LocText BrandSubtitle = new LocText(
-                "小猫咪 PVE · 园区资讯与百科",
-                "CatServer PVE · Facility Bulletin & Guide",
-                "CatServer PvE · Вестник и справочник"
+                "小猫咪 PVE · 公告与玩法指南",
+                "CatServer PVE · Updates & Guide",
+                "CatServer PvE · Новости и гайд"
             );
 
             [JsonProperty("SidebarFooterTitle")]
             public LocText SidebarFooterTitle = new LocText(
-                "园区服务台",
-                "FACILITY DESK",
-                "СЛУЖБА КОМПЛЕКСА"
+                "常用入口",
+                "QUICK INFO",
+                "СПРАВКА"
             );
 
             [JsonProperty("SidebarFooterBody")]
             public LocText SidebarFooterBody = new LocText(
-                "QQ 群 957294766\n/menu 总菜单 · /info 百科\n/news 资讯 · Linux / Proton",
-                "QQ Group 957294766\n/menu Terminal · /info Guide\n/news Updates · Linux Ready",
-                "QQ 957294766\n/menu Терминал · /info Гид\n/news Новости · Linux / Proton"
+                "QQ 群 957294766\n/menu 总菜单 · /info 指南\n/news 公告 · Linux / Proton",
+                "QQ Group 957294766\n/menu Menu · /info Guide\n/news Updates · Linux / Proton",
+                "QQ 957294766\n/menu Меню · /info Гайд\n/news Новости · Linux / Proton"
             );
 
             [JsonProperty("SidebarCredit")]
-            public string SidebarCredit = "OWALabuy · Gruvbox Edition";
+            public string SidebarCredit = "CatServer PVE";
 
             [JsonProperty("WelcomeMessage")]
             public LocText WelcomeMessage = new LocText(
-                "<color=#fabd2f>【真理部】</color> 欢迎 <color=#ebdbb2>{name}</color> 来到小猫咪 PVE，大猫正在看着你。\n<color=#b8bb26>/info</color> 园区资讯与百科  |  <color=#b8bb26>/menu</color> 总菜单  |  <color=#b8bb26>/kit</color> 新手包",
-                "<color=#fabd2f>[Ministry of Truth]</color> Welcome to CatServer PVE, <color=#ebdbb2>{name}</color>. Big Cat is watching you.\n<color=#b8bb26>/info</color> Bulletin & Guide  |  <color=#b8bb26>/menu</color> Terminal  |  <color=#b8bb26>/kit</color> Starter Kits",
-                "<color=#fabd2f>[Министерство правды]</color> С возвращением, <color=#ebdbb2>{name}</color>. Большой Кот следит за тобой.\n<color=#b8bb26>/info</color> Вестник и гид  |  <color=#b8bb26>/menu</color> Терминал  |  <color=#b8bb26>/kit</color> Наборы"
+                "<color=#fabd2f>【真理部】</color> 欢迎 <color=#ebdbb2>{name}</color>，大猫正在看着你。\n<color=#b8bb26>/info</color> 公告与指南  |  <color=#b8bb26>/menu</color> 总菜单  |  <color=#b8bb26>/kit</color> 礼包",
+                "<color=#fabd2f>[Ministry of Truth]</color> Welcome, <color=#ebdbb2>{name}</color>. Big Cat is watching you.\n<color=#b8bb26>/info</color> Guide & News  |  <color=#b8bb26>/menu</color> Menu  |  <color=#b8bb26>/kit</color> Kits",
+                "<color=#fabd2f>[Министерство правды]</color> С возвращением, <color=#ebdbb2>{name}</color>. Большой Кот следит за тобой.\n<color=#b8bb26>/info</color> Гайд и новости  |  <color=#b8bb26>/menu</color> Меню  |  <color=#b8bb26>/kit</color> Наборы"
             );
 
             [JsonProperty("UnreadNoticeHint")]
             public LocText UnreadNoticeHint = new LocText(
-                "<color=#fe8019>[最新资讯 {version}]</color> 园区有新内容上线，输入 <color=#b8bb26>/news</color> 查看详情与使用指南。",
-                "<color=#fe8019>[New Update {version}]</color> Fresh content is live! Type <color=#b8bb26>/news</color> to check guides.",
-                "<color=#fe8019>[Обновление {version}]</color> В комплексе новинки! Введите <color=#b8bb26>/news</color>, чтобы открыть гид."
+                "<color=#fe8019>[更新 {version}]</color> 公告已更新，输入 <color=#b8bb26>/news</color> 查看。",
+                "<color=#fe8019>[Update {version}]</color> New server changes are live. Type <color=#b8bb26>/news</color> to read.",
+                "<color=#fe8019>[Обновление {version}]</color> Вышли изменения на сервере. Введите <color=#b8bb26>/news</color>."
             );
 
             [JsonProperty("NewsDataPath")]
@@ -406,6 +444,7 @@ namespace Oxide.Plugins
                 {
                     var cat = JsonConvert.DeserializeObject<GuideCategory>(File.ReadAllText(file));
                     if (cat == null || string.IsNullOrWhiteSpace(cat.Id)) continue;
+                    if (cat.Eyebrow == null) cat.Eyebrow = new LocText();
                     if (cat.Title == null) cat.Title = new LocText(cat.Id, cat.Id, cat.Id);
                     if (cat.Subtitle == null) cat.Subtitle = new LocText();
                     if (cat.Items == null) cat.Items = new List<BulletinEntry>();
@@ -425,8 +464,10 @@ namespace Oxide.Plugins
         private static void NormalizeEntry(BulletinEntry entry)
         {
             if (entry == null) return;
+            if (entry.Badge == null) entry.Badge = new LocText();
             if (entry.Title == null) entry.Title = new LocText();
             if (entry.Summary == null) entry.Summary = new LocText();
+            if (entry.CommandHint == null) entry.CommandHint = new LocText();
             if (entry.FooterTag == null) entry.FooterTag = new LocText();
             if (entry.DetailBlocks == null) entry.DetailBlocks = new List<DetailBlock>();
             if (entry.Actions == null) entry.Actions = new List<ActionButtonDef>();
@@ -439,18 +480,18 @@ namespace Oxide.Plugins
                 new BulletinEntry
                 {
                     Id = "welcome_bulletin",
-                    Badge = "NEW",
+                    Badge = new LocText("置顶", "NEW", "НОВОЕ"),
                     Date = "2026.12.31",
                     Featured = true,
                     IconShortname = "water.barrel",
-                    Title = new LocText("园区资讯看板上线", "Facility Bulletin Is Live", "Вестник комплекса запущен"),
+                    Title = new LocText("园区公告与指南", "Facility Updates & Guide", "Новости и гайд"),
                     Summary = new LocText(
-                        "欢迎使用全新 Gruvbox 资讯与百科看板。所有最新玩法更新与图文使用指南都将在这里第一时间同步。",
-                        "Welcome to the new Gruvbox Facility Bulletin & Guide. Latest updates and concise how-to cards live here.",
-                        "Добро пожаловать в новый вестник и справочник комплекса в стиле Gruvbox."
+                        "这里汇集近期更新内容和常用玩法说明。",
+                        "Recent server changes and short how-to guides live here.",
+                        "Здесь собраны последние изменения и короткие гайды."
                     ),
-                    CommandHint = "/info  ·  /news  ·  /guide  ·  /menu",
-                    FooterTag = new LocText("CATSERVER · BULLETIN", "CATSERVER · BULLETIN", "CATSERVER · ВЕСТНИК")
+                    CommandHint = new LocText("/info  ·  /news  ·  /menu", "/info  ·  /news  ·  /menu", "/info  ·  /news  ·  /menu"),
+                    FooterTag = new LocText("小猫咪 PVE", "CatServer PVE", "CatServer PvE")
                 }
             };
         }
@@ -460,28 +501,28 @@ namespace Oxide.Plugins
             return new GuideCategory
             {
                 Id = "start",
-                Eyebrow = "02 / START HERE",
+                Eyebrow = new LocText("02 / 新手开局", "02 / START HERE", "02 / СТАРТ"),
                 Title = new LocText("新手开局", "Start Here", "Старт"),
-                Subtitle = new LocText("三步上手小猫咪 PVE 园区", "Three quick steps to get started", "Три простых шага для старта"),
+                Subtitle = new LocText("死亡不掉装备 · 建家 3 折维护", "Keep loot on death · 30% upkeep", "Лут не выпадает · 30% содержание"),
                 Items = new List<BulletinEntry>
                 {
                     new BulletinEntry
                     {
                         Id = "start_basics",
-                        Badge = "STEP 01",
+                        Badge = new LocText("第 1 步", "STEP 1", "ШАГ 1"),
                         IconShortname = "bow.hunting",
-                        Title = new LocText("领新手包与随身小飞机", "Starter Kits & Portable Mini", "Стартовый набор и миникоптер"),
+                        Title = new LocText("领新手包与随身小飞机", "Starter Kits & Portable Mini", "Стартовые наборы и миникоптер"),
                         Summary = new LocText(
-                            "输入 /kit 领取新手工具包与建家包，输入 /mini 随时唤出个人小飞机探索全图。",
-                            "Use /kit for starter & base kits, and /mini anytime to summon your personal minicopter.",
-                            "Используйте /kit для стартовых наборов и /mini для вызова личного миникоптера."
+                            "输入 /kit 领新手包与建家包，输入 /mini 随时召唤个人小飞机。",
+                            "Use /kit for starter & base kits, and /mini to summon a personal minicopter.",
+                            "Возьмите наборы через /kit и вызывайте личный миникоптер командой /mini."
                         ),
-                        CommandHint = "/kit  ·  /mini  ·  /menu",
-                        FooterTag = new LocText("STARTER · FREE", "STARTER · FREE", "СТАРТ · БЕСПЛАТНО"),
+                        CommandHint = new LocText("/kit  ·  /mini  ·  /menu", "/kit  ·  /mini  ·  /menu", "/kit  ·  /mini  ·  /menu"),
+                        FooterTag = new LocText("新手起步", "Starter", "Старт"),
                         Actions = new List<ActionButtonDef>
                         {
-                            new ActionButtonDef { Label = new LocText("打开 /kit", "Open /kit", "Открыть /kit"), Command = "kit", Style = "primary" },
-                            new ActionButtonDef { Label = new LocText("总菜单 /menu", "Terminal /menu", "Меню /menu"), Command = "menu", Style = "ghost" }
+                            new ActionButtonDef { Label = new LocText("领礼包 /kit", "Open /kit", "Наборы /kit"), Command = "kit", Style = "primary" },
+                            new ActionButtonDef { Label = new LocText("总菜单 /menu", "Menu /menu", "Меню /menu"), Command = "menu", Style = "ghost" }
                         }
                     }
                 }
@@ -983,8 +1024,10 @@ namespace Oxide.Plugins
             {
                 Text =
                 {
-                    Text = unread ? $"● NEW · {_config.NoticeVersion}" : $"● v{_config.NoticeVersion}",
-                    Font = FontMono,
+                    Text = unread
+                        ? UiText(L, $"● 新版 {_config.NoticeVersion}", $"● NEW {_config.NoticeVersion}", $"● НОВ. {_config.NoticeVersion}")
+                        : $"● v{_config.NoticeVersion}",
+                    Font = unread ? FontBold : FontMono,
                     FontSize = 10,
                     Color = unread ? ColOrange : ColGreen,
                     Align = TextAnchor.MiddleCenter
@@ -1020,13 +1063,13 @@ namespace Oxide.Plugins
 
             ui.Add(new CuiLabel
             {
-                Text = { Text = UiText(L, "栏目导航", "SECTIONS", "РАЗДЕЛЫ"), Font = FontMono, FontSize = 10, Color = ColMuted, Align = TextAnchor.MiddleLeft },
+                Text = { Text = UiText(L, "目录", "SECTIONS", "РАЗДЕЛЫ"), Font = FontBold, FontSize = 10, Color = ColMuted, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.08 0.935", AnchorMax = "0.92 0.98" }
             }, side);
 
             // Build nav list: 01 News + dynamic guide categories
             var navItems = new List<(string id, string num, string title, bool showNew)>();
-            navItems.Add(("news", "01", UiText(L, "园区资讯", "Facility News", "Новости комплекса"), unread));
+            navItems.Add(("news", "01", UiText(L, "园区公告", "Updates", "Новости"), unread));
             for (int i = 0; i < _categories.Count && navItems.Count < 8; i++)
             {
                 var c = _categories[i];
@@ -1091,7 +1134,7 @@ namespace Oxide.Plugins
                     }, btnName, btnName + ".New");
                     ui.Add(new CuiLabel
                     {
-                        Text = { Text = "NEW", Font = FontBold, FontSize = 9, Color = ColInk, Align = TextAnchor.MiddleCenter },
+                        Text = { Text = UiText(L, "新", "NEW", "НОВ"), Font = FontBold, FontSize = 9, Color = ColInk, Align = TextAnchor.MiddleCenter },
                         RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1" }
                     }, btnName + ".New");
                 }
@@ -1108,7 +1151,7 @@ namespace Oxide.Plugins
             string footCard = AddFramedBox(ui, side, "CatBulletin.FootCard", "0.06 0.03", "0.94 0.235", ColCard, ColLine);
             ui.Add(new CuiLabel
             {
-                Text = { Text = _config.SidebarFooterTitle.Get(L), Font = FontMono, FontSize = 10, Color = ColYellow, Align = TextAnchor.MiddleLeft },
+                Text = { Text = _config.SidebarFooterTitle.Get(L), Font = FontBold, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.08 0.74", AnchorMax = "0.92 0.94" }
             }, footCard);
 
@@ -1124,7 +1167,7 @@ namespace Oxide.Plugins
                 {
                     Button = { Color = ColYellow, Command = $"{UiCmdPrefix} ack" },
                     RectTransform = { AnchorMin = "0.08 0.06", AnchorMax = "0.92 0.23" },
-                    Text = { Text = UiText(L, "✓ 已知晓本版更新", "✓ GOT IT (MARK READ)", "✓ ПРОЧИТАНО"), Font = FontBold, FontSize = 11, Color = ColInk, Align = TextAnchor.MiddleCenter }
+                    Text = { Text = UiText(L, "标记已读", "Mark Read", "Прочитано"), Font = FontBold, FontSize = 11, Color = ColInk, Align = TextAnchor.MiddleCenter }
                 }, footCard);
             }
             else
@@ -1182,10 +1225,10 @@ namespace Oxide.Plugins
             }
 
             // Section Header
-            string eyebrow = !string.IsNullOrEmpty(cat.Eyebrow) ? cat.Eyebrow : cat.Id.ToUpperInvariant();
+            string eyebrow = cat.Eyebrow != null && !cat.Eyebrow.IsEmpty() ? cat.Eyebrow.Get(L) : cat.Title.Get(L);
             ui.Add(new CuiLabel
             {
-                Text = { Text = eyebrow, Font = FontMono, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
+                Text = { Text = eyebrow, Font = FontBold, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.03 0.925", AnchorMax = "0.97 0.975" }
             }, content);
 
@@ -1256,13 +1299,13 @@ namespace Oxide.Plugins
                 // Compact top eyebrow
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = "01 / FACILITY BULLETIN · " + _config.NoticeVersion, Font = FontMono, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
+                    Text = { Text = UiText(L, $"01 / 园区公告 · {_config.NoticeVersion}", $"01 / UPDATES · {_config.NoticeVersion}", $"01 / НОВОСТИ · {_config.NoticeVersion}"), Font = FontBold, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
                     RectTransform = { AnchorMin = "0.03 0.935", AnchorMax = "0.65 0.98" }
                 }, content);
 
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = UiText(L, "最新更新与精选玩法速览", "Latest updates & featured guides", "Свежие обновления и гиды"), Font = FontRegular, FontSize = 11, Color = ColMuted, Align = TextAnchor.MiddleRight },
+                    Text = { Text = UiText(L, "近期改动与玩法说明", "Recent updates & guides", "Последние изменения и гайды"), Font = FontRegular, FontSize = 11, Color = ColMuted, Align = TextAnchor.MiddleRight },
                     RectTransform = { AnchorMin = "0.55 0.935", AnchorMax = "0.97 0.98" }
                 }, content);
 
@@ -1291,7 +1334,7 @@ namespace Oxide.Plugins
             {
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = "01 / ARCHIVE · " + UiText(L, "更多园区资讯", "MORE UPDATES", "АРХИВ НОВОСТЕЙ"), Font = FontMono, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
+                    Text = { Text = UiText(L, "01 / 往期公告", "01 / ARCHIVE", "01 / АРХИВ"), Font = FontBold, FontSize = 11, Color = ColYellow, Align = TextAnchor.MiddleLeft },
                     RectTransform = { AnchorMin = "0.03 0.92", AnchorMax = "0.97 0.97" }
                 }, content);
 
@@ -1331,7 +1374,9 @@ namespace Oxide.Plugins
             }, card);
 
             // Badge + Date row
-            string badgeText = string.IsNullOrEmpty(entry.Badge) ? "FEATURED" : entry.Badge;
+            string badgeText = entry.Badge != null && !entry.Badge.IsEmpty()
+                ? entry.Badge.Get(L)
+                : UiText(L, "置顶", "NEW", "НОВОЕ");
             ui.Add(new CuiPanel
             {
                 Image = { Color = ColOrange },
@@ -1366,12 +1411,13 @@ namespace Oxide.Plugins
             }, card);
 
             // Command code bar if present
-            if (!string.IsNullOrEmpty(entry.CommandHint))
+            string featCmd = entry.CommandHint != null ? entry.CommandHint.Get(L) : string.Empty;
+            if (!string.IsNullOrEmpty(featCmd))
             {
                 string codeBox = AddFramedBox(ui, card, name + ".Code", "0.025 0.08", "0.46 0.23", ColInk, ColLineSoft);
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = entry.CommandHint, Font = FontMono, FontSize = 11, Color = ColGreen, Align = TextAnchor.MiddleLeft },
+                    Text = { Text = featCmd, Font = FontRegular, FontSize = 11, Color = ColGreen, Align = TextAnchor.MiddleLeft },
                     RectTransform = { AnchorMin = "0.04 0", AnchorMax = "0.96 1" }
                 }, codeBox);
             }
@@ -1381,7 +1427,7 @@ namespace Oxide.Plugins
             AddCardIcon(ui, iconFrame, entry.IconShortname, entry.IconSkin, "0.24 0.22", "0.76 0.88");
             ui.Add(new CuiLabel
             {
-                Text = { Text = entry.FooterTag.Get(L), Font = FontMono, FontSize = 9, Color = ColMuted, Align = TextAnchor.MiddleCenter },
+                Text = { Text = entry.FooterTag.Get(L), Font = FontRegular, FontSize = 10, Color = ColMuted, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = "0.04 0.03", AnchorMax = "0.96 0.20" }
             }, iconFrame);
 
@@ -1422,7 +1468,7 @@ namespace Oxide.Plugins
             // Footer tag + button
             ui.Add(new CuiLabel
             {
-                Text = { Text = entry.FooterTag.Get(L), Font = FontMono, FontSize = 9, Color = ColAqua, Align = TextAnchor.MiddleLeft },
+                Text = { Text = entry.FooterTag.Get(L), Font = FontRegular, FontSize = 10, Color = ColAqua, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.04 0.04", AnchorMax = "0.56 0.21" }
             }, card);
 
@@ -1435,11 +1481,12 @@ namespace Oxide.Plugins
 
             // Header row: Number + Badge
             string numText = indexNum.ToString("D2", CultureInfo.InvariantCulture);
-            if (!string.IsNullOrEmpty(entry.Badge))
-                numText += " · " + entry.Badge;
+            string badgeLabel = entry.Badge != null ? entry.Badge.Get(L) : string.Empty;
+            if (!string.IsNullOrEmpty(badgeLabel))
+                numText += " · " + badgeLabel;
             ui.Add(new CuiLabel
             {
-                Text = { Text = numText, Font = FontMono, FontSize = 10, Color = ColRed, Align = TextAnchor.MiddleLeft },
+                Text = { Text = numText, Font = FontBold, FontSize = 10, Color = ColRed, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.045 0.84", AnchorMax = "0.75 0.95" }
             }, card);
 
@@ -1458,7 +1505,8 @@ namespace Oxide.Plugins
             }, card);
 
             // Summary body
-            bool hasCmd = !string.IsNullOrEmpty(entry.CommandHint);
+            string cmdHint = entry.CommandHint != null ? entry.CommandHint.Get(L) : string.Empty;
+            bool hasCmd = !string.IsNullOrEmpty(cmdHint);
             float bodyMinY = hasCmd ? 0.34f : 0.22f;
             ui.Add(new CuiLabel
             {
@@ -1472,7 +1520,7 @@ namespace Oxide.Plugins
                 string codeBox = AddFramedBox(ui, card, name + ".Code", "0.045 0.21", "0.955 0.32", ColInk, ColLineSoft);
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = entry.CommandHint, Font = FontMono, FontSize = 10, Color = ColGreen, Align = TextAnchor.MiddleLeft },
+                    Text = { Text = cmdHint, Font = FontRegular, FontSize = 10, Color = ColGreen, Align = TextAnchor.MiddleLeft },
                     RectTransform = { AnchorMin = "0.03 0", AnchorMax = "0.97 1" }
                 }, codeBox);
             }
@@ -1480,7 +1528,7 @@ namespace Oxide.Plugins
             // Footer tag + action buttons
             ui.Add(new CuiLabel
             {
-                Text = { Text = entry.FooterTag.Get(L), Font = FontMono, FontSize = 9, Color = ColAqua, Align = TextAnchor.MiddleLeft },
+                Text = { Text = entry.FooterTag.Get(L), Font = FontRegular, FontSize = 10, Color = ColAqua, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.045 0.04", AnchorMax = "0.48 0.17" }
             }, card);
 
@@ -1494,15 +1542,15 @@ namespace Oxide.Plugins
             // Priority 1: explicit LinkSection/LinkItemId jump or own DetailBlocks
             if (!string.IsNullOrEmpty(entry.LinkSection) && !string.IsNullOrEmpty(entry.LinkItemId))
             {
-                buttons.Add((UiText(L, "查看指南 →", "Guide →", "Гид →"), $"{UiCmdPrefix} detail {entry.LinkSection} {entry.LinkItemId}", "primary"));
+                buttons.Add((UiText(L, "看说明", "Guide", "Гайд"), $"{UiCmdPrefix} detail {entry.LinkSection} {entry.LinkItemId}", "primary"));
             }
             else if (!string.IsNullOrEmpty(entry.LinkSection))
             {
-                buttons.Add((UiText(L, "前往栏目 →", "Open Tab →", "Открыть →"), $"{UiCmdPrefix} sec {entry.LinkSection}", "primary"));
+                buttons.Add((UiText(L, "进入栏目", "Open", "Открыть"), $"{UiCmdPrefix} sec {entry.LinkSection}", "primary"));
             }
             else if (entry.DetailBlocks != null && entry.DetailBlocks.Count > 0)
             {
-                buttons.Add((UiText(L, "展开详情 →", "Details →", "Подробнее →"), $"{UiCmdPrefix} detail {sectionId} {entry.Id}", "accent"));
+                buttons.Add((UiText(L, "看详情", "Details", "Подробнее"), $"{UiCmdPrefix} detail {sectionId} {entry.Id}", "accent"));
             }
 
             // Priority 2: explicit ActionButtonDefs
@@ -1552,12 +1600,14 @@ namespace Oxide.Plugins
             string L = state.LangCode;
 
             // Breadcrumb Back button
-            AddStyledButton(ui, content, "CatBulletin.Back", "0.03 0.905", "0.175 0.965", UiText(L, "← 返回列表", "← Back", "← Назад"), $"{UiCmdPrefix} back", "ghost", 11);
+            AddStyledButton(ui, content, "CatBulletin.Back", "0.03 0.905", "0.175 0.965", UiText(L, "← 返回", "← Back", "← Назад"), $"{UiCmdPrefix} back", "ghost", 11);
 
-            string badge = string.IsNullOrEmpty(entry.Badge) ? "GUIDE" : entry.Badge;
+            string badge = entry.Badge != null && !entry.Badge.IsEmpty()
+                ? entry.Badge.Get(L)
+                : UiText(L, "说明", "GUIDE", "ГАЙД");
             ui.Add(new CuiLabel
             {
-                Text = { Text = badge + (string.IsNullOrEmpty(entry.Date) ? "" : " · " + entry.Date), Font = FontMono, FontSize = 11, Color = ColOrange, Align = TextAnchor.MiddleLeft },
+                Text = { Text = badge + (string.IsNullOrEmpty(entry.Date) ? "" : " · " + entry.Date), Font = FontBold, FontSize = 11, Color = ColOrange, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.195 0.915", AnchorMax = "0.78 0.965" }
             }, content);
 
@@ -1646,12 +1696,13 @@ namespace Oxide.Plugins
             }
 
             // Bottom command bar & action buttons
-            if (!string.IsNullOrEmpty(entry.CommandHint))
+            string detailCmd = entry.CommandHint != null ? entry.CommandHint.Get(L) : string.Empty;
+            if (!string.IsNullOrEmpty(detailCmd))
             {
                 string codeBox = AddFramedBox(ui, content, "CatBulletin.DetailCode", "0.03 0.03", "0.48 0.115", ColInk, ColLineSoft);
                 ui.Add(new CuiLabel
                 {
-                    Text = { Text = entry.CommandHint, Font = FontMono, FontSize = 11, Color = ColGreen, Align = TextAnchor.MiddleLeft },
+                    Text = { Text = detailCmd, Font = FontRegular, FontSize = 11, Color = ColGreen, Align = TextAnchor.MiddleLeft },
                     RectTransform = { AnchorMin = "0.04 0", AnchorMax = "0.96 1" }
                 }, codeBox);
             }
@@ -1678,7 +1729,7 @@ namespace Oxide.Plugins
                 {
                     ui.Add(new CuiLabel
                     {
-                        Text = { Text = UiText(L, "/info 打开百科  ·  /news 查看更新  ·  /menu 总菜单", "/info Handbook  ·  /news Updates  ·  /menu Terminal", "/info Справочник  ·  /news Новости  ·  /menu Терминал"), Font = FontMono, FontSize = 10, Color = ColMuted, Align = TextAnchor.MiddleLeft },
+                        Text = { Text = UiText(L, "/info 指南  ·  /news 公告  ·  /menu 总菜单", "/info Guide  ·  /news Updates  ·  /menu Menu", "/info Гайд  ·  /news Новости  ·  /menu Меню"), Font = FontRegular, FontSize = 10, Color = ColMuted, Align = TextAnchor.MiddleLeft },
                         RectTransform = { AnchorMin = "0.03 0.02", AnchorMax = "0.97 0.075" }
                     }, content);
                 }
@@ -1690,7 +1741,7 @@ namespace Oxide.Plugins
 
             ui.Add(new CuiLabel
             {
-                Text = { Text = $"PAGE {currentPage + 1} / {totalPages}", Font = FontMono, FontSize = 11, Color = ColMuted, Align = TextAnchor.MiddleCenter },
+                Text = { Text = UiText(L, $"第 {currentPage + 1} / {totalPages} 页", $"Page {currentPage + 1} / {totalPages}", $"Стр. {currentPage + 1} / {totalPages}"), Font = FontRegular, FontSize = 11, Color = ColMuted, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = $"{xStart + 0.15f:0.###} 0.025", AnchorMax = "0.82 0.08" }
             }, content);
 

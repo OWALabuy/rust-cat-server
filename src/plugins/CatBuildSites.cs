@@ -358,7 +358,7 @@ namespace Carbon.Plugins
                 ["PreviewCancelled"] = "<color=#ffd166>[BuildSites]</color> Preview cancelled.",
                 ["SiteSpawned"] = "<color=#7bf1a8>[BuildSites]</color> <color=#ffd166>{0}</color> spawned at {1}! Pull out your Building Plan and build freely.",
                 ["SiteSpawnBroadcast"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color>. Citizens are encouraged to admire and study their prosperity.",
-                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> above the skies. Look up and study their prosperity.",
+                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> in the sky. Look up and study their prosperity.",
                 ["SiteSpawnBroadcast.sea"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> offshore. Citizens may sail by to admire their prosperity.",
                 ["SiteSpawnBroadcast.ground"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> on the mainland. Citizens are welcome to pass by and study their prosperity.",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[BuildSites]</color> Reclaimed <color=#ffd166>{0}</color> and returned the beacon to your inventory.",
