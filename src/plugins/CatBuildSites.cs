@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Carbon.Plugins
 {
-    [Info("CatBuildSites", "OWALabuy", "1.2.1")]
+    [Info("CatBuildSites", "OWALabuy", "1.2.2")]
     [Description("Dynamic, reclaimable custom building sites (floating islands, airships, turbine citadels, rock bunkers, sea rigs) with 9 built-in presets, preview, and in-game micro-editor.")]
     public class CatBuildSites : CarbonPlugin
     {
@@ -121,6 +121,9 @@ namespace Carbon.Plugins
             [JsonProperty("BroadcastSiteSpawn")]
             public bool BroadcastSiteSpawn = true;
 
+            [JsonProperty("BroadcastCooldownSeconds")]
+            public float BroadcastCooldownSeconds = 600f;
+
             [JsonProperty("ReclaimCheckRadius")]
             public float ReclaimCheckRadius = 32f;
 
@@ -215,6 +218,7 @@ namespace Carbon.Plugins
         }
 
         private readonly Dictionary<ulong, float> _skyAccessCooldowns = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> _broadcastCooldowns = new Dictionary<ulong, float>();
 
         #endregion
 
@@ -265,7 +269,10 @@ namespace Carbon.Plugins
                 ["PreviewNone"] = "<color=#ffd166>[场地]</color> 当前没有进行中的预览。手持场地信标扔出或输入 <color=#7bf1a8>/site preview <预设名></color> 开始。",
                 ["PreviewCancelled"] = "<color=#ffd166>[场地]</color> 已取消本次预览。",
                 ["SiteSpawned"] = "<color=#7bf1a8>[场地落地]</color> <color=#ffd166>{0}</color> 已生成在 {1}！现在可以直接掏出建造图纸自由建家啦。",
-                ["SiteSpawnBroadcast"] = "<color=#ffd166>【富裕部地产局】</color> 大户人家 <color=#7bf1a8>{0}</color> 购置的 <color=#90e0ef>{1}</color> 已正式落成，欢迎园区居民仰望学习致富经验。",
+                ["SiteSpawnBroadcast"] = "<color=#ffd166>【富裕部地产局】</color> 大户人家 <color=#7bf1a8>{0}</color> 购置的 <color=#90e0ef>{1}</color> 已正式落成，欢迎园区居民观摩学习致富经验。",
+                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>【富裕部地产局】</color> 大户人家 <color=#7bf1a8>{0}</color> 购置的 <color=#90e0ef>{1}</color> 已在园区上空正式落成，欢迎居民抬头仰望学习致富经验。",
+                ["SiteSpawnBroadcast.sea"] = "<color=#ffd166>【富裕部地产局】</color> 大户人家 <color=#7bf1a8>{0}</color> 购置的 <color=#90e0ef>{1}</color> 已在近海海域正式落成，欢迎居民乘船观摩学习致富经验。",
+                ["SiteSpawnBroadcast.ground"] = "<color=#ffd166>【富裕部地产局】</color> 大户人家 <color=#7bf1a8>{0}</color> 购置的 <color=#90e0ef>{1}</color> 已在园区正式落成，欢迎居民路过观摩学习致富经验。",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[场地回收]</color> 已回收你的场地 <color=#ffd166>{0}</color>，信标已退回背包。",
                 ["ReclaimNotEmpty"] = "<color=#ff6b6b>[无法回收]</color> 场地范围内已有建筑或部署物（共 {0} 个），请先拆除后再回收。",
                 ["ReclaimDisabled"] = "<color=#ff6b6b>[场地]</color> 当前服务器未开启玩家自助回收。",
@@ -351,6 +358,9 @@ namespace Carbon.Plugins
                 ["PreviewCancelled"] = "<color=#ffd166>[BuildSites]</color> Preview cancelled.",
                 ["SiteSpawned"] = "<color=#7bf1a8>[BuildSites]</color> <color=#ffd166>{0}</color> spawned at {1}! Pull out your Building Plan and build freely.",
                 ["SiteSpawnBroadcast"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color>. Citizens are encouraged to admire and study their prosperity.",
+                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> above the skies. Look up and study their prosperity.",
+                ["SiteSpawnBroadcast.sea"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> offshore. Citizens may sail by to admire their prosperity.",
+                ["SiteSpawnBroadcast.ground"] = "<color=#ffd166>[Ministry of Plenty Realty]</color> <color=#7bf1a8>{0}</color> has commissioned a brand-new <color=#90e0ef>{1}</color> on the mainland. Citizens are welcome to pass by and study their prosperity.",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[BuildSites]</color> Reclaimed <color=#ffd166>{0}</color> and returned the beacon to your inventory.",
                 ["ReclaimNotEmpty"] = "<color=#ff6b6b>[BuildSites]</color> Cannot reclaim: {0} player building/deployable object(s) still exist on this site.",
                 ["ReclaimDisabled"] = "<color=#ff6b6b>[BuildSites]</color> Player self-reclaim is disabled on this server.",
@@ -434,6 +444,9 @@ namespace Carbon.Plugins
                 ["PreviewCancelled"] = "<color=#ffd166>[Площадки]</color> Предпросмотр отменён.",
                 ["SiteSpawned"] = "<color=#7bf1a8>[Площадки]</color> <color=#ffd166>{0}</color> создана в {1}! Можно строить.",
                 ["SiteSpawnBroadcast"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл новый объект <color=#90e0ef>{1}</color>. Гражданам рекомендуется восхищаться и перенимать опыт процветания.",
+                ["SiteSpawnBroadcast.sky"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> в небе над парком. Поднимите взгляд и перенимайте опыт процветания.",
+                ["SiteSpawnBroadcast.sea"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> в прибрежных водах. Граждане могут подплыть и оценить размах процветания.",
+                ["SiteSpawnBroadcast.ground"] = "<color=#ffd166>[Министерство изобилия]</color> Житель <color=#7bf1a8>{0}</color> возвёл <color=#90e0ef>{1}</color> на суше. Гражданам рекомендуется заглянуть и перенять опыт процветания.",
                 ["SiteReclaimed"] = "<color=#7bf1a8>[Площадки]</color> Площадка <color=#ffd166>{0}</color> убрана, маяк возвращён в инвентарь.",
                 ["ReclaimNotEmpty"] = "<color=#ff6b6b>[Площадки]</color> Нельзя убрать: на площадке остались постройки или предметы ({0} шт.).",
                 ["ReclaimDisabled"] = "<color=#ff6b6b>[Площадки]</color> Самостоятельный возврат площадок отключён.",
@@ -698,6 +711,7 @@ namespace Carbon.Plugins
                 _siteEntityIds.Clear();
                 _entityToSiteId.Clear();
                 _skyAccessCooldowns.Clear();
+                _broadcastCooldowns.Clear();
                 _queuedBeaconEntities.Clear();
             }
         }
@@ -2101,10 +2115,20 @@ namespace Carbon.Plugins
                     player.ChatMessage(Msg(player, "SiteSpawned", PresetDisplayName(player, pr), FormatPos(origin)));
                     if (broadcast)
                     {
-                        foreach (var viewer in BasePlayer.activePlayerList)
+                        float now = Time.realtimeSinceStartup;
+                        float cd = Mathf.Max(0f, _config.BroadcastCooldownSeconds);
+                        if (cd <= 0f || !_broadcastCooldowns.TryGetValue(player.userID, out float nextOk) || now >= nextOk)
                         {
-                            if (viewer == null || !viewer.IsConnected) continue;
-                            viewer.ChatMessage(Msg(viewer, "SiteSpawnBroadcast", player.displayName, PresetDisplayName(viewer, pr)));
+                            if (cd > 0f) _broadcastCooldowns[player.userID] = now + cd;
+                            string cat = (pr.Category ?? "ground").ToLowerInvariant();
+                            string msgKey = (cat == "sky" || cat == "sea" || cat == "ground")
+                                ? "SiteSpawnBroadcast." + cat
+                                : "SiteSpawnBroadcast";
+                            foreach (var viewer in BasePlayer.activePlayerList)
+                            {
+                                if (viewer == null || !viewer.IsConnected) continue;
+                                viewer.ChatMessage(Msg(viewer, msgKey, player.displayName, PresetDisplayName(viewer, pr)));
+                            }
                         }
                     }
                     return;

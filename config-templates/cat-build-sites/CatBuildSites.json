@@ -17,6 +17,7 @@
   "MinDistanceFromPlayerBuildings": 60.0,
   "AllowPlayerReclaimWhenEmpty": true,
   "BroadcastSiteSpawn": true,
+  "BroadcastCooldownSeconds": 600.0,
   "ReclaimCheckRadius": 32.0,
   "AllowSkyAccessCommand": false,
   "SkyAccessCooldownSeconds": 30.0,
