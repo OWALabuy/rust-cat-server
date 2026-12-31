@@ -52,27 +52,28 @@ namespace Oxide.Plugins
 
         // Native Rust UI Palette
         private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
-        private const string ColorBackdrop = "0.06 0.06 0.055 0.72";
-        private const string ColorBg = "0.115 0.115 0.108 0.96";
-        private const string ColorHeader = "0.082 0.082 0.077 0.98";
-        private const string ColorCard = "0.155 0.155 0.145 0.94";
-        private const string ColorWell = "0.085 0.085 0.080 0.95";
-        private const string ColorLine = "0.28 0.28 0.26 0.45";
-        private const string ColorGreen = "0.33 0.45 0.19 0.96";
-        private const string ColorGreenText = "0.88 0.96 0.74 1";
-        private const string ColorBlue = "0.18 0.31 0.41 0.96";
-        private const string ColorBlueText = "0.76 0.90 0.99 1";
-        private const string ColorGold = "0.38 0.29 0.14 0.96";
-        private const string ColorGoldBar = "0.80 0.60 0.26 1";
-        private const string ColorGoldText = "0.95 0.84 0.56 1";
-        private const string ColorLove = "0.42 0.18 0.23 0.96";
-        private const string ColorLoveText = "0.98 0.80 0.84 1";
-        private const string ColorBtn = "0.22 0.22 0.205 0.95";
-        private const string ColorBtnMuted = "0.16 0.16 0.15 0.85";
-        private const string ColorTitle = "0.95 0.94 0.90 1";
-        private const string ColorText = "0.84 0.83 0.80 1";
-        private const string ColorMuted = "0.58 0.58 0.55 1";
-        private const string ColorNotice = "0.92 0.78 0.46 1";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string ColorBackdrop = "0.078 0.082 0.086 0.84";
+        private const string ColorBg = "0.114 0.125 0.129 0.99";
+        private const string ColorHeader = "0.090 0.094 0.098 1";
+        private const string ColorCard = "0.157 0.157 0.157 1";
+        private const string ColorWell = "0.090 0.094 0.098 1";
+        private const string ColorLine = "0.314 0.286 0.271 1";
+        private const string ColorGreen = "0.259 0.302 0.102 1";
+        private const string ColorGreenText = "0.722 0.733 0.149 1";
+        private const string ColorBlue = "0.133 0.227 0.235 1";
+        private const string ColorBlueText = "0.557 0.753 0.486 1";
+        private const string ColorGold = "0.290 0.220 0.090 1";
+        private const string ColorGoldBar = "0.980 0.741 0.184 1";
+        private const string ColorGoldText = "0.980 0.741 0.184 1";
+        private const string ColorLove = "0.300 0.165 0.205 1";
+        private const string ColorLoveText = "0.827 0.525 0.608 1";
+        private const string ColorBtn = "0.196 0.188 0.184 1";
+        private const string ColorBtnMuted = "0.145 0.141 0.137 0.95";
+        private const string ColorTitle = "0.922 0.859 0.698 1";
+        private const string ColorText = "0.835 0.769 0.631 1";
+        private const string ColorMuted = "0.659 0.600 0.518 1";
+        private const string ColorNotice = "0.996 0.502 0.098 1";
 
         private static readonly string[] TabOrder = { "combat", "portable", "home", "titles" };
         private static readonly Regex ChatFormatRegex = new Regex(@"\[(?:\#[0-9A-Fa-f]{6}|\+\d+|/\+|/\#)\]|<[^>]*>", RegexOptions.Compiled);
@@ -3155,13 +3156,20 @@ namespace Oxide.Plugins
                 Text = { Text = string.Empty }
             }, PanelUi);
 
-            // Main window (860 x 590 centered)
+            // Main window (860 x 590 centered) with Gruvbox 1px sharp frame
+            const string frame = PanelUi + ".Frame";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorLine },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-431 -296", OffsetMax = "431 296" }
+            }, PanelUi, frame);
+
             const string win = PanelUi + ".Win";
             ui.Add(new CuiPanel
             {
                 Image = { Color = ColorBg },
-                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-430 -295", OffsetMax = "430 295" }
-            }, PanelUi, win);
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, frame, win);
 
             // Top brass accent line
             ui.Add(new CuiPanel

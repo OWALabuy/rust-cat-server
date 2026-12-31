@@ -22,29 +22,30 @@ namespace Oxide.Plugins
         private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
         private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
 
-        private const string ColorBackdrop = "0.05 0.05 0.048 0.74";
-        private const string ColorBg = "0.11 0.11 0.104 0.96";
-        private const string ColorHeader = "0.08 0.08 0.075 0.98";
-        private const string ColorCard = "0.155 0.155 0.145 0.95";
-        private const string ColorWell = "0.088 0.088 0.082 0.95";
-        private const string ColorLine = "0.28 0.28 0.26 0.48";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string ColorBackdrop = "0.078 0.082 0.086 0.84";
+        private const string ColorBg = "0.114 0.125 0.129 0.99";
+        private const string ColorHeader = "0.090 0.094 0.098 1";
+        private const string ColorCard = "0.157 0.157 0.157 1";
+        private const string ColorWell = "0.090 0.094 0.098 1";
+        private const string ColorLine = "0.314 0.286 0.271 1";
 
-        private const string ColorGreen = "0.31 0.46 0.19 0.96";
-        private const string ColorGreenText = "0.88 0.97 0.74 1";
-        private const string ColorBlue = "0.18 0.34 0.46 0.96";
-        private const string ColorBlueText = "0.78 0.92 0.99 1";
-        private const string ColorGold = "0.42 0.32 0.14 0.96";
-        private const string ColorGoldBar = "0.84 0.64 0.28 1";
-        private const string ColorGoldText = "0.97 0.87 0.58 1";
-        private const string ColorCrimson = "0.58 0.18 0.16 0.96";
-        private const string ColorCrimsonText = "0.99 0.88 0.84 1";
-        private const string ColorBtn = "0.22 0.22 0.205 0.95";
-        private const string ColorBtnDisabled = "0.15 0.15 0.14 0.85";
+        private const string ColorGreen = "0.259 0.302 0.102 1";
+        private const string ColorGreenText = "0.722 0.733 0.149 1";
+        private const string ColorBlue = "0.133 0.227 0.235 1";
+        private const string ColorBlueText = "0.557 0.753 0.486 1";
+        private const string ColorGold = "0.290 0.220 0.090 1";
+        private const string ColorGoldBar = "0.980 0.741 0.184 1";
+        private const string ColorGoldText = "0.980 0.741 0.184 1";
+        private const string ColorCrimson = "0.800 0.141 0.114 1";
+        private const string ColorCrimsonText = "0.922 0.859 0.698 1";
+        private const string ColorBtn = "0.196 0.188 0.184 1";
+        private const string ColorBtnDisabled = "0.145 0.141 0.137 0.95";
 
-        private const string ColorTitle = "0.96 0.94 0.90 1";
-        private const string ColorText = "0.84 0.83 0.79 1";
-        private const string ColorMuted = "0.58 0.58 0.54 1";
-        private const string ColorNotice = "0.95 0.80 0.46 1";
+        private const string ColorTitle = "0.922 0.859 0.698 1";
+        private const string ColorText = "0.835 0.769 0.631 1";
+        private const string ColorMuted = "0.659 0.600 0.518 1";
+        private const string ColorNotice = "0.996 0.502 0.098 1";
 
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin CatExperience;
@@ -2128,14 +2129,21 @@ namespace Oxide.Plugins
                 Text = { Text = string.Empty }
             }, PanelName);
 
+            const string Frame = PanelName + ".Frame";
             const string Win = PanelName + ".Win";
             const float W = 900f;
             const float H = 592f;
             ui.Add(new CuiPanel
             {
-                Image = { Color = ColorBg, Material = BlurPanel },
-                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = $"-{W / 2f} -{H / 2f}", OffsetMax = $"{W / 2f} {H / 2f}" }
-            }, PanelName, Win);
+                Image = { Color = ColorLine },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = $"-{W / 2f + 1f} -{H / 2f + 1f}", OffsetMax = $"{W / 2f + 1f} {H / 2f + 1f}" }
+            }, PanelName, Frame);
+
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, Frame, Win);
 
             // Header bar (54px)
             AddBox(ui, Win, ColorHeader, 0, 0, W, 54, H);

@@ -26,30 +26,31 @@ namespace Oxide.Plugins
         private const string BlurBackdrop = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
         private const string BlurPanel = "assets/content/ui/uibackgroundblur.mat";
 
-        private const string ColorBackdrop = "0.06 0.06 0.055 0.72";
-        private const string ColorBg = "0.115 0.115 0.108 0.96";
-        private const string ColorHeader = "0.082 0.082 0.077 0.98";
-        private const string ColorCard = "0.155 0.155 0.145 0.94";
-        private const string ColorWell = "0.085 0.085 0.080 0.95";
-        private const string ColorLine = "0.28 0.28 0.26 0.45";
+        // Gruvbox After Dark palette (matching owalabuy.tech & CatBulletin)
+        private const string ColorBackdrop = "0.078 0.082 0.086 0.84";
+        private const string ColorBg = "0.114 0.125 0.129 0.99";
+        private const string ColorHeader = "0.090 0.094 0.098 1";
+        private const string ColorCard = "0.157 0.157 0.157 1";
+        private const string ColorWell = "0.090 0.094 0.098 1";
+        private const string ColorLine = "0.314 0.286 0.271 1";
 
-        private const string ColorGreen = "0.33 0.45 0.19 0.96";
-        private const string ColorGreenText = "0.88 0.96 0.74 1";
-        private const string ColorBlue = "0.18 0.31 0.41 0.96";
-        private const string ColorBlueText = "0.76 0.90 0.99 1";
-        private const string ColorGold = "0.34 0.27 0.14 0.96";
-        private const string ColorGoldBar = "0.80 0.60 0.26 1";
-        private const string ColorGoldText = "0.95 0.84 0.56 1";
-        private const string ColorBtn = "0.22 0.22 0.205 0.95";
-        private const string ColorBtnMuted = "0.165 0.165 0.155 0.85";
-        private const string ColorRed = "0.52 0.19 0.14 0.95";
-        private const string ColorRedSoft = "0.33 0.15 0.13 0.94";
-        private const string ColorRedText = "0.98 0.84 0.80 1";
+        private const string ColorGreen = "0.259 0.302 0.102 1";
+        private const string ColorGreenText = "0.722 0.733 0.149 1";
+        private const string ColorBlue = "0.133 0.227 0.235 1";
+        private const string ColorBlueText = "0.557 0.753 0.486 1";
+        private const string ColorGold = "0.290 0.220 0.090 1";
+        private const string ColorGoldBar = "0.980 0.741 0.184 1";
+        private const string ColorGoldText = "0.980 0.741 0.184 1";
+        private const string ColorBtn = "0.196 0.188 0.184 1";
+        private const string ColorBtnMuted = "0.145 0.141 0.137 0.95";
+        private const string ColorRed = "0.800 0.141 0.114 1";
+        private const string ColorRedSoft = "0.320 0.110 0.100 1";
+        private const string ColorRedText = "0.984 0.286 0.204 1";
 
-        private const string ColorTitle = "0.95 0.94 0.90 1";
-        private const string ColorText = "0.83 0.82 0.79 1";
-        private const string ColorMuted = "0.58 0.58 0.55 1";
-        private const string ColorNotice = "0.92 0.78 0.46 1";
+        private const string ColorTitle = "0.922 0.859 0.698 1";
+        private const string ColorText = "0.835 0.769 0.631 1";
+        private const string ColorMuted = "0.659 0.600 0.518 1";
+        private const string ColorNotice = "0.996 0.502 0.098 1";
 
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin GUIShop;
@@ -251,7 +252,7 @@ namespace Oxide.Plugins
                 ["QuickTpHint"] = "Quick chat: /home · /tpr · /outpost · /mini",
                 ["ColProfile"] = "PROFILE & GUIDE",
                 ["BtnStats"] = "Stats & Titles  /stats",
-                ["BtnGuide"] = "Handbook  /info",
+                ["BtnGuide"] = "News & Guide  /info",
                 ["BtnXp"] = "XP Dossier  /xp",
                 ["BtnSkill"] = "Skills  /st",
                 ["BtnVip"] = "Privilege Shop  /vip",
@@ -364,7 +365,7 @@ namespace Oxide.Plugins
                 ["QuickTpHint"] = "快捷指令：/home · /tpr · /outpost · /mini",
                 ["ColProfile"] = "档案与手册",
                 ["BtnStats"] = "统计与称号  /stats",
-                ["BtnGuide"] = "访客手册  /info",
+                ["BtnGuide"] = "园区资讯  /info",
                 ["BtnXp"] = "经验档案 /xp",
                 ["BtnSkill"] = "技能树 /st",
                 ["BtnVip"] = "特权执照局  /vip",
@@ -479,7 +480,7 @@ namespace Oxide.Plugins
                 ["QuickTpHint"] = "Чат: /home · /tpr · /outpost · /mini",
                 ["ColProfile"] = "ДОСЬЕ И СПРАВОЧНИК",
                 ["BtnStats"] = "Статистика и звания  /stats",
-                ["BtnGuide"] = "Справочник  /info",
+                ["BtnGuide"] = "Вестник и гид  /info",
                 ["BtnXp"] = "Опыт /xp",
                 ["BtnSkill"] = "Навыки /st",
                 ["BtnVip"] = "Привилегии  /vip",
@@ -814,7 +815,7 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiLabel
             {
-                Text = { Text = timeText, FontSize = 12, Align = TextAnchor.MiddleRight, Color = "0.94 0.86 0.70 0.90" },
+                Text = { Text = timeText, Font = "droidsansmono.ttf", FontSize = 12, Align = TextAnchor.MiddleRight, Color = "0.922 0.859 0.698 0.92" },
                 RectTransform =
                 {
                     AnchorMin = settings.ClockAnchor,
@@ -837,7 +838,7 @@ namespace Oxide.Plugins
             var ui = new CuiElementContainer();
             ui.Add(new CuiPanel
             {
-                Image = { Color = "0.095 0.095 0.088 0.84", Material = BlurPanel },
+                Image = { Color = ColorHeader },
                 RectTransform =
                 {
                     AnchorMin = settings.EntryAnchor,
@@ -847,7 +848,7 @@ namespace Oxide.Plugins
                 }
             }, "Overlay", EntryName);
 
-            // Left Rust-amber indicator bar + subtle bottom hairline
+            // Gruvbox 1px sharp frame + left yellow indicator bar
             ui.Add(new CuiPanel
             {
                 Image = { Color = ColorGoldBar },
@@ -856,7 +857,17 @@ namespace Oxide.Plugins
             ui.Add(new CuiPanel
             {
                 Image = { Color = ColorLine },
-                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 1" }
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "3 0", OffsetMax = "0 1" }
+            }, EntryName);
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorLine },
+                RectTransform = { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "3 -1", OffsetMax = "0 0" }
+            }, EntryName);
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorLine },
+                RectTransform = { AnchorMin = "1 0", AnchorMax = "1 1", OffsetMin = "-1 0", OffsetMax = "0 0" }
             }, EntryName);
 
             ui.Add(new CuiButton
@@ -1524,13 +1535,20 @@ namespace Oxide.Plugins
                 Text = { Text = string.Empty }
             }, PanelName);
 
-            // Fixed 840x520 centered native Rust shell
+            // Fixed 840x520 centered Gruvbox shell with 1px sharp frame
+            const string Frame = PanelName + ".Frame";
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColorLine },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-421 -261", OffsetMax = "421 261" }
+            }, PanelName, Frame);
+
             const string Win = PanelName + ".Win";
             ui.Add(new CuiPanel
             {
-                Image = { Color = ColorBg, Material = BlurPanel },
-                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-420 -260", OffsetMax = "420 260" }
-            }, PanelName, Win);
+                Image = { Color = ColorBg },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "1 1", OffsetMax = "-1 -1" }
+            }, Frame, Win);
 
             // Top accent line (2px) & header bar (54px)
             AddBox(ui, Win, ColorHeader, 0, 0, 840, 54);
