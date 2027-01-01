@@ -394,8 +394,41 @@ namespace Oxide.Plugins
         private void ConsoleStatus(ConsoleSystem.Arg arg)
         {
             if (arg.Connection != null && arg.Connection.authLevel < 2) return;
+
+            int playerPlanters = 0;
+            int noBuildingPlanters = 0;
+            var prefabSockets = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (BaseNetworkable.serverEntities != null)
+            {
+                foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
+                {
+                    var planter = entity as PlanterBox;
+                    if (planter == null || planter.IsDestroyed || planter.OwnerID == 0 || planter is PlanterBoxStatic || planter.PlantPot) continue;
+                    playerPlanters++;
+                    if (planter.buildingID == 0) noBuildingPlanters++;
+
+                    if (!prefabSockets.ContainsKey(planter.ShortPrefabName))
+                    {
+                        Socket_Base[] sockets = PrefabAttribute.server.FindAll<Socket_Base>(planter.prefabID);
+                        int totalFemale = 0;
+                        int plantSlots = 0;
+                        if (sockets != null)
+                        {
+                            for (int i = 0; i < sockets.Length; i++)
+                            {
+                                if (sockets[i] == null || !sockets[i].female) continue;
+                                totalFemale++;
+                                if (IsPlantSocket(sockets[i], null)) plantSlots++;
+                            }
+                        }
+                        prefabSockets[planter.ShortPrefabName] = $"{plantSlots}/{totalFemale}";
+                    }
+                }
+            }
+
+            string socketSummary = prefabSockets.Count == 0 ? "none" : string.Join(", ", prefabSockets);
             arg.ReplyWith(string.Format(
-                "PlantLink v{0} enabled={1} activePlayers={2} activeBatches={3} maxPlanters={4} maxRadius={5:0.#}m floorTol={6:0.##}m pace={7}/{8:0.##}s idleOff={9:0.#}s",
+                "PlantLink v{0} enabled={1} activePlayers={2} activeBatches={3} maxPlanters={4} maxRadius={5:0.#}m floorTol={6:0.##}m pace={7}/{8:0.##}s idleOff={9:0.#}s\nPlanters: player={10} (buildingId0={11}) sockets(plant/female)=[{12}]",
                 Version,
                 settings.Enabled,
                 enabledPlayers.Count,
@@ -405,7 +438,10 @@ namespace Oxide.Plugins
                 settings.FloorHeightTolerance,
                 settings.ActionsPerPlayerPerTick,
                 settings.TickIntervalSeconds,
-                settings.IdleAutoOffSeconds));
+                settings.IdleAutoOffSeconds,
+                playerPlanters,
+                noBuildingPlanters,
+                socketSummary));
         }
 
         private void HandlePlink(BasePlayer player, string[] args)
@@ -605,6 +641,10 @@ namespace Oxide.Plugins
             });
         }
 
+        // Carbon's OnEntityBuilt runs in Planner.DoBuild BEFORE BaseEntity.SetParent(planter) and BEFORE
+        // OnConstructionBuilt (ReceiveInstanceData / OnDeployed / PayForPlacement). Capture the seed/clone
+        // item metadata synchronously before PayForPlacement can consume the last item in the stack, then
+        // resolve the parent PlanterBox on NextTick once parenting and clone gene decoding have completed.
         private void OnEntityBuilt(Planner plan, GameObject go)
         {
             if (suppressHooks || enabledPlayers.Count == 0 || !settings.Enabled) return;
@@ -618,30 +658,33 @@ namespace Oxide.Plugins
             if (!enabledPlayers.ContainsKey(player.userID)) return;
             if (activeBatches.ContainsKey(player.userID) || pendingPlayers.Contains(player.userID)) return;
 
-            var root = plant.GetParentEntity() as PlanterBox;
-            if (!CanUsePlanter(player, root, true)) return;
-
             Item heldSeed = plan.GetItem();
             string seedShortname = heldSeed?.info?.shortname ?? plant.SourceItemDef?.shortname;
             if (string.IsNullOrEmpty(seedShortname)) return;
 
             bool isClone = seedShortname.StartsWith("clone.", StringComparison.OrdinalIgnoreCase);
-            int geneInt = 0;
-            if (isClone)
-            {
-                geneInt = heldSeed?.instanceData != null && heldSeed.instanceData.dataInt != 0
-                    ? heldSeed.instanceData.dataInt
-                    : (plant.Genes != null ? GrowableGeneEncoding.EncodeGenesToInt(plant.Genes) : 0);
-            }
+            int geneInt = isClone && heldSeed?.instanceData != null && heldSeed.instanceData.dataInt != 0
+                ? heldSeed.instanceData.dataInt
+                : 0;
 
             string cropPrefab = plant.PrefabName;
+            uint cropPrefabId = plant.prefabID;
             pendingPlayers.Add(player.userID);
 
             NextTick(() =>
             {
                 pendingPlayers.Remove(player.userID);
+                if (plant == null || plant.IsDestroyed) return;
+
+                var root = plant.GetParentEntity() as PlanterBox;
                 if (!CanContinueTrigger(player, root)) return;
-                StartPlantBatch(player, root, cropPrefab, seedShortname, isClone, geneInt, plan);
+
+                if (isClone && geneInt == 0 && plant.Genes != null)
+                {
+                    geneInt = GrowableGeneEncoding.EncodeGenesToInt(plant.Genes);
+                }
+
+                StartPlantBatch(player, root, cropPrefab, cropPrefabId, seedShortname, isClone, geneInt, plan);
             });
         }
 
@@ -659,15 +702,20 @@ namespace Oxide.Plugins
 
         private List<PlanterBox> DiscoverFloorPlanters(BasePlayer player, PlanterBox root)
         {
-            if (player == null || root == null || root.IsDestroyed || root.buildingID == 0)
+            if (player == null || root == null || root.IsDestroyed)
             {
                 return null;
+            }
+
+            if (root.buildingID == 0)
+            {
+                return new List<PlanterBox>(1) { root };
             }
 
             BuildingManager.Building building = BuildingManager.server.GetBuilding(root.buildingID);
             if (building?.decayEntities == null)
             {
-                return null;
+                return new List<PlanterBox>(1) { root };
             }
 
             Vector3 rootPos = root.transform.position;
@@ -879,6 +927,7 @@ namespace Oxide.Plugins
             BasePlayer player,
             PlanterBox root,
             string cropPrefab,
+            uint cropPrefabId,
             string seedShortname,
             bool isClone,
             int geneInt,
@@ -886,6 +935,10 @@ namespace Oxide.Plugins
         {
             List<PlanterBox> planters = DiscoverFloorPlanters(player, root);
             if (planters == null || planters.Count == 0) return;
+
+            Socket_Specific[] cropMaleSockets = cropPrefabId != 0
+                ? PrefabAttribute.server.FindAll<Socket_Specific>(cropPrefabId)
+                : null;
 
             var batch = new ActiveBatch
             {
@@ -913,7 +966,7 @@ namespace Oxide.Plugins
                 for (int j = 0; j < sockets.Length; j++)
                 {
                     Socket_Base socket = sockets[j];
-                    if (socket == null || !socket.female) continue;
+                    if (!IsPlantSocket(socket, cropMaleSockets)) continue;
                     if (IsSocketOccupied(planter, socket)) continue;
 
                     batch.Queue.Add(new WorkItem { Planter = planter, Socket = socket, Kind = BatchKind.Plant });
@@ -1276,6 +1329,44 @@ namespace Oxide.Plugins
             return false;
         }
 
+        private static bool IsPlantSocket(Socket_Base socket, Socket_Specific[] cropMaleSockets)
+        {
+            if (socket == null || !socket.female) return false;
+            var specificFemale = socket as Socket_Specific_Female;
+            if (specificFemale == null) return true;
+
+            if (cropMaleSockets != null && cropMaleSockets.Length > 0)
+            {
+                for (int i = 0; i < cropMaleSockets.Length; i++)
+                {
+                    if (cropMaleSockets[i] != null && specificFemale.CanAccept(cropMaleSockets[i]))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            if (specificFemale.allowedMaleSockets == null || specificFemale.allowedMaleSockets.Length == 0)
+            {
+                return true;
+            }
+
+            for (int i = 0; i < specificFemale.allowedMaleSockets.Length; i++)
+            {
+                string name = specificFemale.allowedMaleSockets[i];
+                if (!string.IsNullOrEmpty(name) &&
+                    (name.IndexOf("plant", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     name.IndexOf("seed", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     name.IndexOf("growable", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static int CountEmptySockets(PlanterBox planter)
         {
             if (planter == null || planter.IsDestroyed) return 0;
@@ -1286,7 +1377,7 @@ namespace Oxide.Plugins
             for (int i = 0; i < sockets.Length; i++)
             {
                 Socket_Base socket = sockets[i];
-                if (socket != null && socket.female && !IsSocketOccupied(planter, socket))
+                if (IsPlantSocket(socket, null) && !IsSocketOccupied(planter, socket))
                 {
                     count++;
                 }
