@@ -2069,26 +2069,12 @@ namespace Oxide.Plugins
                 return;
             }
 
-            BasePlayer owner = ResolveContainerPlayerOwner(container);
-            if (item.info.category == ItemCategory.Weapon)
-            {
-                if (owner != null && !owner.IsNpc && owner.userID.IsSteamId())
-                {
-                    if (item.GetHeldEntity() is BaseProjectile weapon)
-                    {
-                        ApplyMagazineCapacityForHolder(weapon, owner);
-                    }
-                }
-                else
-                {
-                    RestoreVanillaMagazineCapacity(item, null, container);
-                }
-                return;
-            }
+            if (item.info.category != ItemCategory.Weapon) return;
 
-            if (owner == null && item.contents != null && item.contents.itemList.Count > 0)
+            BasePlayer owner = ResolveContainerPlayerOwner(container);
+            if (owner != null && !owner.IsNpc && owner.userID.IsSteamId() && item.GetHeldEntity() is BaseProjectile weapon)
             {
-                RestoreWeaponsInContainer(item.contents, null, container);
+                ApplyMagazineCapacityForHolder(weapon, owner);
             }
         }
 
@@ -2096,27 +2082,6 @@ namespace Oxide.Plugins
         {
             if (!ready || !settings.Enabled || container?.parent?.info?.category != ItemCategory.Weapon) return;
             HandleWeaponModChanged(container.parent, container);
-        }
-
-        private void OnItemDropped(Item item, BaseEntity entity)
-        {
-            if (!ready || !settings.Enabled || item?.info == null) return;
-            bool isWeapon = item.info.category == ItemCategory.Weapon;
-            bool hasNestedItems = !isWeapon && item.contents != null && item.contents.itemList.Count > 0;
-            if (!isWeapon && !hasNestedItems) return;
-
-            ulong dropperId = (entity as DroppedItem)?.DroppedBy ?? 0UL;
-            BasePlayer dropper = dropperId != 0UL ? BasePlayer.FindByID(dropperId) : null;
-            Vector3 dropPos = entity != null ? entity.transform.position + Vector3.up * 0.25f : Vector3.zero;
-
-            if (isWeapon)
-            {
-                RestoreVanillaMagazineCapacity(item, dropper, null, dropPos);
-            }
-            else
-            {
-                RestoreWeaponsInContainer(item.contents, dropper, null, dropPos);
-            }
         }
 
         private void OnWeaponReload(BaseProjectile weapon, BasePlayer player)
@@ -2144,10 +2109,15 @@ namespace Oxide.Plugins
             if (extMagBlacklist.Contains(shortname)) return;
 
             BasePlayer owner = ResolveContainerPlayerOwner(modContainer);
-            if (owner == null || owner.IsNpc || !owner.userID.IsSteamId()) return;
-            if (GetPrimaryValue(owner.userID, SkExtMag) <= 0f) return;
+            bool ownerHasSkill = owner != null && !owner.IsNpc && owner.userID.IsSteamId()
+                && GetPrimaryValue(owner.userID, SkExtMag) > 0f;
+            int vanillaCap = ResolveVanillaMagazineCapacity(weaponItem, weapon);
+            if (!ownerHasSkill && weapon.primaryMagazine.capacity <= vanillaCap && weapon.primaryMagazine.contents <= vanillaCap)
+            {
+                return;
+            }
 
-            // Cancel native 0.1s DelayedModsChanged so swapping attachments does not wipe skill-expanded ammo.
+            // Cancel native 0.1s DelayedModsChanged so swapping attachments never wipes expanded/loaded ammo.
             weapon.CancelInvoke(weapon.DelayedModsChanged);
             NextTick(() =>
             {
@@ -2161,7 +2131,7 @@ namespace Oxide.Plugins
                 }
                 else
                 {
-                    RestoreVanillaMagazineCapacity(weaponItem, owner, weaponItem.parent);
+                    ClampMagazineCapacityToNative(weaponItem);
                 }
             });
         }
@@ -2234,18 +2204,7 @@ namespace Oxide.Plugins
             CollectPlayerWeapons(player, weapons);
             for (int i = 0; i < weapons.Count; i++)
             {
-                RestoreVanillaMagazineCapacity(weapons[i], player);
-            }
-        }
-
-        private void RestoreWeaponsInContainer(ItemContainer sourceContainer, BasePlayer fallbackOwner, ItemContainer targetContainer, Vector3 fallbackDropPos = default(Vector3))
-        {
-            if (sourceContainer?.itemList == null || sourceContainer.itemList.Count == 0) return;
-            List<Item> weapons = new List<Item>();
-            CollectContainerWeapons(sourceContainer, weapons);
-            for (int i = 0; i < weapons.Count; i++)
-            {
-                RestoreVanillaMagazineCapacity(weapons[i], fallbackOwner, targetContainer, fallbackDropPos);
+                ClampMagazineCapacityToNative(weapons[i]);
             }
         }
 
@@ -2264,29 +2223,17 @@ namespace Oxide.Plugins
                 ? Math.Max(nativeCap + 1, Mathf.RoundToInt(nativeCap * (1f + bonusPct)))
                 : nativeCap;
 
-            BaseProjectile.Magazine mag = weapon.primaryMagazine;
-            bool changed = false;
-            if (mag.contents > targetCap)
+            // Never pop loaded ammo: keep capacity >= contents so non-skill holders can fire out
+            // the loaded magazine once, while capacity steps down to targetCap as rounds are spent.
+            int desiredCap = Math.Max(targetCap, weapon.primaryMagazine.contents);
+            if (weapon.primaryMagazine.capacity != desiredCap)
             {
-                int excess = mag.contents - targetCap;
-                mag.contents = targetCap;
-                changed = true;
-                RefundExcessMagazineAmmo(mag.ammoType, excess, player, null);
-            }
-
-            if (mag.capacity != targetCap)
-            {
-                mag.capacity = targetCap;
-                changed = true;
-            }
-
-            if (changed)
-            {
+                weapon.primaryMagazine.capacity = desiredCap;
                 weapon.SendNetworkUpdateImmediate();
             }
         }
 
-        private void RestoreVanillaMagazineCapacity(Item item, BasePlayer fallbackOwner = null, ItemContainer targetContainer = null, Vector3 fallbackDropPos = default(Vector3))
+        private void ClampMagazineCapacityToNative(Item item)
         {
             if (item?.info == null || item.info.category != ItemCategory.Weapon) return;
             if (extMagBlacklist.Contains(item.info.shortname)) return;
@@ -2294,73 +2241,14 @@ namespace Oxide.Plugins
             BaseProjectile weapon = item.GetHeldEntity() as BaseProjectile;
             if (weapon?.primaryMagazine == null || weapon is BaseLauncher) return;
 
-            int baseCap = ResolveNativeMagazineCapacity(item, weapon);
-            if (baseCap <= 1) return;
+            int nativeCap = ResolveNativeMagazineCapacity(item, weapon);
+            if (nativeCap <= 1) return;
 
-            BaseProjectile.Magazine mag = weapon.primaryMagazine;
-            if (mag.capacity <= baseCap && mag.contents <= baseCap) return;
-
-            if (mag.contents > baseCap)
+            int desiredCap = Math.Max(nativeCap, weapon.primaryMagazine.contents);
+            if (weapon.primaryMagazine.capacity != desiredCap)
             {
-                int excess = mag.contents - baseCap;
-                mag.contents = baseCap;
-                BasePlayer refundTarget = fallbackOwner ?? ResolveContainerPlayerOwner(targetContainer) ?? item.GetOwnerPlayer();
-                if (refundTarget == null && targetContainer?.entityOwner != null)
-                {
-                    BaseEntity containerEnt = targetContainer.entityOwner;
-                    for (int i = 0; i < BasePlayer.activePlayerList.Count; i++)
-                    {
-                        BasePlayer candidate = BasePlayer.activePlayerList[i];
-                        if (candidate != null && candidate.IsConnected && !candidate.IsDead() &&
-                            ReferenceEquals(candidate.inventory?.loot?.entitySource, containerEnt))
-                        {
-                            refundTarget = candidate;
-                            break;
-                        }
-                    }
-                }
-                RefundExcessMagazineAmmo(mag.ammoType, excess, refundTarget, targetContainer ?? item.parent, fallbackDropPos);
-            }
-
-            mag.capacity = baseCap;
-            weapon.SendNetworkUpdateImmediate();
-        }
-
-        private static void RefundExcessMagazineAmmo(ItemDefinition ammoType, int excess, BasePlayer owner, ItemContainer fallbackContainer, Vector3 fallbackDropPos = default(Vector3))
-        {
-            if (ammoType == null || excess <= 0) return;
-
-            int stackLimit = Math.Max(1, ammoType.stackable);
-            int remaining = excess;
-            while (remaining > 0)
-            {
-                int chunk = Math.Min(remaining, stackLimit);
-                remaining -= chunk;
-                Item ammoItem = ItemManager.Create(ammoType, chunk);
-                if (ammoItem == null) break;
-
-                if (owner != null && owner.IsConnected && !owner.IsDead())
-                {
-                    GiveItemWithBackpack(owner, ammoItem, BaseEntity.GiveItemReason.PickedUp);
-                }
-                else if (fallbackContainer != null && ammoItem.MoveToContainer(fallbackContainer))
-                {
-                    continue;
-                }
-                else
-                {
-                    Vector3 dropPos = fallbackContainer?.entityOwner != null
-                        ? fallbackContainer.entityOwner.transform.position + Vector3.up * 0.5f
-                        : (owner != null ? owner.transform.position + Vector3.up * 0.25f : (fallbackDropPos != Vector3.zero ? fallbackDropPos : (fallbackContainer?.dropPosition ?? Vector3.zero)));
-                    if (dropPos != Vector3.zero)
-                    {
-                        ammoItem.Drop(dropPos, Vector3.up * 0.5f);
-                    }
-                    else
-                    {
-                        ammoItem.Remove();
-                    }
-                }
+                weapon.primaryMagazine.capacity = desiredCap;
+                weapon.SendNetworkUpdateImmediate();
             }
         }
 
@@ -2420,10 +2308,20 @@ namespace Oxide.Plugins
                 return;
             }
 
+            Item weaponItem = weapon.GetItem();
+            if (!(weapon is BaseLauncher) && weapon.primaryMagazine.capacity > weapon.primaryMagazine.contents)
+            {
+                int vanillaCap = ResolveVanillaMagazineCapacity(weaponItem, weapon);
+                if (vanillaCap > 1 && weapon.primaryMagazine.capacity > vanillaCap)
+                {
+                    ApplyMagazineCapacityForHolder(weapon, player);
+                }
+            }
+
             float chance = GetPrimaryValue(player.userID, SkAmmoMagic);
             if (chance <= 0f) return;
 
-            string shortname = weapon.GetItem()?.info?.shortname ?? weapon.ShortPrefabName ?? string.Empty;
+            string shortname = weaponItem?.info?.shortname ?? weapon.ShortPrefabName ?? string.Empty;
             if (ammoMagicBlacklist.Contains(shortname)) return;
 
             if (UnityEngine.Random.value < chance && weapon.primaryMagazine.contents < weapon.primaryMagazine.capacity)
