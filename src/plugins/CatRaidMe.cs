@@ -83,7 +83,8 @@ namespace Oxide.Plugins
             public int MaxConcurrentRaids = 2;
             public float PrepCountdownSeconds = 30f;
             public float WaveBreatherSeconds = 8f;
-            public float GlobalExplosiveStaggerSeconds = 1.8f;
+            public float GlobalExplosiveStaggerSeconds = 0.6f;
+            public float RocketeerPlayerTargetChance = 0.35f;
             public float DefenderMaxDistanceMeters = 100f;
             public float DefenderAbsentFailSeconds = 90f;
             public float TcCooldownSeconds = 7200f;
@@ -211,25 +212,26 @@ namespace Oxide.Plugins
                     NextTierKey = "t2",
                     MaxDurationSeconds = 900f,
                     NormalHp = 150f,
-                    HeavyHp = 280f,
-                    BreacherHp = 180f,
-                    RocketeerHp = 160f,
+                    HeavyHp = 300f,
+                    BreacherHp = 200f,
+                    RocketeerHp = 180f,
                     BreacherExplosive = "satchel",
-                    ExplosiveFuseSeconds = 9f,
+                    ExplosiveFuseSeconds = 8.5f,
                     SatchelDudChance = 0.05f,
                     ExplosiveDamageScale = 1.0f,
-                    RocketDamageScale = 0.75f,
-                    C4CooldownSeconds = 12f,
-                    RocketCooldownSeconds = 16f,
-                    RocketSpeed = 35f,
+                    RocketDamageScale = 0.85f,
+                    C4CooldownSeconds = 8f,
+                    RocketCooldownSeconds = 9f,
+                    RocketSpeed = 36f,
+                    BreacherStuckFallbackSeconds = 6f,
                     RewardCatCoins = 400,
                     RewardXp = 350,
                     AssaultWeapons = new List<string> { "smg.thompson", "smg.mp5", "rifle.semiauto" },
                     HeavyWeapons = new List<string> { "shotgun.spas12", "rifle.lr300" },
                     Waves = new List<WaveConfig>
                     {
-                        new WaveConfig { Assault = 4, Heavy = 0, Breacher = 2, Rocketeer = 0 },
-                        new WaveConfig { Assault = 4, Heavy = 1, Breacher = 3, Rocketeer = 1 }
+                        new WaveConfig { Assault = 1, Heavy = 0, Breacher = 3, Rocketeer = 1 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 3, Rocketeer = 2 }
                     },
                     GuaranteedLoot = new List<LootEntryConfig>
                     {
@@ -263,26 +265,27 @@ namespace Oxide.Plugins
                     FlareNameRu = "Сигнальная шашка RaidMe [T2]",
                     NextTierKey = "t3",
                     MaxDurationSeconds = 1080f,
-                    NormalHp = 200f,
-                    HeavyHp = 360f,
-                    BreacherHp = 240f,
-                    RocketeerHp = 200f,
+                    NormalHp = 220f,
+                    HeavyHp = 400f,
+                    BreacherHp = 280f,
+                    RocketeerHp = 240f,
                     BreacherExplosive = "c4",
-                    ExplosiveFuseSeconds = 10f,
-                    ExplosiveDamageScale = 0.85f,
-                    RocketDamageScale = 0.90f,
-                    C4CooldownSeconds = 15f,
-                    RocketCooldownSeconds = 14f,
-                    RocketSpeed = 36f,
+                    ExplosiveFuseSeconds = 9.5f,
+                    ExplosiveDamageScale = 0.90f,
+                    RocketDamageScale = 0.95f,
+                    C4CooldownSeconds = 9f,
+                    RocketCooldownSeconds = 7.5f,
+                    RocketSpeed = 38f,
+                    BreacherStuckFallbackSeconds = 6f,
                     RewardCatCoins = 900,
                     RewardXp = 750,
                     AssaultWeapons = new List<string> { "smg.mp5", "rifle.lr300", "rifle.ak" },
                     HeavyWeapons = new List<string> { "rifle.ak", "lmg.m249" },
                     Waves = new List<WaveConfig>
                     {
-                        new WaveConfig { Assault = 5, Heavy = 1, Breacher = 2, Rocketeer = 1 },
-                        new WaveConfig { Assault = 5, Heavy = 2, Breacher = 2, Rocketeer = 2 },
-                        new WaveConfig { Assault = 4, Heavy = 2, Breacher = 3, Rocketeer = 2 }
+                        new WaveConfig { Assault = 1, Heavy = 0, Breacher = 3, Rocketeer = 2 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 3, Rocketeer = 3 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 3, Rocketeer = 3 }
                     },
                     GuaranteedLoot = new List<LootEntryConfig>
                     {
@@ -318,26 +321,27 @@ namespace Oxide.Plugins
                     FlareNameRu = "Сигнальная шашка RaidMe [T3]",
                     NextTierKey = "t4",
                     MaxDurationSeconds = 1200f,
-                    NormalHp = 250f,
-                    HeavyHp = 450f,
-                    BreacherHp = 300f,
-                    RocketeerHp = 250f,
+                    NormalHp = 280f,
+                    HeavyHp = 550f,
+                    BreacherHp = 380f,
+                    RocketeerHp = 320f,
                     BreacherExplosive = "c4",
-                    ExplosiveFuseSeconds = 10f,
-                    ExplosiveDamageScale = 1.0f,
-                    RocketDamageScale = 1.0f,
-                    C4CooldownSeconds = 13f,
-                    RocketCooldownSeconds = 12f,
-                    RocketSpeed = 38f,
+                    ExplosiveFuseSeconds = 9.5f,
+                    ExplosiveDamageScale = 1.05f,
+                    RocketDamageScale = 1.05f,
+                    C4CooldownSeconds = 8f,
+                    RocketCooldownSeconds = 6.5f,
+                    RocketSpeed = 40f,
+                    BreacherStuckFallbackSeconds = 6f,
                     RewardCatCoins = 2000,
                     RewardXp = 1500,
                     AssaultWeapons = new List<string> { "rifle.lr300", "rifle.ak" },
                     HeavyWeapons = new List<string> { "rifle.ak", "lmg.m249" },
                     Waves = new List<WaveConfig>
                     {
-                        new WaveConfig { Assault = 5, Heavy = 2, Breacher = 3, Rocketeer = 2 },
-                        new WaveConfig { Assault = 5, Heavy = 3, Breacher = 3, Rocketeer = 3 },
-                        new WaveConfig { Assault = 6, Heavy = 3, Breacher = 4, Rocketeer = 3 }
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 3, Rocketeer = 3 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 4, Rocketeer = 3 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 4, Rocketeer = 4 }
                     },
                     GuaranteedLoot = new List<LootEntryConfig>
                     {
@@ -376,27 +380,28 @@ namespace Oxide.Plugins
                     BonusExtraTierKey = "t3",
                     BonusExtraTierChance = 0.35f,
                     MaxDurationSeconds = 1500f,
-                    NormalHp = 300f,
-                    HeavyHp = 550f,
-                    BreacherHp = 360f,
-                    RocketeerHp = 300f,
+                    NormalHp = 360f,
+                    HeavyHp = 750f,
+                    BreacherHp = 550f,
+                    RocketeerHp = 450f,
                     BreacherExplosive = "c4",
-                    ExplosiveFuseSeconds = 9f,
-                    ExplosiveDamageScale = 1.15f,
-                    RocketDamageScale = 1.15f,
-                    C4CooldownSeconds = 11f,
-                    RocketCooldownSeconds = 10f,
-                    RocketSpeed = 40f,
+                    ExplosiveFuseSeconds = 8.5f,
+                    ExplosiveDamageScale = 1.20f,
+                    RocketDamageScale = 1.20f,
+                    C4CooldownSeconds = 7f,
+                    RocketCooldownSeconds = 5.5f,
+                    RocketSpeed = 42f,
+                    BreacherStuckFallbackSeconds = 5.5f,
                     RewardCatCoins = 4500,
                     RewardXp = 3000,
                     AssaultWeapons = new List<string> { "rifle.ak", "rifle.lr300" },
                     HeavyWeapons = new List<string> { "lmg.m249", "rifle.ak" },
                     Waves = new List<WaveConfig>
                     {
-                        new WaveConfig { Assault = 6, Heavy = 3, Breacher = 3, Rocketeer = 3 },
-                        new WaveConfig { Assault = 6, Heavy = 3, Breacher = 4, Rocketeer = 3 },
-                        new WaveConfig { Assault = 6, Heavy = 4, Breacher = 4, Rocketeer = 4 },
-                        new WaveConfig { Assault = 6, Heavy = 5, Breacher = 5, Rocketeer = 4 }
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 4, Rocketeer = 3 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 4, Rocketeer = 4 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 5, Rocketeer = 4 },
+                        new WaveConfig { Assault = 0, Heavy = 1, Breacher = 5, Rocketeer = 4 }
                     },
                     GuaranteedLoot = new List<LootEntryConfig>
                     {
@@ -759,7 +764,7 @@ namespace Oxide.Plugins
             CacheMonumentPositions();
             LoadDataStore();
 
-            mainTickTimer = timer.Every(0.75f, TickAllSessions);
+            mainTickTimer = timer.Every(0.5f, TickAllSessions);
             float saveInterval = Mathf.Max(30f, config.SaveIntervalSeconds);
             saveTimer = timer.Every(saveInterval, () =>
             {
@@ -2269,7 +2274,7 @@ namespace Oxide.Plugins
                 NetId = netId,
                 Npc = npc,
                 Role = role,
-                NextExplosiveAt = rtNow + UnityEngine.Random.Range(4f, 8f),
+                NextExplosiveAt = rtNow + UnityEngine.Random.Range(2f, 4.5f),
                 LastProgressPos = pos,
                 LastProgressAt = rtNow,
                 SpawnedAt = rtNow
@@ -2302,7 +2307,13 @@ namespace Oxide.Plugins
             string weaponShortname;
             if (role == RaiderRole.Rocketeer)
             {
-                weaponShortname = "rifle.lr300";
+                weaponShortname = "rocket.launcher";
+            }
+            else if (role == RaiderRole.Breacher)
+            {
+                weaponShortname = string.Equals(tier.BreacherExplosive, "satchel", StringComparison.OrdinalIgnoreCase)
+                    ? "explosive.satchel"
+                    : "explosive.timed";
             }
             else if (role == RaiderRole.Heavy && tier.HeavyWeapons != null && tier.HeavyWeapons.Count > 0)
             {
@@ -2347,12 +2358,14 @@ namespace Oxide.Plugins
             }
 
             ScientistNPC npc = unit.Npc;
+            bool isDemoUnit = unit.Role == RaiderRole.Breacher || unit.Role == RaiderRole.Rocketeer;
             try
             {
                 if (npc.Brain.InstanceSpecificDesign == null && npc.Brain.LoadAIDesignAtIndex(0))
                 {
                     ProtoBuf.AIDesign design = npc.Brain.AIDesign.ToProto(0);
-                    StripRoamStates(design);
+                    if (isDemoUnit) StripDemoCombatStates(design);
+                    else StripRoamStates(design);
                     npc.Brain.InstanceSpecificDesign = design;
                 }
 
@@ -2361,6 +2374,20 @@ namespace Oxide.Plugins
                 if (npc.Brain.Navigator != null)
                 {
                     npc.Brain.Navigator.CanPathFindToChaseTargetIfNoMovePoint = true;
+                }
+
+                if (isDemoUnit)
+                {
+                    // Demolition specialists ignore rifle-baiting and stay 100% controlled by our breach/rocket AI
+                    npc.Brain.SenseRange = 0f;
+                    npc.Brain.ListenRange = 0f;
+                    npc.Brain.SenseTypes = (EntityType)0;
+                    AIStateContainer idle = npc.Brain.AIDesign?.GetFirstStateContainerOfType(AIState.Idle);
+                    if (idle != null)
+                    {
+                        npc.Brain.SwitchToState(AIState.Idle, idle.ID);
+                    }
+                    return;
                 }
 
                 if (npc.Brain.Events?.Memory?.Position != null)
@@ -2391,6 +2418,19 @@ namespace Oxide.Plugins
                 if (sc.state == (int)AIState.Flee || sc.state == (int)AIState.TakeCover)
                 {
                     sc.state = (int)AIState.Chase;
+                }
+            }
+        }
+
+        private static void StripDemoCombatStates(ProtoBuf.AIDesign design)
+        {
+            if (design?.stateContainers == null) return;
+            foreach (ProtoBuf.AIStateContainer sc in design.stateContainers)
+            {
+                if (sc == null) continue;
+                if (sc.state != (int)AIState.Idle)
+                {
+                    sc.state = (int)AIState.Idle;
                 }
             }
         }
@@ -2427,23 +2467,21 @@ namespace Oxide.Plugins
                     continue;
                 }
 
-                // Keep awareness of nearby defenders
                 BasePlayer nearestDefender = FindNearestDefender(s, npcPos);
-                if (nearestDefender != null && Vector3.Distance(npcPos, nearestDefender.transform.position) <= 65f)
-                {
-                    npc.Brain?.Senses?.Memory?.SetKnown(nearestDefender, npc, null);
-                }
-
                 if (unit.Role == RaiderRole.Breacher)
                 {
                     TickBreacher(s, unit, rtNow);
                 }
                 else if (unit.Role == RaiderRole.Rocketeer)
                 {
-                    TickRocketeer(s, unit, rtNow);
+                    TickRocketeer(s, unit, nearestDefender, rtNow);
                 }
                 else
                 {
+                    if (nearestDefender != null && Vector3.Distance(npcPos, nearestDefender.transform.position) <= 65f)
+                    {
+                        npc.Brain?.Senses?.Memory?.SetKnown(nearestDefender, npc, null);
+                    }
                     TickAssault(s, unit, nearestDefender);
                 }
             }
@@ -2489,15 +2527,17 @@ namespace Oxide.Plugins
                 unit.LastProgressAt = rtNow;
             }
 
-            if (dist <= 3.8f)
+            if (dist <= 4.2f)
             {
                 unit.LastProgressAt = rtNow;
                 if (rtNow >= unit.NextExplosiveAt && rtNow >= s.NextGlobalExplosiveAt)
                 {
+                    Vector3 faceDir = (aimPoint - (npcPos + Vector3.up * 1.4f));
+                    if (faceDir.sqrMagnitude > 0.01f) npc.SetAimDirection(faceDir.normalized);
                     if (PlantBreachExplosive(s, npc, target, aimPoint, hitNormal, hitCollider))
                     {
-                        unit.NextExplosiveAt = rtNow + Mathf.Max(5f, s.Tier.C4CooldownSeconds);
-                        s.NextGlobalExplosiveAt = rtNow + Mathf.Max(0.5f, config.GlobalExplosiveStaggerSeconds);
+                        unit.NextExplosiveAt = rtNow + Mathf.Max(4f, s.Tier.C4CooldownSeconds);
+                        s.NextGlobalExplosiveAt = rtNow + Mathf.Max(0.25f, config.GlobalExplosiveStaggerSeconds);
 
                         // Step slightly back after planting
                         Vector3 retreatDir = (npcPos - aimPoint);
@@ -2512,14 +2552,14 @@ namespace Oxide.Plugins
             }
 
             // Anti-stuck rocket fallback if breacher cannot reach the wall in time
-            if (rtNow - unit.LastProgressAt >= Mathf.Max(6f, s.Tier.BreacherStuckFallbackSeconds) &&
-                dist <= 36f &&
+            if (rtNow - unit.LastProgressAt >= Mathf.Max(4.5f, s.Tier.BreacherStuckFallbackSeconds) &&
+                dist <= 38f &&
                 rtNow >= unit.NextExplosiveAt && rtNow >= s.NextGlobalExplosiveAt)
             {
                 if (FireRaiderRocket(s, npc, aimPoint))
                 {
-                    unit.NextExplosiveAt = rtNow + Mathf.Max(6f, s.Tier.RocketCooldownSeconds);
-                    s.NextGlobalExplosiveAt = rtNow + Mathf.Max(0.5f, config.GlobalExplosiveStaggerSeconds);
+                    unit.NextExplosiveAt = rtNow + Mathf.Max(4.5f, s.Tier.RocketCooldownSeconds);
+                    s.NextGlobalExplosiveAt = rtNow + Mathf.Max(0.25f, config.GlobalExplosiveStaggerSeconds);
                     unit.LastProgressAt = rtNow;
                     return;
                 }
@@ -2537,52 +2577,75 @@ namespace Oxide.Plugins
             }
         }
 
-        private void TickRocketeer(RaidSession s, RaiderUnit unit, float rtNow)
+        private void TickRocketeer(RaidSession s, RaiderUnit unit, BasePlayer nearestDefender, float rtNow)
         {
             ScientistNPC npc = unit.Npc;
             Vector3 npcPos = npc.transform.position;
+            Vector3 eyePos = npcPos + Vector3.up * 1.55f;
 
             if (!FindBreachTarget(s, npcPos, preferTurrets: true, out BaseCombatEntity target, out Vector3 aimPoint, out Vector3 hitNormal, out Collider _))
             {
                 return;
             }
 
-            float dist = Vector3.Distance(npcPos, aimPoint);
-            bool hasLos = HasClearRocketLine(npcPos + Vector3.up * 1.55f, aimPoint, target);
-
-            if (dist <= 34f && dist >= 8f && hasLos)
+            // Anti-facetank: if a defender is standing out in the open within 38m, sometimes fire a rocket directly at their feet!
+            Vector3 firePoint = aimPoint;
+            bool targetingDefender = false;
+            if (nearestDefender != null && config.RocketeerPlayerTargetChance > 0f)
             {
+                Vector3 defFeet = nearestDefender.transform.position + Vector3.up * 0.25f;
+                float defDist = Vector3.Distance(npcPos, defFeet);
+                if (defDist >= 4f && defDist <= 38f &&
+                    HasClearRocketLine(eyePos, defFeet, nearestDefender) &&
+                    UnityEngine.Random.value <= config.RocketeerPlayerTargetChance)
+                {
+                    firePoint = defFeet;
+                    targetingDefender = true;
+                }
+            }
+
+            float dist = Vector3.Distance(npcPos, aimPoint);
+            bool hasLos = targetingDefender || HasClearRocketLine(eyePos, aimPoint, target);
+
+            if ((targetingDefender || dist <= 38f) && hasLos)
+            {
+                Vector3 lookDir = firePoint - eyePos;
+                if (lookDir.sqrMagnitude > 0.01f)
+                {
+                    npc.SetAimDirection(lookDir.normalized);
+                    npc.SetStationaryAimPoint(firePoint);
+                }
+
                 if (rtNow >= unit.NextExplosiveAt && rtNow >= s.NextGlobalExplosiveAt)
                 {
-                    if (FireRaiderRocket(s, npc, aimPoint))
+                    if (FireRaiderRocket(s, npc, firePoint))
                     {
-                        unit.NextExplosiveAt = rtNow + Mathf.Max(6f, s.Tier.RocketCooldownSeconds);
-                        s.NextGlobalExplosiveAt = rtNow + Mathf.Max(0.5f, config.GlobalExplosiveStaggerSeconds);
+                        unit.NextExplosiveAt = rtNow + Mathf.Max(4f, s.Tier.RocketCooldownSeconds);
+                        s.NextGlobalExplosiveAt = rtNow + Mathf.Max(0.25f, config.GlobalExplosiveStaggerSeconds);
+                    }
+                }
+
+                // Back off slightly if player or wall is very close while continuing to fire rockets
+                if (dist < 10f)
+                {
+                    Vector3 backOff = npcPos - aimPoint;
+                    backOff.y = 0f;
+                    if (backOff.sqrMagnitude > 0.1f)
+                    {
+                        npc.Brain?.Navigator?.SetDestination(npcPos + backOff.normalized * 12f, BaseNavigator.NavigationSpeed.Normal);
                     }
                 }
                 return;
             }
 
-            if (dist < 8f)
+            Vector3 idealPos = aimPoint + hitNormal * 20f;
+            if (TrySampleWalkablePosition(idealPos, 8f, out Vector3 idealSnapped))
             {
-                Vector3 backOff = (npcPos - aimPoint);
-                backOff.y = 0f;
-                if (backOff.sqrMagnitude > 0.1f)
-                {
-                    npc.Brain?.Navigator?.SetDestination(npcPos + backOff.normalized * 12f, BaseNavigator.NavigationSpeed.Normal);
-                }
+                npc.Brain?.Navigator?.SetDestination(idealSnapped, BaseNavigator.NavigationSpeed.Fast);
             }
             else
             {
-                Vector3 idealPos = aimPoint + hitNormal * 18f;
-                if (TrySampleWalkablePosition(idealPos, 8f, out Vector3 idealSnapped))
-                {
-                    npc.Brain?.Navigator?.SetDestination(idealSnapped, BaseNavigator.NavigationSpeed.Normal);
-                }
-                else
-                {
-                    npc.Brain?.Navigator?.SetDestination(s.BaseCenter, BaseNavigator.NavigationSpeed.Normal);
-                }
+                npc.Brain?.Navigator?.SetDestination(s.BaseCenter, BaseNavigator.NavigationSpeed.Fast);
             }
         }
 
@@ -2950,7 +3013,43 @@ namespace Oxide.Plugins
             if (raiderToSession.TryGetValue(id, out RaidSession s))
             {
                 s.AliveRaiders.Remove(id);
+                // Clear belt loadout on death so Rocketeers/Breachers never drop free Rocket Launchers or C4!
+                if (entity is ScientistNPC deadNpc && deadNpc.inventory?.containerBelt?.itemList != null)
+                {
+                    for (int i = deadNpc.inventory.containerBelt.itemList.Count - 1; i >= 0; i--)
+                    {
+                        deadNpc.inventory.containerBelt.itemList[i]?.Remove();
+                    }
+                    ItemManager.DoRemoves();
+                }
                 // Keep id in raiderToSession & s.AllRaiderIds until session ends so in-flight C4/rockets stay whitelisted!
+            }
+        }
+
+        private void OnCorpsePopulate(BaseEntity entity, LootableCorpse corpse)
+        {
+            if (activeSessions.Count == 0 && graceSessions.Count == 0) return;
+            if (entity?.net == null || corpse == null) return;
+            ulong id = entity.net.ID.Value;
+
+            bool isOurRaider = raiderToSession.ContainsKey(id);
+            if (!isOurRaider)
+            {
+                for (int i = 0; i < graceSessions.Count; i++)
+                {
+                    if (graceSessions[i].AllRaiderIds.Contains(id)) { isOurRaider = true; break; }
+                }
+            }
+            if (!isOurRaider) return;
+
+            if (corpse is NPCPlayerCorpse npcCorpse && npcCorpse.containers != null)
+            {
+                // Strip wear & belt containers so combat rocket launchers / C4 / heavy armor never leak into corpses
+                for (int c = 1; c < npcCorpse.containers.Length; c++)
+                {
+                    npcCorpse.containers[c]?.Clear();
+                }
+                ItemManager.DoRemoves();
             }
         }
 
