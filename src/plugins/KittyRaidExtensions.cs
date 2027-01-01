@@ -29,6 +29,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin RaidableBases;
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin CatExperience;
+        [PluginReference] private Plugin CatRaidMe;
 
         private PluginConfig settings;
         private StoreData store;
@@ -1327,7 +1328,7 @@ namespace Oxide.Plugins
             ulong ownerId, BasePlayer owner, List<BasePlayer> raiders, List<BasePlayer> intruders, List<BaseEntity> entities,
             string baseName, DateTime spawnDateTime, DateTime despawnDateTime, float protectionRadius, int lootRemaining)
         {
-            if (!ready || store?.Purchases == null || CatExperience == null || !CatExperience.IsLoaded) return;
+            if (!ready || store?.Purchases == null) return;
 
             RaidZone zone = FindZoneAt(location);
             if (zone == null) return;
@@ -1360,7 +1361,14 @@ namespace Oxide.Plugins
             if (recipients.Count == 0) return;
 
             string key = (raid.Public ? "raid.public." : "raid.") + raid.Pool;
-            CatExperience.Call("AwardEventXp", key, recipients, !raid.Public);
+            if (CatExperience != null && CatExperience.IsLoaded)
+            {
+                CatExperience.Call("AwardEventXp", key, recipients, !raid.Public);
+            }
+            if (CatRaidMe != null && CatRaidMe.IsLoaded)
+            {
+                CatRaidMe.Call("TryDeliverEventDrop", recipients, key);
+            }
         }
 
         private void OnPlayerConnected(BasePlayer player)

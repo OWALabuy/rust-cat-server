@@ -34,6 +34,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin CatExperience;
 
+        [PluginReference]
+        private Plugin CatRaidMe;
+
         private static DomeEvent instance;
 
         private PluginConfig settings;
@@ -1352,6 +1355,10 @@ namespace Oxide.Plugins
                 {
                     OilRigWaves.Call("FinalizeEventCrate", s.InsideBox);
                     OilRigWaves.Call("FinalizeEventCrate", s.TopBox);
+                }
+                if (CatRaidMe != null && CatRaidMe.IsLoaded && s.TopBox?.inventory != null)
+                {
+                    CatRaidMe.Call("TryInjectEventDrop", s.TopBox.inventory, "dome");
                 }
             }
             finally

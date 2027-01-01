@@ -115,6 +115,62 @@
       ]
     },
     {
+      "Id": "raid_me_defense",
+      "Badge": {
+        "Zh": "守家演习",
+        "En": "RAIDME",
+        "Ru": "RAIDME"
+      },
+      "IconShortname": "flare",
+      "IconSkin": 78802410301,
+      "Title": {
+        "Zh": "RaidMe 四档主动守家演习",
+        "En": "RaidMe 4-Tier Base Defense",
+        "Ru": "Оборона базы RaidMe (T1–T4)"
+      },
+      "Summary": {
+        "Zh": "• 在已授权领地柜的陆地据点扔出 RaidMe 信号弹 [T1–T4]，30 秒倒计时后迎来真实火箭筒与 C4 强攻。\n• 倒计时内 /raidme cancel 可取消退弹；打赢掉已解锁密码箱，必出下一档信号弹与 M249/高阶药材。",
+        "En": "• Throw a RaidMe flare [T1–T4] at an authorized land base; after a 30s countdown, raiders breach with real rockets & C4.\n• /raidme cancel refunds during countdown; win for an unlocked crate with a guaranteed next-tier flare, M249s & alchemy mats.",
+        "Ru": "• Бросьте шашку RaidMe [T1–T4] на своей наземной базе со шкафом; через 30 сек. начнётся штурм с ракетами и C4.\n• /raidme cancel отменяет до старта; за победу — открытый ящик со следующей шашкой, M249 и реагентами."
+      },
+      "CommandHint": {
+        "Zh": "高价值活动稀有掉落 T1 · 商店只收不卖 · /raidme cancel",
+        "En": "Rare drop from high-tier events · Sell-only in /shop · /raidme cancel",
+        "Ru": "Редкий дроп с крупных событий · Только скупка в /shop · /raidme cancel"
+      },
+      "FooterTag": {
+        "Zh": "邻居免伤 · 责任自负",
+        "En": "Neighbors safe · Real blast",
+        "Ru": "Соседи в безопасности"
+      },
+      "DetailBlocks": [
+        {
+          "Heading": {
+            "Zh": "01 · 门票来源与四档爬塔",
+            "En": "01 · Flare Drops & 4-Tier Ladder",
+            "Ru": "01 · Где достать шашки и уровни T1–T4"
+          },
+          "Body": {
+            "Zh": "• T1 信号弹仅从高价值活动稀有掉落（T2 纪念碑异兽、坤、大铁球、车队、列车、突袭基地、困难油井）。\n• 打赢 T1 必出 T2，打赢 T2 必出 T3，打赢 T3 必出 T4（小老虎与精英油井也有小概率出 T2）。\n• 商店「活动门票回收」支持高价回收（250 / 600 / 1500 / 3500 猫币），但不出售。",
+            "En": "• T1 flares drop rarely from high-value events (T2 beasts, Kun, Dome, Convoy, Train, Raid Bases, Hard Oil Rig).\n• Winning T1 guarantees T2, T2 guarantees T3, and T3 guarantees T4 (Little Tiger & Elite Oil Rig can also drop T2).\n• Sell unwanted flares in /shop Event Tickets (250 / 600 / 1,500 / 3,500 Cat Coins); not sold by shop.",
+            "Ru": "• Шашка T1 редко падает с крупных событий (T2 мутанты, Кун, Сфера, Конвой, Поезд, базы NPC, сложная вышка).\n• Победа на T1 гарантирует T2, T2 — T3, T3 — T4 (Тигрёнок и элитная вышка также могут дать T2).\n• Лишние шашки можно сдать в /shop «Билеты событий» (250 / 600 / 1500 / 3500 монет), купить нельзя."
+          }
+        },
+        {
+          "Heading": {
+            "Zh": "02 · 建房要求与实战规则",
+            "En": "02 · Base Rules & Combat Notes",
+            "Ru": "02 · Требования к базе и правила боя"
+          },
+          "Body": {
+            "Zh": "• 要求平地陆地据点（至少 4 块地基）：禁止贴大石头、洞穴、水下、悬空以及空岛/海岛等特殊场地，且外围须有可通行刷新点。\n• 开打前有 30 秒预警，敌人会炸毁挡路墙体、门、炮台与箱子（建议建专门的防守堡垒，别把全部家当堆门口）。\n• 邻近玩家基地与路人零伤害，被炸出的掉落包自动受归属保护；交战时禁新建墙体与拆除工具，可正常修墙与开炮台反击。",
+            "En": "• Must be a land base (4+ foundations): no rocks/cliffs, caves, underwater, sky bases, or special build sites, with walkable perimeter spawns.\n• 30s countdown before assault. Raiders blast walls, doors, turrets & breached storage boxes (build a dedicated defense fort!).\n• Neighbors & passersby take zero damage and spilled loot bags stay protected; no new building or remove tool during combat, hammer repairs & turrets allowed.",
+            "Ru": "• Нужна наземная база (от 4 фундаментов): нельзя на скалах, в пещерах, под водой, в воздухе и на спецплощадках; вокруг нужен подход для отряда.\n• 30 сек. до старта. Враги взрывают стены, двери, турели и вскрытые ящики (стройте отдельный оборонительный форт!).\n• Соседи и прохожие не получают урона, а выпавшие мешки защищены; в бою запрещены стройка и удаление, ремонт и турели работают."
+          }
+        }
+      ]
+    },
+    {
       "Id": "command_cheatsheet",
       "Badge": {
         "Zh": "命令",

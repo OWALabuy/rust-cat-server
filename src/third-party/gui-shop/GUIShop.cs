@@ -1182,7 +1182,7 @@ namespace Oxide.Plugins
                 {"枪配回收", "Attachments"},
                 {"装备设施回收", "Armor & Gear"},
                 {"卡及蓝图", "Cards & Blueprints"},
-                {"油井卡回收", "Rig Cards"},
+                {"油井卡回收", "Event Tickets"},
                 {"园区地产", "Luxury Sites"},
 
                 {"CatDesc.战利品收购", "Balance: {0} Cat Coins | No sell caps, scaled by durability. Use Quick-Sell for main bag."},
@@ -1197,7 +1197,7 @@ namespace Oxide.Plugins
                 {"CatDesc.枪配回收", "Balance: {0} Cat Coins | Optics and weapon attachments buyback."},
                 {"CatDesc.装备设施回收", "Balance: {0} Cat Coins | Armor, tools, doors, and base gear buyback."},
                 {"CatDesc.卡及蓝图", "Balance: {0} Cat Coins | Vanilla keycards and tech-tree blueprints."},
-                {"CatDesc.油井卡回收", "Balance: {0} Cat Coins | Buyback only for 4-tier Oil Rig event cards."},
+                {"CatDesc.油井卡回收", "Balance: {0} Cat Coins | Buyback only for 4-tier Oil Rig cards and RaidMe flares."},
                 {"CatDesc.园区地产", "Balance: {0} Cat Coins | Single-wipe floating islands, sea rigs & rock bunkers (1 active site/player; /site reclaim while empty)."},
 
                 {"ShopInvalid", "Invalid shop <color=#32CD32>{0}</color>. Available:\n{1}"},
@@ -1667,7 +1667,7 @@ namespace Oxide.Plugins
                 {"枪配回收", "枪配回收"},
                 {"装备设施回收", "装备设施回收"},
                 {"卡及蓝图", "卡及蓝图"},
-                {"油井卡回收", "油井卡回收"},
+                {"油井卡回收", "活动门票回收"},
                 {"园区地产", "园区地产"},
 
                 {"CatDesc.战利品收购", "余额 {0} 猫币｜卖货不限额，装备按耐久折价；可点一键清包。"},
@@ -1682,7 +1682,7 @@ namespace Oxide.Plugins
                 {"CatDesc.枪配回收", "余额 {0} 猫币｜瞄具与枪口配件回收。"},
                 {"CatDesc.装备设施回收", "余额 {0} 猫币｜护甲、工具、门与防御设施回收。"},
                 {"CatDesc.卡及蓝图", "余额 {0} 猫币｜原生绿/蓝/红卡与三档科技树蓝图买卖。"},
-                {"CatDesc.油井卡回收", "余额 {0} 猫币｜仅回收四档油井活动卡，不出售。"},
+                {"CatDesc.油井卡回收", "余额 {0} 猫币｜仅回收四档油井活动卡与 RaidMe 抄家信号弹（手动出售，清包保留），不出售。"},
                 {"CatDesc.园区地产", "余额 {0} 猫币｜单档专属空岛、海岛与掩体地堡信标（清档重置，每人限占 1 座；未建基前可 /site reclaim 收回）。"},
 
                 {"ShopInvalid", "未找到商店 <color=#32CD32>{0}</color>。可用商店：\n{1}"},
@@ -1951,7 +1951,7 @@ namespace Oxide.Plugins
                 {"枪配回收", "Обвесы"},
                 {"装备设施回收", "Снаряга"},
                 {"卡及蓝图", "Карты и чертежи"},
-                {"油井卡回收", "Карты вышки"},
+                {"油井卡回收", "Билеты событий"},
                 {"园区地产", "Участки"},
 
                 {"CatDesc.战利品收购", "Котокоины: {0} | Продажа без лимита. Цена зависит от прочности. «Быстрая продажа» — только из основного инвентаря."},
@@ -1966,7 +1966,7 @@ namespace Oxide.Plugins
                 {"CatDesc.枪配回收", "Котокоины: {0} | Скупка прицелов и других оружейных модулей."},
                 {"CatDesc.装备设施回收", "Котокоины: {0} | Скупка брони, инструментов, дверей и средств защиты базы."},
                 {"CatDesc.卡及蓝图", "Котокоины: {0} | Покупка и продажа зелёных, синих и красных карт доступа и чертежей трёх уровней."},
-                {"CatDesc.油井卡回收", "Котокоины: {0} | Карты нефтевышки всех четырёх уровней принимаем, но не продаём."},
+                {"CatDesc.油井卡回收", "Котокоины: {0} | Скупка карт нефтевышки и шашек RaidMe (T1–T4); не продаются."},
                 {"CatDesc.园区地产", "Котокоины: {0} | Острова, морские платформы и бункеры на один вайп (макс. 1 участок; /site reclaim пока пуст)."},
 
                 {"ShopInvalid", "Магазин <color=#32CD32>{0}</color> не найден. Доступны:\n{1}"},

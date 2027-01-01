@@ -76,6 +76,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin CatExperience;
 
+        [PluginReference]
+        private Plugin CatRaidMe;
+
         private static ConvoyEvent instance;
 
         private PluginConfig settings;
@@ -3261,6 +3264,18 @@ namespace Oxide.Plugins
                     if (signal != null && !InsertIntoAnyMainCrate(run, signal))
                     {
                         signal.Remove();
+                    }
+                }
+
+                if (CatRaidMe != null && CatRaidMe.IsLoaded)
+                {
+                    foreach (CargoInfo c in run.MainCrates)
+                    {
+                        if (c?.Box != null && !c.Box.IsDestroyed && c.Box.inventory != null)
+                        {
+                            CatRaidMe.Call("TryInjectEventDrop", c.Box.inventory, "convoy." + run.TierKey);
+                            break;
+                        }
                     }
                 }
             }

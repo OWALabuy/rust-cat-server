@@ -71,6 +71,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin CatExperience;
 
+        [PluginReference]
+        private Plugin CatRaidMe;
+
         private static OilRigWaves instance;
 
         private PluginConfig settings;
@@ -2622,6 +2625,15 @@ namespace Oxide.Plugins
             }
 
             RollOilRigRunCardOnce(run, allCrates);
+
+            if (CatRaidMe != null && CatRaidMe.IsLoaded && allCrates.Count > 0)
+            {
+                HackableLockedCrate pick = allCrates[UnityEngine.Random.Range(0, allCrates.Count)];
+                if (pick != null && !pick.IsDestroyed && pick.inventory != null)
+                {
+                    CatRaidMe.Call("TryInjectEventDrop", pick.inventory, "oilrig." + run.TierKey);
+                }
+            }
 
             foreach (HackableLockedCrate crate in allCrates)
             {

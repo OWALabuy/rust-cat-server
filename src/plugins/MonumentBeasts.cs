@@ -49,6 +49,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin ZaoPills = null;
         [PluginReference] private Plugin Economics = null;
         [PluginReference] private Plugin CatExperience = null;
+        [PluginReference] private Plugin CatRaidMe = null;
 
         #endregion
 
@@ -2154,6 +2155,12 @@ namespace Oxide.Plugins
                         AddVanillaItem(inv, pick, 1);
                     }
                 }
+            }
+
+            // 8. Rare RaidMe flare drop (T2 monument beasts only)
+            if (string.Equals(spec.Tier, "T2", StringComparison.OrdinalIgnoreCase) && CatRaidMe != null && CatRaidMe.IsLoaded)
+            {
+                CatRaidMe.Call("TryInjectEventDrop", inv, "monument_beast.t2");
             }
         }
 

@@ -41,6 +41,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin CatExperience;
         [PluginReference] private Plugin RoamingBoss;
+        [PluginReference] private Plugin CatRaidMe;
 
         #endregion
 
@@ -1912,6 +1913,11 @@ namespace Oxide.Plugins
                 string tier = lc.OilCardTiers[UnityEngine.Random.Range(0, lc.OilCardTiers.Count)];
                 if (OilRigWaves.Call("CreateCard", tier) is Item card && !card.MoveToContainer(inv))
                     card.Remove();
+            }
+
+            if (CatRaidMe != null && CatRaidMe.IsLoaded)
+            {
+                CatRaidMe.Call("TryInjectEventDrop", inv, "animal_boss");
             }
         }
 

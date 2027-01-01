@@ -35,6 +35,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin OilRigWaves;
         [PluginReference] private Plugin Economics;
         [PluginReference] private Plugin CatExperience;
+        [PluginReference] private Plugin CatRaidMe;
 
         private PluginConfig settings;
         private StoreData data;
@@ -2086,6 +2087,11 @@ namespace Oxide.Plugins
                 string tier = lc.OilCardTiers[UnityEngine.Random.Range(0, lc.OilCardTiers.Count)];
                 if (OilRigWaves.Call("CreateCard", tier) is Item card && !card.MoveToContainer(inv))
                     card.Remove();
+            }
+
+            if (CatRaidMe != null && CatRaidMe.IsLoaded)
+            {
+                CatRaidMe.Call("TryInjectEventDrop", inv, "roaming_boss");
             }
         }
 

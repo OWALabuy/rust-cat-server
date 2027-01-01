@@ -13,6 +13,7 @@
 | 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包 |
 | 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻双首领（近战「坤」`RoamingBoss` + 远程「小老虎」`AnimalBoss`）、纪念碑常驻中立变异异兽（`MonumentBeasts`） |
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
+| RaidMe 守家演习 | [raid-me.md](systems/raid-me.md) | `CatRaidMe`：T1–T4 渐进式 NPC 强拆守家挑战（防石头/洞穴/水下/空岛白嫖、30s 倒计时可撤、真实 C4/火箭破墙、邻近基地免伤、解锁密码箱必出下档门票与 M249/药材） |
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/整根吸/502/蒙汗药/速效救心丸/百忧解/肾上腺素/含笑半步癫/加班特饮/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
 | 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |

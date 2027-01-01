@@ -52,6 +52,9 @@ namespace Oxide.Plugins
         [PluginReference]
         private Plugin CatExperience;
 
+        [PluginReference]
+        private Plugin CatRaidMe;
+
         private static ArmoredTrainEvent instance;
 
         private PluginConfig settings;
@@ -2617,6 +2620,18 @@ namespace Oxide.Plugins
                     if (signal != null && !InsertIntoAnyMainCrate(run, signal))
                     {
                         signal.Remove();
+                    }
+                }
+
+                if (CatRaidMe != null && CatRaidMe.IsLoaded)
+                {
+                    foreach (HackableLockedCrate crate in run.MainCrates)
+                    {
+                        if (crate != null && !crate.IsDestroyed && crate.inventory != null)
+                        {
+                            CatRaidMe.Call("TryInjectEventDrop", crate.inventory, "train." + run.TierKey);
+                            break;
+                        }
                     }
                 }
             }

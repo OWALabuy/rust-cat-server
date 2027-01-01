@@ -924,6 +924,24 @@ namespace Carbon.Plugins
             return actual.blueprintTarget == 0 && actual.instanceData == null && actual.amount >= 1;
         }
 
+        [HookMethod("IsNearBuildSite")]
+        private bool IsNearBuildSite(Vector3 pos, float extraPadding = 16f)
+        {
+            if (_db?.Sites == null || _db.Sites.Count == 0) return false;
+            float pad = Mathf.Max(0f, extraPadding);
+            for (int i = 0; i < _db.Sites.Count; i++)
+            {
+                SiteInstance site = _db.Sites[i];
+                if (site?.Origin == null || site.Origin.Length < 3) continue;
+                float r = Mathf.Max(12f, site.FootprintRadius) + pad;
+                float dx = pos.x - site.Origin[0];
+                float dz = pos.z - site.Origin[2];
+                if (dx * dx + dz * dz <= r * r)
+                    return true;
+            }
+            return false;
+        }
+
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity, ThrownWeapon item)
         {
             HandleBeaconThrowOrDrop(player, entity, item);

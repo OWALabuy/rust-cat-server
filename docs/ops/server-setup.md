@@ -39,7 +39,7 @@
 | `ZoneManager` + `AdminLogger` + `CopyPaste` + `ImageLibrary` + `InfiniteVendingStock` | 区域/日志/粘贴/图标/NPC 无限补货基础组件 | `CopyPaste`、`ImageLibrary` 与 `InfiniteVendingStock` 含本地适配 |
 
 ### `default` 组基础权限基线
-`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`nteleportation.tpr`、`nteleportation.tpoutpost`、`nteleportation.tpbandit`、`nteleportation.tpb`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`、`catbuildsites.use`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
+`removertool.normal`、`extendedrecycler.use`、`nteleportation.home`、`nteleportation.tpr`、`nteleportation.tpoutpost`、`nteleportation.tpbandit`、`nteleportation.tpb`、`restoreupondeath.default`、`guishop.use`、`tcbatchupgrade.use`、`maininventorysort.use`、`sortbutton.use`、`kittyraidextensions.use`、`servermenu.transfer`、`catbuildsites.use`、`catraidme.use`（以及 `QuickSort`/`Backpacks`/`Kits` 基础权限；`removertool.admin/all/structure/override`、`nteleportation.tpmarker` 等高危权限保持零授权）。
 
 ### 已知待跟进运行事项
 - 堆叠使用 Carbon 内置 `StackManager`（不另装堆叠插件；详见 [config-templates/stack-manager/README.md](../../config-templates/stack-manager/README.md)：废料 `20000` / 基础资源与高金、高金矿 `10000` / 油料 `5000` / 枪弹 `1024` / 火箭 `100` / C4 与手雷及枪配件 `50` / `Construction`、`Electrical`、`Traps`、`Items`、`Fun` 均 `20x`、`Component` 与 `Ammunition` `10x`；枪械/护甲/有耐久工具与电池/磁带等带状态物品锁 `1`）。
