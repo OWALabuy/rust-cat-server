@@ -1,0 +1,11 @@
+{
+  "Enabled": true,
+  "Conveyor Max Stack Size Per Move": 2000,
+  "Apply Server ConVars": true,
+  "Conveyor Move Frequency Seconds": 1.5,
+  "Max Item Stacks Moved Per Tick": 24,
+  "Industrial Frame Budget Ms": 1.0,
+  "Manage Industrial Crafter Frequency": true,
+  "Industrial Crafter Frequency Seconds": 2.0,
+  "Reschedule Active Entities On Load": true
+}

@@ -1,6 +1,6 @@
-# 装备与生产成长（M249 锻造、炉具升级、同层种植、工业分解机）
+# 装备与生产成长（M249 锻造、炉具升级、同层种植、工业设施与提速）
 
-本服除吃枣药丸外，有四条核心生产与战力成长线：倍率 M249 武器锻造、冶炼炉具三线升级、同层种植联动与全自动工业分解机。
+本服除吃枣药丸外，有五条核心生产与战力成长/配套线：倍率 M249 武器锻造、冶炼炉具三线升级、同层种植联动、全自动工业分解机与无限储水桶，以及全服工业传输提速。
 
 ---
 
@@ -109,3 +109,14 @@
 - **免水泵无视重力**：默认启用 `Ignore Gravity`（`Flags.Reserved8`），摆在一楼地面即可直接向天花板与更高楼层输水，无需额外水泵或接电。
 - **PVE 回收与保护**：完全对齐工业分解机——支持锤子敲击或长按收回（无视桶内有水限制，需物主/队友与领地柜权限）、防破坏、禁 RemoverTool 拆毁、禁分解/研究/改皮、地基消失自动掉物品不白亏；支持中/英/俄三语道具名动态刷新与 `GUIShop` Provider。
 - **配置与管理命令**：外置配置模板见 `config-templates/cat-infinite-water-barrel/CatInfiniteWaterBarrel.json`；管理命令 `iwater.give <player> [amount]`、`/iwater.give [amount]`、`iwater.status`。
+
+---
+
+## 6. 工业传输与合成加速（`CatIndustrialBoost` v1.0.0）
+
+针对本服万级堆叠（`StackManager`）、10× 满级大熔炉与 `CatIndustrialRecycler` 工业分解机流水线，纯原生零 Harmony 全服普惠提速，不设额外门槛、不破坏过滤器 `Max / Min / Buffer` 精确数量控制。
+
+### 核心机制与默认参数
+- **突破单次单格 `128` 搬运上限**：实时将全图已有与新建 `IndustrialConveyor.MaxStackSizePerMove` 提升至 **`2000`**（原生 QuickMove 仅做整数加减，几乎零额外 CPU 开销）；1 对 1 搬运整组 10,000 矿仅需 5 轮（约 `7.5s`），1 拖 4 大熔炉分流单轮每炉仍可稳定分到 `500` 矿。
+- **原生 ConVar 与热重载即时生效**：外置配置同步管理 `server.conveyormovefrequency`（`1.5s`）、`server.maxitemstacksmovedpertickindustrial`（`24` 组/轮）、`server.industrialframebudgetms`（`1.0ms`，保留 `industrialTransferStrictTimeLimits = true` 防环路拖卡）与 `server.industrialcrafterfrequency`（`2.0s`），并与 `server.cfg` 保持一致；插件加载、重载或卸载时通过原生 `OnFlagsChanged` 原地重排所有运行中的传输器与工业合成台定时器，不打断过滤电路输出、无需重启或手动重开关。
+- **配置与管理命令**：全量参数外置 `CatIndustrialBoost.json`（模板见 [CatIndustrialBoost.json](../../config-templates/cat-industrial-boost/CatIndustrialBoost.json)）；管理控制台命令 `industrialboost.status`（查看参数、运行数与 `strictMode` 计数）、`industrialboost.apply`（即时重应用并重排）。
