@@ -554,7 +554,10 @@ namespace Oxide.Plugins
             });
         }
 
-        private void OnCuttingTaken(GrowableEntity plant, BasePlayer player, Item item)
+        // Carbon's OnCuttingTaken runs after GrowableEntity.Die() (when plant.IsDestroyed is already true
+        // and GetParentEntity() is null). Use OnCuttingTake, which runs right after EncodeGenesToItem and
+        // before Die(), then verify on NextTick that the plant actually completed cloning before starting.
+        private void OnCuttingTake(GrowableEntity plant, BasePlayer player, Item item)
         {
             if (suppressHooks || enabledPlayers.Count == 0 || !settings.Enabled) return;
             if (TakeClonesMethod == null) return;
@@ -568,12 +571,13 @@ namespace Oxide.Plugins
 
             string prefab = plant.PrefabName;
             int geneInt = plant.Genes != null ? GrowableGeneEncoding.EncodeGenesToInt(plant.Genes) : 0;
-            ItemDefinition expectedDef = item?.info;
+            ItemDefinition expectedDef = item?.info ?? plant.Properties?.CloneItem;
             pendingPlayers.Add(player.userID);
 
             NextTick(() =>
             {
                 pendingPlayers.Remove(player.userID);
+                if (plant != null && !plant.IsDestroyed) return;
                 if (!CanContinueTrigger(player, root)) return;
                 StartCollectBatch(player, root, BatchKind.Clone, prefab, geneInt, expectedDef, plant);
             });
@@ -1324,13 +1328,14 @@ namespace Oxide.Plugins
         private static bool HasStackRoom(ItemContainer container, ItemDefinition def, int geneInt)
         {
             if (container?.itemList == null || def == null) return false;
+            int reserve = geneInt != 0 ? 6 : 25;
             for (int i = 0; i < container.itemList.Count; i++)
             {
                 Item item = container.itemList[i];
                 if (item == null || item.info != def || item.skin != 0) continue;
                 if (geneInt != 0 && (item.instanceData == null || item.instanceData.dataInt != geneInt)) continue;
                 int maxStack = Math.Max(1, item.MaxStackable());
-                if (item.amount <= maxStack - 25) return true;
+                if (item.amount <= maxStack - Math.Min(reserve, maxStack - 1)) return true;
             }
             return false;
         }
