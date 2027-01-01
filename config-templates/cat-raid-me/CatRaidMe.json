@@ -22,7 +22,7 @@
     "SkyClearanceMeters": 25.0,
     "MaxWaterDepthMeters": 1.0,
     "MaxFoundationSlopeDegrees": 42.0,
-    "MinMonumentDistanceMeters": 100.0,
+    "MinMonumentDistanceMeters": 45.0,
     "BuildSitePaddingMeters": 24.0,
     "MinSpawnDistanceMeters": 28.0,
     "MaxSpawnDistanceMeters": 62.0,

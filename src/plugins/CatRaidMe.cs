@@ -5,6 +5,8 @@ using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
+using Rust.Ai.Gen2;
+using Rust.Ai.Gen2.Nav;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -110,7 +112,7 @@ namespace Oxide.Plugins
             public float SkyClearanceMeters = 25f;
             public float MaxWaterDepthMeters = 1.0f;
             public float MaxFoundationSlopeDegrees = 42f;
-            public float MinMonumentDistanceMeters = 100f;
+            public float MinMonumentDistanceMeters = 45f;
             public float BuildSitePaddingMeters = 24f;
             public float MinSpawnDistanceMeters = 28f;
             public float MaxSpawnDistanceMeters = 62f;
@@ -873,10 +875,9 @@ namespace Oxide.Plugins
             if (monuments == null) return;
             for (int i = 0; i < monuments.Length; i++)
             {
-                if (monuments[i] != null)
-                {
-                    monumentPositions.Add(monuments[i].transform.position);
-                }
+                MonumentInfo m = monuments[i];
+                if (m == null || !m.shouldDisplayOnMap) continue;
+                monumentPositions.Add(m.transform.position);
             }
         }
 
@@ -1788,16 +1789,33 @@ namespace Oxide.Plugins
             return false;
         }
 
+        private static bool TrySampleWalkablePosition(Vector3 raw, float maxDistance, out Vector3 snapped)
+        {
+            if (RustNavMeshHelpers.SamplePosition(raw, out NavMeshHit gen2Hit, maxDistance, RustNavMeshHelpers.AllAreas))
+            {
+                snapped = gen2Hit.position;
+                return true;
+            }
+            if (NavMesh.SamplePosition(raw, out NavMeshHit legacyHit, maxDistance, NavMesh.AllAreas))
+            {
+                snapped = legacyHit.position;
+                return true;
+            }
+            snapped = raw;
+            return false;
+        }
+
         private List<Vector3> FindPerimeterSpawnPoints(Vector3 center, float baseRadius)
         {
             var points = new List<Vector3>();
             ValidationConfig v = config.Validation;
-            float minR = Mathf.Max(v.MinSpawnDistanceMeters, baseRadius + 14f);
-            float maxR = Mathf.Max(minR + 12f, Mathf.Min(v.MaxSpawnDistanceMeters, baseRadius + 36f));
+            float minR = Mathf.Max(20f, Mathf.Min(v.MinSpawnDistanceMeters, baseRadius + 14f));
+            float maxR = Mathf.Max(minR + 18f, Mathf.Min(v.MaxSpawnDistanceMeters, baseRadius + 40f));
 
             const int angularSteps = 24;
-            float[] ringFactors = { 0.35f, 0.7f, 1.0f };
-            NavMeshPath path = new NavMeshPath();
+            float[] ringFactors = { 0.15f, 0.5f, 0.85f, 1.0f };
+
+            int failNav = 0, failWater = 0, failSlope = 0, failStruct = 0, failApproach = 0;
 
             for (int ring = 0; ring < ringFactors.Length && points.Count < 12; ring++)
             {
@@ -1808,50 +1826,86 @@ namespace Oxide.Plugins
                     float x = center.x + Mathf.Cos(angle) * radius;
                     float z = center.z + Mathf.Sin(angle) * radius;
                     float y = TerrainMeta.HeightMap != null ? TerrainMeta.HeightMap.GetHeight(new Vector3(x, 0f, z)) : center.y;
-                    Vector3 raw = new Vector3(x, y + 1.5f, z);
+                    Vector3 raw = new Vector3(x, y + 0.5f, z);
 
-                    if (!NavMesh.SamplePosition(raw, out NavMeshHit navHit, 5f, NavMesh.AllAreas)) continue;
-                    Vector3 p = navHit.position;
+                    if (!TrySampleWalkablePosition(raw, 6f, out Vector3 p))
+                    {
+                        failNav++;
+                        continue;
+                    }
 
-                    if (WaterLevel.Test(p + Vector3.up * 0.25f, true, false)) continue;
-                    float wy = GetSafeWaterHeight(p);
-                    if (wy > p.y - 0.15f) continue;
+                    if (WaterLevel.Test(p + Vector3.up * 0.35f, true, false) || WaterLevel.GetWaterDepth(p, true, false) > 0.45f)
+                    {
+                        failWater++;
+                        continue;
+                    }
 
                     if (TerrainMeta.HeightMap != null)
                     {
                         float ty = TerrainMeta.HeightMap.GetHeight(p);
-                        if (Mathf.Abs(p.y - ty) > 4f) continue;
-                        if (Vector3.Angle(TerrainMeta.HeightMap.GetNormal(p), Vector3.up) > v.MaxSpawnSlopeDegrees) continue;
-                    }
-
-                    // Avoid spawning inside another player's building
-                    int hits = Physics.OverlapSphereNonAlloc(p + Vector3.up * 1.0f, 1.8f, overlapBuffer, layerMaskStructure, QueryTriggerInteraction.Ignore);
-                    if (hits > 0) continue;
-
-                    // Keep points well spread
-                    bool tooClose = false;
-                    for (int k = 0; k < points.Count; k++)
-                    {
-                        if (FlatDistance(points[k], p) < 8f) { tooClose = true; break; }
-                    }
-                    if (tooClose) continue;
-
-                    // Verify NavMesh path actually approaches the base perimeter
-                    Vector3 towardBase = (center - p);
-                    towardBase.y = 0f;
-                    if (towardBase.sqrMagnitude < 1f) continue;
-                    Vector3 approachRaw = center - towardBase.normalized * Mathf.Max(4f, baseRadius + 2f);
-                    if (TerrainMeta.HeightMap != null) approachRaw.y = TerrainMeta.HeightMap.GetHeight(approachRaw);
-                    if (NavMesh.SamplePosition(approachRaw, out NavMeshHit approachHit, 8f, NavMesh.AllAreas))
-                    {
-                        if (!NavMesh.CalculatePath(p, approachHit.position, NavMesh.AllAreas, path) || path.status == NavMeshPathStatus.PathInvalid)
+                        if (Mathf.Abs(p.y - ty) > 4.5f)
                         {
+                            failSlope++;
+                            continue;
+                        }
+                        if (Vector3.Angle(TerrainMeta.HeightMap.GetNormal(p), Vector3.up) > v.MaxSpawnSlopeDegrees)
+                        {
+                            failSlope++;
                             continue;
                         }
                     }
 
+                    // Avoid spawning inside another player's building
+                    int hits = Physics.OverlapSphereNonAlloc(p + Vector3.up * 1.0f, 1.6f, overlapBuffer, layerMaskStructure, QueryTriggerInteraction.Ignore);
+                    if (hits > 0)
+                    {
+                        failStruct++;
+                        continue;
+                    }
+
+                    // Keep points reasonably spread
+                    bool tooClose = false;
+                    for (int k = 0; k < points.Count; k++)
+                    {
+                        if (FlatDistance(points[k], p) < 5f) { tooClose = true; break; }
+                    }
+                    if (tooClose) continue;
+
+                    // Verify approach corridor isn't cut off by deep water or vertical cliff wall
+                    Vector3 towardBase = center - p;
+                    towardBase.y = 0f;
+                    if (towardBase.sqrMagnitude < 1f) continue;
+                    Vector3 dir = towardBase.normalized;
+                    float approachDist = Mathf.Max(2f, towardBase.magnitude - baseRadius);
+                    bool approachBlocked = false;
+                    for (int step = 1; step <= 2; step++)
+                    {
+                        Vector3 mid = p + dir * (approachDist * (step / 3f));
+                        if (TerrainMeta.HeightMap != null) mid.y = TerrainMeta.HeightMap.GetHeight(mid);
+                        if (WaterLevel.GetWaterDepth(mid, true, false) > 1.2f)
+                        {
+                            approachBlocked = true;
+                            break;
+                        }
+                        if (TerrainMeta.HeightMap != null && Vector3.Angle(TerrainMeta.HeightMap.GetNormal(mid), Vector3.up) > 52f)
+                        {
+                            approachBlocked = true;
+                            break;
+                        }
+                    }
+                    if (approachBlocked)
+                    {
+                        failApproach++;
+                        continue;
+                    }
+
                     points.Add(p);
                 }
+            }
+
+            if (points.Count < Math.Max(1, v.MinSpawnPoints))
+            {
+                Puts($"RaidMe spawn search found {points.Count}/{v.MinSpawnPoints} at {center} (r={baseRadius:0.0}m): noNav={failNav} water={failWater} slope={failSlope} struct={failStruct} approach={failApproach}");
             }
 
             return points;
@@ -2174,9 +2228,9 @@ namespace Oxide.Plugins
                 spawnCursor++;
                 Vector2 jitter = UnityEngine.Random.insideUnitCircle * 2.5f;
                 Vector3 pos = baseSpot + new Vector3(jitter.x, 0.2f, jitter.y);
-                if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+                if (TrySampleWalkablePosition(pos, 3f, out Vector3 snappedSpawn))
                 {
-                    pos = hit.position;
+                    pos = snappedSpawn;
                 }
 
                 ScientistNPC npc = SpawnRaiderNpc(s, role, pos, rtNow);
@@ -2473,9 +2527,9 @@ namespace Oxide.Plugins
 
             // Advance toward the breach point
             Vector3 approach = aimPoint + hitNormal * 1.4f;
-            if (NavMesh.SamplePosition(approach, out NavMeshHit navHit, 4f, NavMesh.AllAreas))
+            if (TrySampleWalkablePosition(approach, 4f, out Vector3 approachPos))
             {
-                npc.Brain?.Navigator?.SetDestination(navHit.position, BaseNavigator.NavigationSpeed.Fast);
+                npc.Brain?.Navigator?.SetDestination(approachPos, BaseNavigator.NavigationSpeed.Fast);
             }
             else
             {
@@ -2521,9 +2575,9 @@ namespace Oxide.Plugins
             else
             {
                 Vector3 idealPos = aimPoint + hitNormal * 18f;
-                if (NavMesh.SamplePosition(idealPos, out NavMeshHit navHit, 8f, NavMesh.AllAreas))
+                if (TrySampleWalkablePosition(idealPos, 8f, out Vector3 idealSnapped))
                 {
-                    npc.Brain?.Navigator?.SetDestination(navHit.position, BaseNavigator.NavigationSpeed.Normal);
+                    npc.Brain?.Navigator?.SetDestination(idealSnapped, BaseNavigator.NavigationSpeed.Normal);
                 }
                 else
                 {
