@@ -28,6 +28,7 @@
 
 | 类别 | 文档 | 说明 |
 | --- | --- | --- |
+| 未来玩法 | [raid-me-v2.md](ideas/raid-me-v2.md) | RaidMe 2.0《移民前 20 分钟》肉鸽塔防重构策划：每波三选一流派构筑、跨流派融合神技、AI 导演动态反制、每 5 波 Boss 见好就收/继续贪与低实体性能预算 |
 | 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城：友爱部思想感化基地与最深处「101 号猫窝」终极密室（禁传送、本局战利品死亡掉落） |
 | 未来玩法 | [backlog-ideas.md](ideas/backlog-ideas.md) | 显卡挖矿、NPC 靶场、小丑牌、永久生命、离线维护、档期里程碑等轻提案 |
 | 文案素材 | [copy-library.md](ideas/copy-library.md) | 小猫咪 PVE 反差梗、药品主题句与宣传原句库 |
@@ -45,4 +46,5 @@
 - **限时活动中心扩展**：为 `DailyRewards` 活动中心补充活动专属抽奖池与卡片配图。
 
 ### 下一批待定案新玩法（按成熟度排序）
-1. **显卡挖矿 / 搜打撤地下城 / 档期里程碑**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
+1. **RaidMe 2.0《移民前 20 分钟》肉鸽塔防重构**（[raid-me-v2.md](ideas/raid-me-v2.md)）：细化卡池、融合神技、AI 导演与贪心奖励曲线后分阶段实装。
+2. **显卡挖矿 / 搜打撤地下城 / 档期里程碑**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
