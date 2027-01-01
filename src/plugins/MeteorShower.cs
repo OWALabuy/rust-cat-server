@@ -166,6 +166,7 @@ namespace Oxide.Plugins
             public bool EnableDepletion = true;
             public bool EnableRewards = true;
             public bool OverflowToWearableBackpack = true;
+            public bool EnableWearStages = false;
             public float SmallPickSeconds = 90f;
             public float MediumPickSeconds = 240f;
             public float JackhammerEfficiency = 2.0f;
@@ -1085,7 +1086,7 @@ namespace Oxide.Plugins
             long nextIn = store != null ? Math.Max(0L, store.NextWaveUnix - NowUnix()) : 0L;
             var lines = new List<string>
             {
-                $"MeteorShower v{Version} Enabled={settings.Enabled} Auto={settings.Automatic} Depletion={settings.EnableDepletion} Rewards={settings.EnableRewards}",
+                $"MeteorShower v{Version} Enabled={settings.Enabled} Auto={settings.Automatic} Depletion={settings.EnableDepletion} Rewards={settings.EnableRewards} WearStages={settings.EnableWearStages}",
                 $"Wave={(activeWave == null ? "idle" : $"{activeWave.Id} Phase={activeWave.Phase} Preview={activeWave.IsPreview} Meteors={activeWave.Meteors.Count}")} NextIn={nextIn}s Last={lastWaveStatus}",
                 $"Nodes={nodesById.Count}/{settings.MaxActiveNodes} Charges={chargesByNetId.Count} Crates={cratesByNetId.Count} Markers={settings.MapMarkers.Enabled} PowderEnabled={settings.MedicinePowder.Enabled} ZaoPills={ZaoPills?.IsLoaded == true}"
             };
@@ -2122,7 +2123,7 @@ namespace Oxide.Plugins
 
         private void UpdateNodeWearStage(MeteorNode node)
         {
-            if (node?.Ore == null || node.Ore.IsDestroyed) return;
+            if (!settings.EnableWearStages || node?.Ore == null || node.Ore.IsDestroyed) return;
 
             float frac = node.TotalStock > 0 ? Mathf.Clamp01((float)node.Remaining / node.TotalStock) : 0f;
             float targetHp = Mathf.Max(1f, node.Ore.MaxHealth() * frac);
