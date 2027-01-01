@@ -87,10 +87,11 @@ namespace Oxide.Plugins
             public float RocketeerPlayerTargetChance = 0.35f;
             public float DefenderMaxDistanceMeters = 100f;
             public float DefenderAbsentFailSeconds = 90f;
-            public float TcCooldownSeconds = 7200f;
-            public float PlayerCooldownSeconds = 600f;
+            public float TcCooldownSeconds = 1800f;
+            public float PlayerCooldownSeconds = 120f;
             public float RewardCrateProtectSeconds = 1200f;
             public float RewardCrateDespawnSeconds = 1200f;
+            public float RaiderCorpseDespawnSeconds = 20f;
             public float SpilledLootProtectSeconds = 1200f;
             public bool BlockBuildDuringCombat = true;
             public bool BlockRemoverDuringCombat = true;
@@ -3051,6 +3052,9 @@ namespace Oxide.Plugins
                 }
                 ItemManager.DoRemoves();
             }
+
+            // Despawn RaidMe raider corpses quickly so multi-wave battles don't pile up corpses for 10m
+            corpse.ResetRemovalTime(Mathf.Max(5f, config.RaiderCorpseDespawnSeconds));
         }
 
         private void OnEntityKill(BaseNetworkable entity)
@@ -3864,6 +3868,20 @@ namespace Oxide.Plugins
             if (arg.Player() != null && !arg.IsAdmin) return;
             int stopped = StopAllActiveSessions(refund: true);
             arg.ReplyWith($"Stopped {stopped} active RaidMe session(s) and refunded flares.");
+        }
+
+        [ConsoleCommand("raidme.resetcd")]
+        private void ConsoleResetCd(ConsoleSystem.Arg arg)
+        {
+            if (arg.Player() != null && !arg.IsAdmin) return;
+            if (store != null && !dataLoadFailed)
+            {
+                store.TcCooldownUntil.Clear();
+                store.PlayerCooldownUntil.Clear();
+                dirty = true;
+                SaveDataStore();
+            }
+            arg.ReplyWith("Cleared all RaidMe TC and player cooldowns.");
         }
 
         private int StopAllActiveSessions(bool refund)
