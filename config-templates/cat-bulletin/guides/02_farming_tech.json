@@ -215,6 +215,57 @@
           "Style": "primary"
         }
       ]
+    },
+    {
+      "Id": "cat_gacha",
+      "Badge": {
+        "Zh": "抽奖",
+        "En": "GACHA",
+        "Ru": "ЛОТЕРЕЯ"
+      },
+      "IconShortname": "spinner.wheel",
+      "IconSkin": 0,
+      "Title": {
+        "Zh": "富裕部猫币抽奖机 /gacha",
+        "En": "Plenty Coin Gacha /gacha",
+        "Ru": "Лотерея Изобилия /gacha"
+      },
+      "Summary": {
+        "Zh": "• 输入 /gacha 打开三档抽奖机（50 / 300 / 1,500 币），每日正常额度内享十连 9 折与必保底。\n• 每次消费 10% 滚入全服累积大头奖池，可抽油井卡、吃枣神药、RaidMe 信号弹、工业设施与空岛信标。",
+        "En": "• Type /gacha for 3 tiers (50 / 300 / 1,500 Coins) with 10% off 10× pulls, pity guarantees, and daily soft limits.\n• 10% of every spend feeds the Server Jackpot; win Oil Rig cards, pills, RaidMe flares, industrial gear & sky islands.",
+        "Ru": "• Введите /gacha: 3 тира (50 / 300 / 1500 монет), скидка 10% на 10×, гарант и дневная норма.\n• 10% трат идут в общий джекпот; в призах карты вышки, пилюли, RaidMe, станки и маяки островов."
+      },
+      "CommandHint": {
+        "Zh": "/gacha（或在 /menu 点「猫币抽奖」）",
+        "En": "/gacha (or click Gacha in /menu)",
+        "Ru": "/gacha (или кнопка в /menu)"
+      },
+      "FooterTag": {
+        "Zh": "十连9折 · 全服头奖",
+        "En": "10× -10% · Jackpot",
+        "Ru": "10× -10% · Джекпот"
+      },
+      "DetailBlocks": [
+        {
+          "Heading": {
+            "Zh": "三档价位与每日软限制",
+            "En": "Tiers, Discounts & Soft Limits",
+            "Ru": "Тиры, скидки и дневная норма"
+          },
+          "Body": {
+            "Zh": "• 街头刮刮乐（50 币 / 十连 450）：日正常 50 抽（封顶 100），十连保稀有+，50 抽保史诗+，中大头奖拿走 30% 奖池。\n• 园区甄选箱（300 币 / 十连 2,700）：日正常 30 抽（封顶 60），十连保史诗+，40 抽保传说，中大头奖拿走 65% 奖池。\n• 富裕部金库（1,500 币 / 十连 13,500）：日正常 15 抽（封顶 30），十连保史诗+，40 抽保传说，中大头奖端走 100% 奖池。\n• 超出每日正常额度后加收 25% 富裕部调节税且取消十连 9 折；每日 05:00 重置，满包自动存入待领箱。",
+            "En": "• Street Scratch (50 / 10× 450): 50 normal/day (cap 100), 10× Rare+, 50-pity Epic+, 30% Jackpot share.\n• Park Select (300 / 10× 2,700): 30 normal/day (cap 60), 10× Epic+, 40-pity Legendary, 65% Jackpot share.\n• Plenty Vault (1,500 / 10× 13,500): 15 normal/day (cap 30), 10× Epic+, 40-pity Legendary, 100% Jackpot share.\n• Above daily normal quota: +25% Ministry tax and no 10× discount; resets daily at 05:00. Overflow stays safe in Mailbox.",
+            "Ru": "• Уличный билет (50 / 10× 450): норма 50/день (макс. 100), 10× Редкий+, гарант 50 Эпик+, 30% банка.\n• Отборный ящик (300 / 10× 2700): норма 30/день (макс. 60), 10× Эпик+, гарант 40 Легенда, 65% банка.\n• Сейф Изобилия (1500 / 10× 13500): норма 15/день (макс. 30), 10× Эпик+, гарант 40 Легенда, 100% банка.\n• Сверх нормы налог +25% без скидки на 10×; сброс в 05:00. При полном рюкзаке призы ждут в Почте."
+          }
+        }
+      ],
+      "Actions": [
+        {
+          "Label": { "Zh": "去抽奖 /gacha", "En": "Open /gacha", "Ru": "Лотерея /gacha" },
+          "Command": "gacha",
+          "Style": "primary"
+        }
+      ]
     }
   ]
 }

@@ -22,5 +22,6 @@
   "Experience": true,
   "SkillTree": true,
   "Privileges": true,
-  "Orders": true
+  "Orders": true,
+  "Gacha": true
 }

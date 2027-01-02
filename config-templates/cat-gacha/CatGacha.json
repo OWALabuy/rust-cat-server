@@ -1,0 +1,597 @@
+{
+  "Enabled": true,
+  "DailyResetUtcOffsetHours": 8,
+  "DailyResetHour": 5,
+  "DrawCooldownSeconds": 0.6,
+  "SaveIntervalSeconds": 60.0,
+  "JackpotSeed": 500.0,
+  "JackpotHardCap": 100000.0,
+  "JackpotMaxPayoutCap": 50000.0,
+  "ResetJackpotOnWipe": true,
+  "MaxHistoryRecords": 24,
+  "MaxPendingPerPlayer": 200,
+  "Tiers": [
+    {
+      "Id": "t1",
+      "Name": {
+        "Zh": "街头刮刮乐",
+        "En": "Street Scratch",
+        "Ru": "Уличный билет"
+      },
+      "Tagline": {
+        "Zh": "补给、药丸与入门门票 · 暴击拿30%大池",
+        "En": "Supplies, pills & entry tickets · 30% Jackpot",
+        "Ru": "Припасы, пилюли и билеты · 30% джекпота"
+      },
+      "SinglePrice": 50.0,
+      "TenPullDiscount": 0.9,
+      "DailySoftLimit": 50,
+      "OverSoftLimitPriceMultiplier": 1.25,
+      "DailyHardLimit": 100,
+      "TenPullMinRarity": 1,
+      "PityThreshold": 50,
+      "PityMinRarity": 2,
+      "JackpotContributionRate": 0.1,
+      "JackpotChance": 0.0004,
+      "JackpotPayoutRatio": 0.3,
+      "Pool": [
+        {
+          "Id": "t1_scrap",
+          "Rarity": 0,
+          "Weight": 16.0,
+          "Broadcast": false,
+          "Name": { "Zh": "废料 ×600", "En": "Scrap ×600", "Ru": "Металлолом ×600" },
+          "Grants": [ { "Kind": "item", "Target": "scrap", "SkinId": 0, "Amount": 600, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_syringe",
+          "Rarity": 0,
+          "Weight": 12.0,
+          "Broadcast": false,
+          "Name": { "Zh": "医疗针 ×8", "En": "Medical Syringe ×8", "Ru": "Шприц ×8" },
+          "Grants": [ { "Kind": "item", "Target": "syringe.medical", "SkinId": 0, "Amount": 8, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_lgf",
+          "Rarity": 0,
+          "Weight": 10.0,
+          "Broadcast": false,
+          "Name": { "Zh": "低级燃料 ×500", "En": "Low Grade Fuel ×500", "Ru": "Топливо ×500" },
+          "Grants": [ { "Kind": "item", "Target": "lowgradefuel", "SkinId": 0, "Amount": 500, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_556",
+          "Rarity": 0,
+          "Weight": 10.0,
+          "Broadcast": false,
+          "Name": { "Zh": "5.56 步枪弹 ×256", "En": "5.56 Rifle Ammo ×256", "Ru": "Патроны 5.56 ×256" },
+          "Grants": [ { "Kind": "item", "Target": "ammo.rifle", "SkinId": 0, "Amount": 256, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_cash25",
+          "Rarity": 0,
+          "Weight": 8.0,
+          "Broadcast": false,
+          "Name": { "Zh": "返现 25 猫币", "En": "25 Cat Coins", "Ru": "25 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 25.0 } ]
+        },
+        {
+          "Id": "t1_pumpkin",
+          "Rarity": 0,
+          "Weight": 6.0,
+          "Broadcast": false,
+          "Name": { "Zh": "富裕部关怀南瓜 ×15 + 10 猫币", "En": "Plenty Pumpkin ×15 + 10 Coins", "Ru": "Тыква Изобилия ×15 + 10 монет" },
+          "Grants": [
+            { "Kind": "item", "Target": "pumpkin", "SkinId": 0, "Amount": 15, "DoubleAmount": 0.0, "Label": { "Zh": "富裕部关怀南瓜 ×15", "En": "Plenty Pumpkin ×15", "Ru": "Тыква Изобилия ×15" } },
+            { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 10.0, "Label": { "Zh": "10 猫币", "En": "10 Cat Coins", "Ru": "10 монет" } }
+          ]
+        },
+        {
+          "Id": "t1_rockets",
+          "Rarity": 1,
+          "Weight": 7.0,
+          "Broadcast": false,
+          "Name": { "Zh": "普通火箭弹 ×5", "En": "Rocket ×5", "Ru": "Ракета ×5" },
+          "Grants": [ { "Kind": "item", "Target": "ammo.rocket.basic", "SkinId": 0, "Amount": 5, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_c4",
+          "Rarity": 1,
+          "Weight": 6.0,
+          "Broadcast": false,
+          "Name": { "Zh": "定时炸药 C4 ×3", "En": "Timed Explosive C4 ×3", "Ru": "Заряд C4 ×3" },
+          "Grants": [ { "Kind": "item", "Target": "explosive.timed", "SkinId": 0, "Amount": 3, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_catalyst",
+          "Rarity": 1,
+          "Weight": 5.0,
+          "Broadcast": false,
+          "Name": { "Zh": "神经催化剂 ×4", "En": "Neural Catalyst ×4", "Ru": "Нейрокатализатор ×4" },
+          "Grants": [ { "Kind": "zao", "Target": "neural_catalyst", "SkinId": 0, "Amount": 4, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_bluemid",
+          "Rarity": 1,
+          "Weight": 4.0,
+          "Broadcast": false,
+          "Name": { "Zh": "标准蓝色中药丸 ×2", "En": "Std Blue Mid Pill ×2", "Ru": "Средняя синяя пилюля ×2" },
+          "Grants": [ { "Kind": "zao", "Target": "blue_mid.q2", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_oil_easy",
+          "Rarity": 1,
+          "Weight": 4.0,
+          "Broadcast": false,
+          "Name": { "Zh": "简单油井卡 ×1", "En": "Easy Oil Rig Card ×1", "Ru": "Карта вышки (Лёгк.) ×1" },
+          "Grants": [ { "Kind": "oilrig", "Target": "easy", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_heli_easy",
+          "Rarity": 2,
+          "Weight": 3.0,
+          "Broadcast": false,
+          "Name": { "Zh": "简单武直烟 ×1", "En": "Easy Heli Signal ×1", "Ru": "Сигнал вертолёта (Лёгк.) ×1" },
+          "Grants": [ { "Kind": "heli", "Target": "easy", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_tank_easy",
+          "Rarity": 2,
+          "Weight": 2.5,
+          "Broadcast": false,
+          "Name": { "Zh": "简单坦克烟 ×1", "En": "Easy Bradley Signal ×1", "Ru": "Сигнал танка (Лёгк.) ×1" },
+          "Grants": [ { "Kind": "tank", "Target": "easy", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_oil_med",
+          "Rarity": 2,
+          "Weight": 2.0,
+          "Broadcast": false,
+          "Name": { "Zh": "中级油井卡 ×1", "En": "Medium Oil Rig Card ×1", "Ru": "Карта вышки (Средн.) ×1" },
+          "Grants": [ { "Kind": "oilrig", "Target": "medium", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_overtime",
+          "Rarity": 2,
+          "Weight": 1.5,
+          "Broadcast": false,
+          "Name": { "Zh": "加班特饮 ×1", "En": "Overtime Brew ×1", "Ru": "Напиток переработки ×1" },
+          "Grants": [ { "Kind": "zao", "Target": "overtime_brew", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_cash150",
+          "Rarity": 2,
+          "Weight": 1.0,
+          "Broadcast": false,
+          "Name": { "Zh": "小暴击 150 猫币", "En": "150 Cat Coins", "Ru": "150 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 150.0 } ]
+        },
+        {
+          "Id": "t1_m249",
+          "Rarity": 3,
+          "Weight": 0.7,
+          "Broadcast": true,
+          "Name": { "Zh": "M249 轻机枪 ×1", "En": "M249 LMG ×1", "Ru": "Пулемёт M249 ×1" },
+          "Grants": [ { "Kind": "item", "Target": "lmg.m249", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_oil_hard",
+          "Rarity": 3,
+          "Weight": 0.5,
+          "Broadcast": true,
+          "Name": { "Zh": "困难油井卡 ×1", "En": "Hard Oil Rig Card ×1", "Ru": "Карта вышки (Сложн.) ×1" },
+          "Grants": [ { "Kind": "oilrig", "Target": "hard", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_ext_rec",
+          "Rarity": 3,
+          "Weight": 0.35,
+          "Broadcast": true,
+          "Name": { "Zh": "个人分解机 ×1", "En": "Personal Recycler ×1", "Ru": "Личный переработчик ×1" },
+          "Grants": [ { "Kind": "ext_recycler", "Target": "box.repair.bench", "SkinId": 1594245394, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_raid_t1",
+          "Rarity": 3,
+          "Weight": 0.25,
+          "Broadcast": true,
+          "Name": { "Zh": "T1 RaidMe 信号弹 ×1", "En": "T1 RaidMe Flare ×1", "Ru": "Шашка RaidMe T1 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t1", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t1_blue_giant",
+          "Rarity": 3,
+          "Weight": 0.2,
+          "Broadcast": true,
+          "Name": { "Zh": "巨型蓝色药丸 ×1", "En": "Giant Blue Pill ×1", "Ru": "Гигантская синяя пилюля ×1" },
+          "Grants": [ { "Kind": "zao", "Target": "blue_giant", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        }
+      ]
+    },
+    {
+      "Id": "t2",
+      "Name": {
+        "Zh": "园区甄选箱",
+        "En": "Park Select",
+        "Ru": "Отборный ящик"
+      },
+      "Tagline": {
+        "Zh": "高阶药丸、工业设施与海岛信标 · 暴击拿65%大池",
+        "En": "High-tier pills, industrial gear & sea isle · 65% Jackpot",
+        "Ru": "Редкие пилюли, станки и остров · 65% джекпота"
+      },
+      "SinglePrice": 300.0,
+      "TenPullDiscount": 0.9,
+      "DailySoftLimit": 30,
+      "OverSoftLimitPriceMultiplier": 1.25,
+      "DailyHardLimit": 60,
+      "TenPullMinRarity": 2,
+      "PityThreshold": 40,
+      "PityMinRarity": 3,
+      "JackpotContributionRate": 0.1,
+      "JackpotChance": 0.002,
+      "JackpotPayoutRatio": 0.65,
+      "Pool": [
+        {
+          "Id": "t2_rockets",
+          "Rarity": 0,
+          "Weight": 15.0,
+          "Broadcast": false,
+          "Name": { "Zh": "普通火箭弹 ×25", "En": "Rocket ×25", "Ru": "Ракета ×25" },
+          "Grants": [ { "Kind": "item", "Target": "ammo.rocket.basic", "SkinId": 0, "Amount": 25, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_c4",
+          "Rarity": 0,
+          "Weight": 13.0,
+          "Broadcast": false,
+          "Name": { "Zh": "定时炸药 C4 ×15", "En": "Timed Explosive C4 ×15", "Ru": "Заряд C4 ×15" },
+          "Grants": [ { "Kind": "item", "Target": "explosive.timed", "SkinId": 0, "Amount": 15, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_catalyst",
+          "Rarity": 0,
+          "Weight": 11.0,
+          "Broadcast": false,
+          "Name": { "Zh": "神经催化剂 ×15", "En": "Neural Catalyst ×15", "Ru": "Нейрокатализатор ×15" },
+          "Grants": [ { "Kind": "zao", "Target": "neural_catalyst", "SkinId": 0, "Amount": 15, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_cash140",
+          "Rarity": 0,
+          "Weight": 10.0,
+          "Broadcast": false,
+          "Name": { "Zh": "返现 140 猫币", "En": "140 Cat Coins", "Ru": "140 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 140.0 } ]
+        },
+        {
+          "Id": "t2_bluelarge",
+          "Rarity": 0,
+          "Weight": 9.0,
+          "Broadcast": false,
+          "Name": { "Zh": "精制蓝色大药丸 ×2", "En": "Refined Blue Large Pill ×2", "Ru": "Большая синяя пилюля ×2" },
+          "Grants": [ { "Kind": "zao", "Target": "blue_large.q3", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_heli_med",
+          "Rarity": 1,
+          "Weight": 7.0,
+          "Broadcast": false,
+          "Name": { "Zh": "普通武直烟 ×1", "En": "Medium Heli Signal ×1", "Ru": "Сигнал вертолёта (Средн.) ×1" },
+          "Grants": [ { "Kind": "heli", "Target": "medium", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_tank_med",
+          "Rarity": 1,
+          "Weight": 7.0,
+          "Broadcast": false,
+          "Name": { "Zh": "普通坦克烟 ×1", "En": "Medium Bradley Signal ×1", "Ru": "Сигнал танка (Средн.) ×1" },
+          "Grants": [ { "Kind": "tank", "Target": "medium", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_oil_hard",
+          "Rarity": 1,
+          "Weight": 6.0,
+          "Broadcast": false,
+          "Name": { "Zh": "困难油井卡 ×1", "En": "Hard Oil Rig Card ×1", "Ru": "Карта вышки (Сложн.) ×1" },
+          "Grants": [ { "Kind": "oilrig", "Target": "hard", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_502",
+          "Rarity": 1,
+          "Weight": 5.0,
+          "Broadcast": false,
+          "Name": { "Zh": "至纯 502 胶水 ×2", "En": "Pure 502 Glue ×2", "Ru": "Чистый клей 502 ×2" },
+          "Grants": [ { "Kind": "zao", "Target": "durability.q4", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_heavy",
+          "Rarity": 1,
+          "Weight": 4.0,
+          "Broadcast": false,
+          "Name": { "Zh": "重型防爆三件套", "En": "Heavy Plate Armor Set", "Ru": "Комплект тяжёлой брони" },
+          "Grants": [
+            { "Kind": "item", "Target": "heavy.plate.helmet", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0, "Label": { "Zh": "重型防爆头盔 ×1", "En": "Heavy Plate Helmet ×1", "Ru": "Тяжёлый шлем ×1" } },
+            { "Kind": "item", "Target": "heavy.plate.jacket", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0, "Label": { "Zh": "重型防爆胸甲 ×1", "En": "Heavy Plate Jacket ×1", "Ru": "Тяжёлая кираса ×1" } },
+            { "Kind": "item", "Target": "heavy.plate.pants", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0, "Label": { "Zh": "重型防爆护腿 ×1", "En": "Heavy Plate Pants ×1", "Ru": "Тяжёлые поножи ×1" } }
+          ]
+        },
+        {
+          "Id": "t2_heli_hard",
+          "Rarity": 2,
+          "Weight": 3.0,
+          "Broadcast": false,
+          "Name": { "Zh": "困难武直烟 ×1", "En": "Hard Heli Signal ×1", "Ru": "Сигнал вертолёта (Сложн.) ×1" },
+          "Grants": [ { "Kind": "heli", "Target": "hard", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_tank_hard",
+          "Rarity": 2,
+          "Weight": 2.5,
+          "Broadcast": false,
+          "Name": { "Zh": "困难坦克烟 ×1", "En": "Hard Bradley Signal ×1", "Ru": "Сигнал танка (Сложн.) ×1" },
+          "Grants": [ { "Kind": "tank", "Target": "hard", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_oil_elite",
+          "Rarity": 2,
+          "Weight": 2.5,
+          "Broadcast": false,
+          "Name": { "Zh": "精英油井卡 ×1", "En": "Elite Oil Rig Card ×1", "Ru": "Элитная карта вышки ×1" },
+          "Grants": [ { "Kind": "oilrig", "Target": "elite", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_blue_giant",
+          "Rarity": 2,
+          "Weight": 1.5,
+          "Broadcast": false,
+          "Name": { "Zh": "巨型蓝色药丸 ×1", "En": "Giant Blue Pill ×1", "Ru": "Гигантская синяя пилюля ×1" },
+          "Grants": [ { "Kind": "zao", "Target": "blue_giant", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_raid_t1",
+          "Rarity": 2,
+          "Weight": 1.5,
+          "Broadcast": false,
+          "Name": { "Zh": "T1 RaidMe 信号弹 ×1", "En": "T1 RaidMe Flare ×1", "Ru": "Шашка RaidMe T1 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t1", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_ind_rec",
+          "Rarity": 3,
+          "Weight": 0.65,
+          "Broadcast": true,
+          "Name": { "Zh": "工业分解机 ×1", "En": "Industrial Recycler ×1", "Ru": "Пром. переработчик ×1" },
+          "Grants": [ { "Kind": "ind_recycler", "Target": "box.repair.bench", "SkinId": 910261201, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_raid_t2",
+          "Rarity": 3,
+          "Weight": 0.55,
+          "Broadcast": true,
+          "Name": { "Zh": "T2 RaidMe 信号弹 ×1", "En": "T2 RaidMe Flare ×1", "Ru": "Шашка RaidMe T2 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t2", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_inf_barrel",
+          "Rarity": 3,
+          "Weight": 0.5,
+          "Broadcast": true,
+          "Name": { "Zh": "无限储水桶 ×1", "En": "Infinite Water Barrel ×1", "Ru": "Бесконечная бочка воды ×1" },
+          "Grants": [ { "Kind": "inf_barrel", "Target": "water.barrel", "SkinId": 910261202, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t2_cash1200",
+          "Rarity": 3,
+          "Weight": 0.25,
+          "Broadcast": true,
+          "Name": { "Zh": "猫币大暴击 1,200 猫币", "En": "1,200 Cat Coins", "Ru": "1 200 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 1200.0 } ]
+        },
+        {
+          "Id": "t2_site_reef",
+          "Rarity": 3,
+          "Weight": 0.05,
+          "Broadcast": true,
+          "Name": { "Zh": "独狼海上礁台信标 (5×6)", "En": "Solo Ocean Reef Beacon (5×6)", "Ru": "Маяк морского атолла (5×6)" },
+          "Grants": [ { "Kind": "buildsite", "Target": "flare", "SkinId": 9200000000000000007, "Amount": 1, "DoubleAmount": 0.0 } ]
+        }
+      ]
+    },
+    {
+      "Id": "t3",
+      "Name": {
+        "Zh": "富裕部金库",
+        "En": "Plenty Vault",
+        "Ru": "Сейф Изобилия"
+      },
+      "Tagline": {
+        "Zh": "高阶 RaidMe、空岛航母信标 · 暴击端走100%大池",
+        "En": "Top RaidMe, Sky Islands & Airship · 100% Jackpot",
+        "Ru": "Топ RaidMe, острова и дирижабль · 100% джекпота"
+      },
+      "SinglePrice": 1500.0,
+      "TenPullDiscount": 0.9,
+      "DailySoftLimit": 15,
+      "OverSoftLimitPriceMultiplier": 1.25,
+      "DailyHardLimit": 30,
+      "TenPullMinRarity": 2,
+      "PityThreshold": 40,
+      "PityMinRarity": 3,
+      "JackpotContributionRate": 0.1,
+      "JackpotChance": 0.0085,
+      "JackpotPayoutRatio": 1.0,
+      "Pool": [
+        {
+          "Id": "t3_cash650",
+          "Rarity": 0,
+          "Weight": 16.0,
+          "Broadcast": false,
+          "Name": { "Zh": "返现 650 猫币", "En": "650 Cat Coins", "Ru": "650 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 650.0 } ]
+        },
+        {
+          "Id": "t3_heli_elite2",
+          "Rarity": 0,
+          "Weight": 12.0,
+          "Broadcast": false,
+          "Name": { "Zh": "精英武直烟 ×2", "En": "Elite Heli Signal ×2", "Ru": "Элит. сигнал вертолёта ×2" },
+          "Grants": [ { "Kind": "heli", "Target": "elite", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_tank_elite2",
+          "Rarity": 0,
+          "Weight": 11.0,
+          "Broadcast": false,
+          "Name": { "Zh": "精英坦克烟 ×2", "En": "Elite Bradley Signal ×2", "Ru": "Элит. сигнал танка ×2" },
+          "Grants": [ { "Kind": "tank", "Target": "elite", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_raid_t1",
+          "Rarity": 0,
+          "Weight": 10.0,
+          "Broadcast": false,
+          "Name": { "Zh": "T1 RaidMe 信号弹 ×1", "En": "T1 RaidMe Flare ×1", "Ru": "Шашка RaidMe T1 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t1", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_pill_pack",
+          "Rarity": 0,
+          "Weight": 9.0,
+          "Broadcast": false,
+          "Name": { "Zh": "巨型蓝丸 ×1 + 催化剂 ×15", "En": "Giant Blue Pill + Catalyst ×15", "Ru": "Гигантская синяя + Катализатор ×15" },
+          "Grants": [
+            { "Kind": "zao", "Target": "blue_giant", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0, "Label": { "Zh": "巨型蓝色药丸 ×1", "En": "Giant Blue Pill ×1", "Ru": "Гигантская синяя пилюля ×1" } },
+            { "Kind": "zao", "Target": "neural_catalyst", "SkinId": 0, "Amount": 15, "DoubleAmount": 0.0, "Label": { "Zh": "神经催化剂 ×15", "En": "Neural Catalyst ×15", "Ru": "Нейрокатализатор ×15" } }
+          ]
+        },
+        {
+          "Id": "t3_raid_t2",
+          "Rarity": 1,
+          "Weight": 8.0,
+          "Broadcast": false,
+          "Name": { "Zh": "T2 RaidMe 信号弹 ×1", "En": "T2 RaidMe Flare ×1", "Ru": "Шашка RaidMe T2 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t2", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_oil_elite2",
+          "Rarity": 1,
+          "Weight": 8.0,
+          "Broadcast": false,
+          "Name": { "Zh": "精英油井卡 ×2", "En": "Elite Oil Rig Card ×2", "Ru": "Элитная карта вышки ×2" },
+          "Grants": [ { "Kind": "oilrig", "Target": "elite", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_xp_pack",
+          "Rarity": 1,
+          "Weight": 7.0,
+          "Broadcast": false,
+          "Name": { "Zh": "1,500 跨档经验 + 催化剂 ×20", "En": "1,500 XP + Catalyst ×20", "Ru": "1 500 опыта + Катализатор ×20" },
+          "Grants": [
+            { "Kind": "xp", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 1500.0, "Label": { "Zh": "1,500 跨档经验", "En": "1,500 XP", "Ru": "1 500 опыта" } },
+            { "Kind": "zao", "Target": "neural_catalyst", "SkinId": 0, "Amount": 20, "DoubleAmount": 0.0, "Label": { "Zh": "神经催化剂 ×20", "En": "Neural Catalyst ×20", "Ru": "Нейрокатализатор ×20" } }
+          ]
+        },
+        {
+          "Id": "t3_giant2",
+          "Rarity": 1,
+          "Weight": 6.0,
+          "Broadcast": false,
+          "Name": { "Zh": "巨型蓝色药丸 ×2", "En": "Giant Blue Pill ×2", "Ru": "Гигантская синяя пилюля ×2" },
+          "Grants": [ { "Kind": "zao", "Target": "blue_giant", "SkinId": 0, "Amount": 2, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_raid_t3",
+          "Rarity": 2,
+          "Weight": 3.5,
+          "Broadcast": false,
+          "Name": { "Zh": "T3 RaidMe 信号弹 ×1", "En": "T3 RaidMe Flare ×1", "Ru": "Шашка RaidMe T3 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t3", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_cash2200",
+          "Rarity": 2,
+          "Weight": 3.0,
+          "Broadcast": false,
+          "Name": { "Zh": "猫币暴击 2,200 猫币", "En": "2,200 Cat Coins", "Ru": "2 200 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 2200.0 } ]
+        },
+        {
+          "Id": "t3_ind_rec",
+          "Rarity": 2,
+          "Weight": 2.0,
+          "Broadcast": false,
+          "Name": { "Zh": "工业分解机 ×1", "En": "Industrial Recycler ×1", "Ru": "Пром. переработчик ×1" },
+          "Grants": [ { "Kind": "ind_recycler", "Target": "box.repair.bench", "SkinId": 910261201, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_inf_barrel",
+          "Rarity": 2,
+          "Weight": 2.0,
+          "Broadcast": false,
+          "Name": { "Zh": "无限储水桶 ×1", "En": "Infinite Water Barrel ×1", "Ru": "Бесконечная бочка воды ×1" },
+          "Grants": [ { "Kind": "inf_barrel", "Target": "water.barrel", "SkinId": 910261202, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_raid_t4",
+          "Rarity": 3,
+          "Weight": 1.0,
+          "Broadcast": true,
+          "Name": { "Zh": "T4 RaidMe 信号弹 ×1", "En": "T4 RaidMe Flare ×1", "Ru": "Шашка RaidMe T4 ×1" },
+          "Grants": [ { "Kind": "raidme", "Target": "t4", "SkinId": 0, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_cash5500",
+          "Rarity": 3,
+          "Weight": 0.7,
+          "Broadcast": true,
+          "Name": { "Zh": "超暴击 5,500 猫币", "En": "5,500 Cat Coins", "Ru": "5 500 монет" },
+          "Grants": [ { "Kind": "coins", "Target": "", "SkinId": 0, "Amount": 1, "DoubleAmount": 5500.0 } ]
+        },
+        {
+          "Id": "t3_ind_bundle",
+          "Rarity": 3,
+          "Weight": 0.45,
+          "Broadcast": true,
+          "Name": { "Zh": "工业全家桶 (分解机+无限水桶)", "En": "Industrial Bundle (Recycler + Barrel)", "Ru": "Промнабор (Станок + Бочка)" },
+          "Grants": [
+            { "Kind": "ind_recycler", "Target": "box.repair.bench", "SkinId": 910261201, "Amount": 1, "DoubleAmount": 0.0, "Label": { "Zh": "工业分解机 ×1", "En": "Industrial Recycler ×1", "Ru": "Пром. переработчик ×1" } },
+            { "Kind": "inf_barrel", "Target": "water.barrel", "SkinId": 910261202, "Amount": 1, "DoubleAmount": 0.0, "Label": { "Zh": "无限储水桶 ×1", "En": "Infinite Water Barrel ×1", "Ru": "Бесконечная бочка воды ×1" } }
+          ]
+        },
+        {
+          "Id": "t3_site_sky_s",
+          "Rarity": 3,
+          "Weight": 0.16,
+          "Broadcast": true,
+          "Name": { "Zh": "独狼精致浮空岛信标 (5×6)", "En": "Solo Sky Island Beacon (5×6)", "Ru": "Маяк малого небесного острова (5×6)" },
+          "Grants": [ { "Kind": "buildsite", "Target": "flare", "SkinId": 9200000000000000004, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_site_bunker",
+          "Rarity": 3,
+          "Weight": 0.1,
+          "Broadcast": true,
+          "Name": { "Zh": "巨岩掩体地堡信标 (10×6)", "En": "Rock Bunker Beacon (10×6)", "Ru": "Маяк скального бункера (10×6)" },
+          "Grants": [ { "Kind": "buildsite", "Target": "flare", "SkinId": 9200000000000000008, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_site_rig",
+          "Rarity": 3,
+          "Weight": 0.05,
+          "Broadcast": true,
+          "Name": { "Zh": "海上风电钻井台信标 (10×6)", "En": "Sea Wind Rig Beacon (10×6)", "Ru": "Маяк морской платформы (10×6)" },
+          "Grants": [ { "Kind": "buildsite", "Target": "flare", "SkinId": 9200000000000000006, "Amount": 1, "DoubleAmount": 0.0 } ]
+        },
+        {
+          "Id": "t3_site_airship",
+          "Rarity": 3,
+          "Weight": 0.04,
+          "Broadcast": true,
+          "Name": { "Zh": "天空航母飞艇信标 (10×6)", "En": "Sky Carrier Airship Beacon (10×6)", "Ru": "Маяк небесного дирижабля (10×6)" },
+          "Grants": [ { "Kind": "buildsite", "Target": "flare", "SkinId": 9200000000000000002, "Amount": 1, "DoubleAmount": 0.0 } ]
+        }
+      ]
+    }
+  ]
+}

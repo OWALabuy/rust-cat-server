@@ -10,7 +10,7 @@
 
 | 模块 | 文档 | 核心内容 |
 | --- | --- | --- |
-| 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包 |
+| 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包、`CatGacha` 富裕部三档猫币抽奖机（`/gacha`） |
 | 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻双首领（近战「坤」`RoamingBoss` + 远程「小老虎」`AnimalBoss`）、纪念碑常驻中立变异异兽（`MonumentBeasts`） |
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
 | RaidMe 守家肉鸽 | [raid-me.md](systems/raid-me.md) | `CatRaidMe` v2.0《移民前 20 分钟》：五大肉鸽流派 20 核心卡 + 8 融合神技、9 类原版工事零友伤防秒碎、NPC 尸体 10s 聚合大包、AI 导演明牌反制、4 阶段 Boss 与见好就收/继续贪、`/shop` 按需直售 + 副本掉落 |

@@ -64,6 +64,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin CatSkillTree;
         [PluginReference] private Plugin CatPrivileges;
         [PluginReference] private Plugin CatOrders;
+        [PluginReference] private Plugin CatGacha;
 
         private PluginConfig settings;
         private StoreData data;
@@ -111,6 +112,7 @@ namespace Oxide.Plugins
             public bool SkillTree = true;
             public bool Privileges = true;
             public bool Orders = true;
+            public bool Gacha = true;
         }
 
         private sealed class TransferRecord
@@ -204,6 +206,7 @@ namespace Oxide.Plugins
                 ["ErrSkill"] = "Skill tree unavailable.",
                 ["ErrVip"] = "Privilege shop unavailable.",
                 ["ErrOrders"] = "Farm Orders unavailable.",
+                ["ErrGacha"] = "Plenty Gacha unavailable.",
                 ["ErrBackpack"] = "Backpacks unavailable.",
                 ["ErrTeleport"] = "Teleport unavailable.",
                 ["ErrTransfer"] = "Transfers unavailable.",
@@ -234,7 +237,8 @@ namespace Oxide.Plugins
                 ["HudOff"] = "HUD:OFF",
                 ["ColShop"] = "SHOP & STORAGE",
                 ["BtnShop"] = "Open Shop  /shop",
-                ["BtnOrders"] = "Farm Orders & Box  /order",
+                ["BtnOrders"] = "Orders  /order",
+                ["BtnGacha"] = "Gacha  /gacha",
                 ["BtnDaily"] = "Daily",
                 ["BtnKits"] = "Kits",
                 ["BtnEventsCount"] = "Event Gifts  ({0})",
@@ -317,6 +321,7 @@ namespace Oxide.Plugins
                 ["ErrSkill"] = "技能树暂不可用。",
                 ["ErrVip"] = "特权商店暂不可用。",
                 ["ErrOrders"] = "农牧收购暂不可用。",
+                ["ErrGacha"] = "猫币抽奖机暂不可用。",
                 ["ErrBackpack"] = "背包系统暂不可用。",
                 ["ErrTeleport"] = "传送系统暂不可用。",
                 ["ErrTransfer"] = "转账功能暂不可用。",
@@ -347,7 +352,8 @@ namespace Oxide.Plugins
                 ["HudOff"] = "时钟:关",
                 ["ColShop"] = "商店与物资",
                 ["BtnShop"] = "园区商店  /shop",
-                ["BtnOrders"] = "农牧订单与盲盒  /order",
+                ["BtnOrders"] = "农牧订单 /order",
+                ["BtnGacha"] = "猫币抽奖 /gacha",
                 ["BtnDaily"] = "每日打卡",
                 ["BtnKits"] = "入门礼包",
                 ["BtnEventsCount"] = "活动礼包  ({0} 可领)",
@@ -432,6 +438,7 @@ namespace Oxide.Plugins
                 ["ErrSkill"] = "Дерево навыков недоступно.",
                 ["ErrVip"] = "Магазин привилегий недоступен.",
                 ["ErrOrders"] = "Сельхоззаказы недоступны.",
+                ["ErrGacha"] = "Лотерея сейчас недоступна.",
                 ["ErrBackpack"] = "Рюкзак недоступен.",
                 ["ErrTeleport"] = "Телепорт недоступен.",
                 ["ErrTransfer"] = "Переводы недоступны.",
@@ -462,7 +469,8 @@ namespace Oxide.Plugins
                 ["HudOff"] = "Часы: выкл.",
                 ["ColShop"] = "МАГАЗИН И СКЛАД",
                 ["BtnShop"] = "Магазин  /shop",
-                ["BtnOrders"] = "Заказы и столовая  /order",
+                ["BtnOrders"] = "Заказы /order",
+                ["BtnGacha"] = "Лотерея /gacha",
                 ["BtnDaily"] = "Отметка",
                 ["BtnKits"] = "Наборы",
                 ["BtnEventsCount"] = "Подарки  (доступно: {0})",
@@ -1079,6 +1087,15 @@ namespace Oxide.Plugins
                     }
                     session.SetNotice("ErrOrders");
                     break;
+                case "gacha":
+                    if (settings.Gacha && CatGacha != null && CatGacha.IsLoaded)
+                    {
+                        CloseMenu(player);
+                        CatGacha.Call("OpenPanel", player);
+                        return;
+                    }
+                    session.SetNotice("ErrGacha");
+                    break;
                 case "backpack":
                     if (settings.Backpack && Backpacks != null && Backpacks.IsLoaded)
                     {
@@ -1664,8 +1681,11 @@ namespace Oxide.Plugins
 
             AddBtn(ui, win, Msg(player, "BtnShop"), cmd + "shop", c1 + 14, 196, 230, 38, ColorGreen, ColorGreenText, 13);
             bool ordersReady = settings.Orders && CatOrders != null && CatOrders.IsLoaded;
-            AddBtn(ui, win, Msg(player, "BtnOrders"), cmd + "orders", c1 + 14, 242, 230, 38,
-                ordersReady ? ColorGold : ColorBtnMuted, ordersReady ? ColorGoldText : ColorMuted, 13);
+            bool gachaReady = settings.Gacha && CatGacha != null && CatGacha.IsLoaded;
+            AddBtn(ui, win, Msg(player, "BtnOrders"), cmd + "orders", c1 + 14, 242, 111, 38,
+                ordersReady ? ColorGold : ColorBtnMuted, ordersReady ? ColorGoldText : ColorMuted, 12);
+            AddBtn(ui, win, Msg(player, "BtnGacha"), cmd + "gacha", c1 + 133, 242, 111, 38,
+                gachaReady ? ColorGold : ColorBtnMuted, gachaReady ? ColorGoldText : ColorMuted, 12);
             AddBtn(ui, win, Msg(player, "BtnDaily"), cmd + "daily", c1 + 14, 288, 111, 36, ColorBtn, ColorTitle, 13);
             AddBtn(ui, win, Msg(player, "BtnKits"), cmd + "kits", c1 + 133, 288, 111, 36, ColorBtn, ColorTitle, 13);
 

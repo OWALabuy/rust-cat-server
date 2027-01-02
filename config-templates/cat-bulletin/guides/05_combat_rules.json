@@ -185,9 +185,9 @@
         "Ru": "Основные команды"
       },
       "Summary": {
-        "Zh": "• 面板：/menu 总菜单 · /info /news 公告指南 · /shop 商店 · /vip 特权 · /order 订单 · /daily 签到\n• 日常：/clearbag 清包 · /plink 种田 · /mini 飞机 · /vt 跳夜 · /st 技能 · /xp 经验 · /stats 榜单\n• 传送与场地：/home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light（特权）",
-        "En": "• Menus: /menu · /info /news · /shop · /vip · /order · /daily · /kit\n• Daily: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Travel & Sites: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)",
-        "Ru": "• Меню: /menu · /info /news · /shop · /vip · /order · /daily · /kit\n• Быт: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Телепорт и участки: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)"
+        "Zh": "• 面板：/menu 总菜单 · /info /news 公告指南 · /shop 商店 · /vip 特权 · /order 订单 · /gacha 抽奖 · /daily 签到\n• 日常：/clearbag 清包 · /plink 种田 · /mini 飞机 · /vt 跳夜 · /st 技能 · /xp 经验 · /stats 榜单\n• 传送与场地：/home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light（特权）",
+        "En": "• Menus: /menu · /info /news · /shop · /vip · /order · /gacha · /daily · /kit\n• Daily: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Travel & Sites: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)",
+        "Ru": "• Меню: /menu · /info /news · /shop · /vip · /order · /gacha · /daily · /kit\n• Быт: /clearbag · /plink · /mini · /vt · /st · /xp · /stats · /backpack\n• Телепорт и участки: /home /tpr /outpost /bandit /tpb · /site list /site reclaim · /rec /rep /light (VIP)"
       },
       "CommandHint": {
         "Zh": "多数功能都在 /menu 里，点一下就能用",
