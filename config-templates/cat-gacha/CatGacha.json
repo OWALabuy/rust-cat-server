@@ -10,6 +10,8 @@
   "ResetJackpotOnWipe": true,
   "MaxHistoryRecords": 24,
   "MaxPendingPerPlayer": 200,
+  "CoinIconShortname": "easter.goldegg",
+  "XpIconShortname": "blueprintbase",
   "Tiers": [
     {
       "Id": "t1",

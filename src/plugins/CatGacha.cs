@@ -72,6 +72,7 @@ namespace Oxide.Plugins
         [PluginReference] private Plugin CatIndustrialRecycler;
         [PluginReference] private Plugin CatInfiniteWaterBarrel;
         [PluginReference] private Plugin CatBuildSites;
+        [PluginReference] private Plugin ServerItemIcons;
 
         private PluginConfig config;
         private StoreData data;
@@ -85,6 +86,15 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, UiSession> sessions = new Dictionary<ulong, UiSession>();
         private readonly Dictionary<ulong, float> drawThrottle = new Dictionary<ulong, float>();
         private readonly HashSet<ulong> activeDrawLocks = new HashSet<ulong>();
+        private readonly Dictionary<string, ResolvedIcon> iconCache = new Dictionary<string, ResolvedIcon>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class ResolvedIcon
+        {
+            public string Png = string.Empty;
+            public int ItemId;
+            public ulong SkinId;
+            public bool Valid => !string.IsNullOrEmpty(Png) || ItemId != 0;
+        }
 
         #region Config & Data Models
 
@@ -170,6 +180,8 @@ namespace Oxide.Plugins
             public bool ResetJackpotOnWipe = true;
             public int MaxHistoryRecords = 24;
             public int MaxPendingPerPlayer = 200;
+            public string CoinIconShortname = "easter.goldegg";
+            public string XpIconShortname = "blueprintbase";
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<TierConfig> Tiers = new List<TierConfig>();
@@ -214,6 +226,7 @@ namespace Oxide.Plugins
             public ulong PlayerId;
             public string PlayerName = string.Empty;
             public string TierId = string.Empty;
+            public string EntryId = string.Empty;
             public int Rarity;
             public bool IsJackpot;
             public double JackpotAmount;
@@ -238,6 +251,7 @@ namespace Oxide.Plugins
             public string EntryId = string.Empty;
             public int Rarity;
             public LocalizedText Name = new LocalizedText();
+            public RewardGrantConfig PrimaryGrant;
             public bool StoredPending;
             public bool HitPity;
             public bool HitTenGuarantee;
@@ -306,6 +320,8 @@ namespace Oxide.Plugins
             if (config.JackpotMaxPayoutCap <= 0.0) config.JackpotMaxPayoutCap = config.JackpotHardCap;
             if (config.MaxHistoryRecords < 5) config.MaxHistoryRecords = 5;
             if (config.MaxPendingPerPlayer < 20) config.MaxPendingPerPlayer = 20;
+            if (string.IsNullOrWhiteSpace(config.CoinIconShortname)) config.CoinIconShortname = "easter.goldegg";
+            if (string.IsNullOrWhiteSpace(config.XpIconShortname)) config.XpIconShortname = "blueprintbase";
 
             foreach (var tier in config.Tiers)
             {
@@ -839,6 +855,18 @@ namespace Oxide.Plugins
             if (dirty) SaveData();
         }
 
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (plugin == null) return;
+            string n = plugin.Name;
+            if (n == "ServerItemIcons" || n == "ZaoPills" || n == "OilRigWaves" || n == "HeliChallenge"
+                || n == "TankChallenge" || n == "CatRaidMe" || n == "ExtendedRecycler"
+                || n == "CatIndustrialRecycler" || n == "CatInfiniteWaterBarrel" || n == "CatBuildSites")
+            {
+                iconCache.Clear();
+            }
+        }
+
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
@@ -871,6 +899,7 @@ namespace Oxide.Plugins
                 sessions.Clear();
                 drawThrottle.Clear();
                 activeDrawLocks.Clear();
+                iconCache.Clear();
             }
         }
 
@@ -1436,7 +1465,7 @@ namespace Oxide.Plugins
                     {
                         rec.WipeLegendaries++;
                         rec.LifetimeLegendaries++;
-                        RecordHistory(player, tier, picked.Rarity, false, 0.0, picked.Name);
+                        RecordHistory(player, tier, picked.Id, picked.Rarity, false, 0.0, picked.Name);
                         if (picked.Broadcast)
                         {
                             legendBroadcasts.Add(picked);
@@ -1448,6 +1477,7 @@ namespace Oxide.Plugins
                         EntryId = picked.Id,
                         Rarity = picked.Rarity,
                         Name = picked.Name,
+                        PrimaryGrant = picked.Grants != null && picked.Grants.Count > 0 ? picked.Grants[0] : null,
                         StoredPending = storedCount > 0,
                         HitPity = triggerPity,
                         HitTenGuarantee = triggerTenGuarantee
@@ -1482,7 +1512,7 @@ namespace Oxide.Plugins
                                 pendingAdded++;
                             }
 
-                            RecordHistory(player, tier, RarityLegendary, true, winAmt,
+                            RecordHistory(player, tier, "jackpot", RarityLegendary, true, winAmt,
                                 new LocalizedText($"全服大头奖 {winAmt:N0} 币", $"Jackpot {winAmt:N0} Coins", $"Джекпот {winAmt:N0}"));
                         }
                     }
@@ -1887,7 +1917,7 @@ namespace Oxide.Plugins
             }
         }
 
-        private void RecordHistory(BasePlayer player, TierConfig tier, int rarity, bool isJackpot, double jpAmt, LocalizedText rewardName)
+        private void RecordHistory(BasePlayer player, TierConfig tier, string entryId, int rarity, bool isJackpot, double jpAmt, LocalizedText rewardName)
         {
             data.RecentWinners.Insert(0, new HistoryEntry
             {
@@ -1895,6 +1925,7 @@ namespace Oxide.Plugins
                 PlayerId = player.userID,
                 PlayerName = player.displayName ?? player.UserIDString,
                 TierId = tier.Id,
+                EntryId = entryId ?? string.Empty,
                 Rarity = rarity,
                 IsJackpot = isJackpot,
                 JackpotAmount = jpAmt,
@@ -2192,7 +2223,7 @@ namespace Oxide.Plugins
                 if (session.LastResults.Count == 1)
                 {
                     DrawOutcome o = session.LastResults[0];
-                    RenderSingleResultCard(ui, win, player, o, rx + 82, 166, 400, 178, l);
+                    RenderSingleResultCard(ui, win, player, o, rx + 82, 156, 400, 222, l);
                 }
                 else
                 {
@@ -2200,14 +2231,14 @@ namespace Oxide.Plugins
                     int cols = 5;
                     int gap = 6;
                     int cw = (rw - gap * (cols - 1)) / cols;
-                    int ch = 104;
-                    int startY = 156;
+                    int ch = 110;
+                    int startY = 150;
                     for (int i = 0; i < session.LastResults.Count && i < 10; i++)
                     {
                         int col = i % cols;
                         int row = i / cols;
                         int cx = rx + col * (cw + gap);
-                        int cy = startY + row * (ch + 8);
+                        int cy = startY + row * (ch + 6);
                         RenderGridResultCard(ui, win, player, session.LastResults[i], cx, cy, cw, ch, l);
                     }
                 }
@@ -2215,7 +2246,7 @@ namespace Oxide.Plugins
             else
             {
                 // Featured Rewards Showcase + Transparent Rules
-                AddText(ui, win, Msg(player, "DrawOverviewHead"), 11, rx, 122, rw, 20, TextAnchor.MiddleLeft, ColorTitle, FontBold);
+                AddText(ui, win, Msg(player, "DrawOverviewHead"), 11, rx, 120, rw, 20, TextAnchor.MiddleLeft, ColorTitle, FontBold);
 
                 // Top 4 legendary/epic preview cards
                 var featured = tier.Pool
@@ -2227,8 +2258,8 @@ namespace Oxide.Plugins
 
                 int fGap = 8;
                 int fw = (rw - fGap * 3) / 4;
-                int fy = 148;
-                int fh = 94;
+                int fy = 144;
+                int fh = 112;
                 for (int i = 0; i < featured.Count; i++)
                 {
                     PoolEntryConfig e = featured[i];
@@ -2237,18 +2268,26 @@ namespace Oxide.Plugins
                     string rBg = RarityBgColor(e.Rarity);
                     AddBox(ui, win, rBg, fx, fy, fw, fh);
                     AddBox(ui, win, rCol, fx, fy, fw, 3);
-                    AddText(ui, win, RarityLabel(player, e.Rarity), 9, fx + 6, fy + 8, fw - 12, 16, TextAnchor.MiddleCenter, rCol, FontBold);
-                    AddText(ui, win, e.Name.Get(l), 11, fx + 6, fy + 28, fw - 12, 58, TextAnchor.MiddleCenter, ColorTitle);
+                    AddText(ui, win, RarityLabel(player, e.Rarity), 9, fx + 4, fy + 5, fw - 8, 14, TextAnchor.MiddleCenter, rCol, FontBold);
+
+                    int iconFrameX = fx + (fw - 46) / 2;
+                    AddBox(ui, win, ColorWell, iconFrameX, fy + 22, 46, 46);
+                    if (e.Grants != null && e.Grants.Count > 0)
+                    {
+                        AddGrantIcon(ui, win, e.Grants[0], iconFrameX + 3, fy + 25, 40, 40);
+                    }
+
+                    AddText(ui, win, e.Name.Get(l), 10, fx + 5, fy + 70, fw - 10, 38, TextAnchor.MiddleCenter, ColorTitle);
                 }
 
                 // Rules box
-                AddBox(ui, win, ColorCard, rx, 254, rw, 126);
-                AddBox(ui, win, ColorLine, rx, 254, 3, 126);
+                AddBox(ui, win, ColorCard, rx, 264, rw, 118);
+                AddBox(ui, win, ColorLine, rx, 264, 3, 118);
                 int taxPct = Mathf.RoundToInt((float)((tier.OverSoftLimitPriceMultiplier - 1.0) * 100.0));
-                AddText(ui, win, "• " + Msg(player, "RuleTenPull", RarityLabel(player, tier.TenPullMinRarity)), 11, rx + 12, 262, rw - 24, 24, TextAnchor.MiddleLeft, ColorText);
-                AddText(ui, win, "• " + Msg(player, "RuleSoftCap", tier.DailySoftLimit, taxPct, tier.DailyHardLimit), 11, rx + 12, 290, rw - 24, 24, TextAnchor.MiddleLeft, ColorText);
-                AddText(ui, win, "• " + Msg(player, "RuleJackpot", tier.JackpotContributionRate * 100.0, tier.JackpotPayoutRatio * 100.0, tier.JackpotChance * 100.0), 11, rx + 12, 318, rw - 24, 28, TextAnchor.MiddleLeft, ColorGoldBright);
-                AddText(ui, win, "• " + Msg(player, "RulePity", tier.PityThreshold, RarityLabel(player, tier.PityMinRarity)), 11, rx + 12, 350, rw - 24, 24, TextAnchor.MiddleLeft, ColorMuted);
+                AddText(ui, win, "• " + Msg(player, "RuleTenPull", RarityLabel(player, tier.TenPullMinRarity)), 11, rx + 12, 270, rw - 24, 24, TextAnchor.MiddleLeft, ColorText);
+                AddText(ui, win, "• " + Msg(player, "RuleSoftCap", tier.DailySoftLimit, taxPct, tier.DailyHardLimit), 11, rx + 12, 297, rw - 24, 24, TextAnchor.MiddleLeft, ColorText);
+                AddText(ui, win, "• " + Msg(player, "RuleJackpot", tier.JackpotContributionRate * 100.0, tier.JackpotPayoutRatio * 100.0, tier.JackpotChance * 100.0), 11, rx + 12, 324, rw - 24, 26, TextAnchor.MiddleLeft, ColorGoldBright);
+                AddText(ui, win, "• " + Msg(player, "RulePity", tier.PityThreshold, RarityLabel(player, tier.PityMinRarity)), 11, rx + 12, 353, rw - 24, 24, TextAnchor.MiddleLeft, ColorMuted);
             }
 
             // Flavor or Notice Strip (y=390..418)
@@ -2302,13 +2341,24 @@ namespace Oxide.Plugins
             AddBox(ui, win, rCol, x, y, w, 4);
             AddBox(ui, win, rCol, x, y + h - 2, w, 2);
 
-            AddText(ui, win, RarityLabel(player, o.Rarity), 13, x + 12, y + 18, w - 24, 24, TextAnchor.MiddleCenter, rCol, FontBold);
-            AddText(ui, win, o.Name.Get(l), 18, x + 16, y + 52, w - 32, 68, TextAnchor.MiddleCenter, ColorTitle, FontBold);
+            AddText(ui, win, RarityLabel(player, o.Rarity), 13, x + 12, y + 12, w - 24, 22, TextAnchor.MiddleCenter, rCol, FontBold);
+
+            int frameSize = 84;
+            int fx = x + (w - frameSize) / 2;
+            int fy = y + 40;
+            AddBox(ui, win, rCol, fx, fy, frameSize, frameSize);
+            AddBox(ui, win, ColorWell, fx + 2, fy + 2, frameSize - 4, frameSize - 4);
+            if (o.PrimaryGrant != null)
+            {
+                AddGrantIcon(ui, win, o.PrimaryGrant, fx + 6, fy + 6, frameSize - 12, frameSize - 12);
+            }
+
+            AddText(ui, win, o.Name.Get(l), 16, x + 16, y + 132, w - 32, 48, TextAnchor.MiddleCenter, ColorTitle, FontBold);
 
             string tags = BuildOutcomeTags(player, o);
             if (!string.IsNullOrEmpty(tags))
             {
-                AddText(ui, win, tags, 11, x + 12, y + 134, w - 24, 24, TextAnchor.MiddleCenter, ColorNotice);
+                AddText(ui, win, tags, 11, x + 12, y + 184, w - 24, 24, TextAnchor.MiddleCenter, ColorNotice);
             }
         }
 
@@ -2319,13 +2369,23 @@ namespace Oxide.Plugins
             AddBox(ui, win, rBg, x, y, w, h);
             AddBox(ui, win, rCol, x, y, w, 3);
 
-            AddText(ui, win, RarityLabel(player, o.Rarity), 9, x + 4, y + 6, w - 8, 16, TextAnchor.MiddleCenter, rCol, FontBold);
-            AddText(ui, win, o.Name.Get(l), 10, x + 5, y + 24, w - 10, 54, TextAnchor.MiddleCenter, ColorTitle);
+            AddText(ui, win, RarityLabel(player, o.Rarity), 8, x + 4, y + 4, w - 8, 13, TextAnchor.MiddleCenter, rCol, FontBold);
+
+            int frameSize = 44;
+            int fx = x + (w - frameSize) / 2;
+            int fy = y + 19;
+            AddBox(ui, win, ColorWell, fx, fy, frameSize, frameSize);
+            if (o.PrimaryGrant != null)
+            {
+                AddGrantIcon(ui, win, o.PrimaryGrant, fx + 3, fy + 3, frameSize - 6, frameSize - 6);
+            }
+
+            AddText(ui, win, o.Name.Get(l), 9, x + 4, y + 64, w - 8, 30, TextAnchor.MiddleCenter, ColorTitle);
 
             string tags = BuildOutcomeTags(player, o);
             if (!string.IsNullOrEmpty(tags))
             {
-                AddText(ui, win, tags, 9, x + 4, y + 80, w - 8, 18, TextAnchor.MiddleCenter, ColorNotice);
+                AddText(ui, win, tags, 8, x + 4, y + 93, w - 8, 14, TextAnchor.MiddleCenter, ColorNotice);
             }
         }
 
@@ -2369,9 +2429,14 @@ namespace Oxide.Plugins
 
                 AddBox(ui, win, i % 2 == 0 ? ColorCard : ColorHeader, rx, ry, rw, rowH);
                 AddBox(ui, win, rCol, rx, ry, 4, rowH);
-                AddBox(ui, win, rBg, rx + 10, ry + 6, 72, rowH - 12);
-                AddText(ui, win, RarityLabel(player, e.Rarity), 10, rx + 10, ry + 6, 72, rowH - 12, TextAnchor.MiddleCenter, rCol, FontBold);
-                AddText(ui, win, e.Name.Get(l), 12, rx + 92, ry, rw - 178, rowH, TextAnchor.MiddleLeft, ColorTitle);
+                AddBox(ui, win, rBg, rx + 10, ry + 6, 64, rowH - 12);
+                AddText(ui, win, RarityLabel(player, e.Rarity), 10, rx + 10, ry + 6, 64, rowH - 12, TextAnchor.MiddleCenter, rCol, FontBold);
+                AddBox(ui, win, ColorWell, rx + 80, ry + 3, 28, 28);
+                if (e.Grants != null && e.Grants.Count > 0)
+                {
+                    AddGrantIcon(ui, win, e.Grants[0], rx + 82, ry + 5, 24, 24);
+                }
+                AddText(ui, win, e.Name.Get(l), 12, rx + 116, ry, rw - 202, rowH, TextAnchor.MiddleLeft, ColorTitle);
                 AddText(ui, win, $"{pct:0.##}%", 12, rx + rw - 82, ry, 72, rowH, TextAnchor.MiddleRight, rCol, FontBold);
             }
 
@@ -2426,8 +2491,13 @@ namespace Oxide.Plugins
                 string rCol = RarityColor(item.Rarity);
                 AddBox(ui, win, ColorCard, rx, ry, rw, rowH);
                 AddBox(ui, win, rCol, rx, ry, 4, rowH);
-                AddText(ui, win, RarityLabel(player, item.Rarity), 10, rx + 12, ry, 68, rowH, TextAnchor.MiddleLeft, rCol, FontBold);
-                AddText(ui, win, item.Label.Get(l), 11, rx + 84, ry, rw - 178, rowH, TextAnchor.MiddleLeft, ColorTitle);
+                AddBox(ui, win, ColorWell, rx + 10, ry + 3, 28, 28);
+                if (item.Grant != null)
+                {
+                    AddGrantIcon(ui, win, item.Grant, rx + 12, ry + 5, 24, 24);
+                }
+                AddText(ui, win, RarityLabel(player, item.Rarity), 10, rx + 44, ry, 62, rowH, TextAnchor.MiddleLeft, rCol, FontBold);
+                AddText(ui, win, item.Label.Get(l), 11, rx + 110, ry, rw - 202, rowH, TextAnchor.MiddleLeft, ColorTitle);
                 AddBtn(ui, win, Msg(player, "BtnClaimOne"), $"catgacha.ui claimone {item.Uid}", rx + rw - 84, ry + 4, 76, rowH - 8, ColorGreen, ColorGreenText, 10, FontBold);
             }
 
@@ -2468,9 +2538,17 @@ namespace Oxide.Plugins
 
                     AddBox(ui, win, h.IsJackpot ? ColorGold : (i % 2 == 0 ? ColorCard : ColorHeader), rx, ry, rw, rowH);
                     AddBox(ui, win, col, rx, ry, 3, rowH);
-                    AddText(ui, win, Truncate(h.PlayerName, 16), 11, rx + 10, ry, 130, rowH, TextAnchor.MiddleLeft, ColorTitle, FontBold);
-                    AddText(ui, win, tName, 10, rx + 144, ry, 108, rowH, TextAnchor.MiddleLeft, ColorPurpleText);
-                    AddText(ui, win, h.RewardName.Get(l), 11, rx + 256, ry, rw - 266, rowH, TextAnchor.MiddleRight, col, h.IsJackpot ? FontBold : FontRegular);
+
+                    AddBox(ui, win, ColorWell, rx + 8, ry + 3, 24, 24);
+                    RewardGrantConfig hGrant = ResolveHistoryGrant(h, t);
+                    if (hGrant != null)
+                    {
+                        AddGrantIcon(ui, win, hGrant, rx + 10, ry + 5, 20, 20);
+                    }
+
+                    AddText(ui, win, Truncate(h.PlayerName, 15), 11, rx + 38, ry, 118, rowH, TextAnchor.MiddleLeft, ColorTitle, FontBold);
+                    AddText(ui, win, tName, 10, rx + 160, ry, 100, rowH, TextAnchor.MiddleLeft, ColorPurpleText);
+                    AddText(ui, win, h.RewardName.Get(l), 11, rx + 264, ry, rw - 274, rowH, TextAnchor.MiddleRight, col, h.IsJackpot ? FontBold : FontRegular);
                 }
             }
 
@@ -2524,6 +2602,169 @@ namespace Oxide.Plugins
         {
             if (string.IsNullOrEmpty(s) || s.Length <= max) return s ?? string.Empty;
             return s.Substring(0, max - 1) + "…";
+        }
+
+        private RewardGrantConfig ResolveHistoryGrant(HistoryEntry h, TierConfig tier)
+        {
+            if (h == null) return null;
+            if (h.IsJackpot) return MakeGrant("coins", "", 1, 0UL, h.JackpotAmount);
+            if (tier?.Pool != null && !string.IsNullOrEmpty(h.EntryId))
+            {
+                for (int i = 0; i < tier.Pool.Count; i++)
+                {
+                    if (string.Equals(tier.Pool[i].Id, h.EntryId, StringComparison.OrdinalIgnoreCase)
+                        && tier.Pool[i].Grants != null && tier.Pool[i].Grants.Count > 0)
+                    {
+                        return tier.Pool[i].Grants[0];
+                    }
+                }
+            }
+            return MakeGrant("coins", "", 1, 0UL, 1.0);
+        }
+
+        private ResolvedIcon ResolveGrantIcon(RewardGrantConfig grant)
+        {
+            if (grant == null) return null;
+            string cacheKey = $"{grant.Kind}|{grant.Target}|{grant.SkinId}";
+            if (iconCache.TryGetValue(cacheKey, out ResolvedIcon cached) && cached != null)
+            {
+                return cached;
+            }
+
+            ResolvedIcon icon = null;
+            bool shouldCache = true;
+
+            if (grant.Kind == "coins")
+            {
+                ItemDefinition def = ItemManager.FindItemDefinition(config.CoinIconShortname) ?? ItemManager.FindItemDefinition("scrap");
+                if (def != null) icon = new ResolvedIcon { ItemId = def.itemid, SkinId = 0UL };
+            }
+            else if (grant.Kind == "xp")
+            {
+                ItemDefinition def = ItemManager.FindItemDefinition(config.XpIconShortname) ?? ItemManager.FindItemDefinition("researchpaper");
+                if (def != null) icon = new ResolvedIcon { ItemId = def.itemid, SkinId = 0UL };
+            }
+            else if (grant.Kind == "item")
+            {
+                ItemDefinition def = ItemManager.FindItemDefinition(grant.Target);
+                if (def != null)
+                {
+                    string png = grant.SkinId != 0UL && ServerItemIcons?.IsLoaded == true
+                        ? ServerItemIcons.Call<string>("GetIcon", grant.Target, grant.SkinId)
+                        : null;
+                    icon = new ResolvedIcon { Png = png ?? string.Empty, ItemId = def.itemid, SkinId = grant.SkinId };
+                }
+            }
+            else
+            {
+                Item sample = CreateSingleItemForIcon(grant);
+                if (sample != null)
+                {
+                    try
+                    {
+                        string png = string.Empty;
+                        if (sample.iconImageId != 0)
+                        {
+                            png = sample.iconImageId.ToString(CultureInfo.InvariantCulture);
+                        }
+                        else if (sample.skin != 0UL && sample.info != null && ServerItemIcons?.IsLoaded == true)
+                        {
+                            png = ServerItemIcons.Call<string>("GetIcon", sample.info.shortname, sample.skin) ?? string.Empty;
+                        }
+
+                        // Only preserve SkinId on fallback CuiImageComponent for real Steam Workshop skins (e.g. ExtendedRecycler)
+                        ulong fallbackSkin = grant.Kind == "ext_recycler" ? sample.skin : 0UL;
+                        icon = new ResolvedIcon
+                        {
+                            Png = png,
+                            ItemId = sample.info != null ? sample.info.itemid : 0,
+                            SkinId = fallbackSkin
+                        };
+
+                        // If ServerItemIcons is loaded but still importing PNGs asynchronously, retry next render until ready
+                        if (string.IsNullOrEmpty(png) && sample.skin != 0UL
+                            && (grant.Kind == "oilrig" || grant.Kind == "heli" || grant.Kind == "tank"
+                                || grant.Kind == "ind_recycler" || grant.Kind == "buildsite"))
+                        {
+                            shouldCache = false;
+                        }
+                    }
+                    finally
+                    {
+                        sample.Remove();
+                    }
+                }
+                else
+                {
+                    shouldCache = false;
+                }
+            }
+
+            if (icon != null && icon.Valid && shouldCache)
+            {
+                iconCache[cacheKey] = icon;
+            }
+            return icon;
+        }
+
+        private Item CreateSingleItemForIcon(RewardGrantConfig grant)
+        {
+            if (grant == null) return null;
+            switch (grant.Kind)
+            {
+                case "zao":
+                    return ZaoPills?.IsLoaded == true ? ZaoPills.Call("ZaoPills_CreateItem", grant.Target, 1, null) as Item : null;
+                case "oilrig":
+                    return OilRigWaves?.IsLoaded == true ? OilRigWaves.Call("CreateCard", grant.Target) as Item : null;
+                case "heli":
+                    return HeliChallenge?.IsLoaded == true ? HeliChallenge.Call("CreateSignal", grant.Target) as Item : null;
+                case "tank":
+                    return TankChallenge?.IsLoaded == true ? TankChallenge.Call("CreateSignal", grant.Target) as Item : null;
+                case "raidme":
+                    return CatRaidMe?.IsLoaded == true ? CatRaidMe.Call("CreateFlare", grant.Target, 1, null) as Item : null;
+                case "ext_recycler":
+                    return ExtendedRecycler?.IsLoaded == true ? ExtendedRecycler.Call("CreateShopItem", grant.Target, grant.SkinId) as Item : null;
+                case "ind_recycler":
+                    return CatIndustrialRecycler?.IsLoaded == true ? CatIndustrialRecycler.Call("CreateShopItem", grant.Target, grant.SkinId) as Item : null;
+                case "inf_barrel":
+                    return CatInfiniteWaterBarrel?.IsLoaded == true ? CatInfiniteWaterBarrel.Call("CreateShopItem", grant.Target, grant.SkinId) as Item : null;
+                case "buildsite":
+                    return CatBuildSites?.IsLoaded == true ? CatBuildSites.Call("CreateShopItem", grant.Target, grant.SkinId) as Item : null;
+                default:
+                    return null;
+            }
+        }
+
+        private void AddGrantIcon(CuiElementContainer ui, string parent, RewardGrantConfig grant, int x, int y, int w, int h)
+        {
+            ResolvedIcon icon = ResolveGrantIcon(grant);
+            if (icon == null || !icon.Valid) return;
+
+            CalcAnchors(x, y, w, h, 860, 540, out string min, out string max);
+            if (!string.IsNullOrEmpty(icon.Png))
+            {
+                ui.Add(new CuiElement
+                {
+                    Parent = parent,
+                    Components =
+                    {
+                        new CuiRawImageComponent { Png = icon.Png, Color = "1 1 1 1" },
+                        new CuiRectTransformComponent { AnchorMin = min, AnchorMax = max }
+                    }
+                });
+            }
+            else if (icon.ItemId != 0)
+            {
+                ui.Add(new CuiElement
+                {
+                    Parent = parent,
+                    Components =
+                    {
+                        new CuiImageComponent { ItemId = icon.ItemId, SkinId = icon.SkinId, Color = "1 1 1 1" },
+                        new CuiRectTransformComponent { AnchorMin = min, AnchorMax = max }
+                    }
+                });
+            }
         }
 
         private static void CalcAnchors(int x, int y, int w, int h, int parentW, int parentH, out string min, out string max)
