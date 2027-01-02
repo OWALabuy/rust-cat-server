@@ -160,6 +160,8 @@ namespace Oxide.Plugins
             public float GroundedSeconds;
             public float NextObstacleCheckAt;
             public float ReverseUntil;
+            public float ReverseTurnDir = 1f;
+            public float LastRecoveryAt;
             public CargoPlane Plane;
             public BradleyAPC Tank;
             public WheelCollider[] Wheels;
@@ -1585,9 +1587,23 @@ namespace Oxide.Plugins
                 {
                     body.constraints = battle.GroundConstraints;
                     battle.Phase = "tank";
-                    battle.PhaseStartedAt = Time.realtimeSinceStartup;
-                    battle.LastProgressAt = Time.realtimeSinceStartup;
+                    float rtNow = Time.realtimeSinceStartup;
+                    battle.PhaseStartedAt = rtNow;
+                    battle.LastProgressAt = rtNow;
+                    battle.LastRecoveryAt = rtNow;
                     battle.LastProgressPos = tank.transform.position;
+
+                    // Populate BradleyAPC.currentPath so native DoPhysicsMove does not treat PathComplete() as true
+                    // and lock ApplyBrakes(1f) on every FixedUpdate tick.
+                    if (battle.PatrolWaypoints != null && battle.PatrolWaypoints.Count >= 2)
+                    {
+                        tank.currentPath = new List<Vector3>(battle.PatrolWaypoints);
+                        tank.pathLooping = true;
+                        tank.stoppingDist = 3f;
+                        tank.currentPathIndex = Math.Max(0, battle.PatrolIndex % tank.currentPath.Count);
+                    }
+
+                    Puts($"坦克已着陆开战：id={battle.Id} owner={battle.Owner} tier={battle.TierKey} pos={tank.transform.position:F1} waypoints={battle.PatrolWaypoints?.Count ?? 0}");
 
                     BasePlayer owner = BasePlayer.FindByID(battle.Owner);
                     if (owner != null && owner.IsConnected)
@@ -1610,9 +1626,17 @@ namespace Oxide.Plugins
             float now = Time.realtimeSinceStartup;
             Vector3 pos = tank.transform.position;
 
-            // Advance waypoint loop cleanly.
+            // Advance waypoint loop cleanly and keep BradleyAPC.currentPath synced so DoPhysicsMove releases brakes.
             if (battle.PatrolWaypoints != null && battle.PatrolWaypoints.Count > 0)
             {
+                if (battle.PatrolWaypoints.Count >= 2 &&
+                    (tank.currentPath == null || tank.currentPath.Count != battle.PatrolWaypoints.Count))
+                {
+                    tank.currentPath = new List<Vector3>(battle.PatrolWaypoints);
+                    tank.pathLooping = true;
+                    tank.stoppingDist = 3f;
+                }
+
                 Vector3 wp = battle.PatrolWaypoints[battle.PatrolIndex];
                 if (FlatDistance(pos, wp) < 6f)
                 {
@@ -1620,22 +1644,40 @@ namespace Oxide.Plugins
                     wp = battle.PatrolWaypoints[battle.PatrolIndex];
                 }
 
-                // Lightweight 2 Hz obstacle probe right ahead of tank.
-                if (now >= battle.NextObstacleCheckAt)
+                // Active anti-stuck recovery if wheels snag below raycast height before StuckTimeoutSeconds expires.
+                if (now >= battle.ReverseUntil && now - battle.LastProgressAt >= 10f && now - battle.LastRecoveryAt >= 8f)
+                {
+                    battle.LastRecoveryAt = now;
+                    battle.ReverseTurnDir = -battle.ReverseTurnDir;
+                    battle.ReverseUntil = now + 2.0f;
+                    battle.PatrolIndex = (battle.PatrolIndex + 1) % battle.PatrolWaypoints.Count;
+                    wp = battle.PatrolWaypoints[battle.PatrolIndex];
+                }
+
+                // Lightweight 2 Hz obstacle probe ahead of tank (only when driving forward, never loop-extending reverse).
+                if (now >= battle.ReverseUntil && now >= battle.NextObstacleCheckAt)
                 {
                     battle.NextObstacleCheckAt = now + 0.5f;
                     int mask = LayerMask.GetMask("Construction", "Deployed", "Tree", "World");
                     if (Physics.Raycast(pos + Vector3.up * 1.5f, tank.transform.forward, 6f, mask, QueryTriggerInteraction.Ignore))
                     {
+                        battle.LastRecoveryAt = now;
+                        battle.ReverseTurnDir = -battle.ReverseTurnDir;
                         battle.ReverseUntil = now + 1.5f;
                         battle.PatrolIndex = (battle.PatrolIndex + 1) % battle.PatrolWaypoints.Count;
+                        wp = battle.PatrolWaypoints[battle.PatrolIndex];
                     }
+                }
+
+                if (tank.currentPath != null && tank.currentPath.Count > 0)
+                {
+                    tank.currentPathIndex = battle.PatrolIndex % tank.currentPath.Count;
                 }
 
                 if (now < battle.ReverseUntil)
                 {
-                    tank.throttle = -0.35f;
-                    tank.turning = 0.6f;
+                    tank.throttle = -0.45f;
+                    tank.turning = 0.65f * battle.ReverseTurnDir;
                 }
                 else
                 {
@@ -1645,9 +1687,8 @@ namespace Oxide.Plugins
                     tank.turning = Mathf.Clamp(angle / 35f, -1f, 1f);
 
                     float speed = body.linearVelocity.magnitude;
-                    float speedLimit = Mathf.Abs(angle) > 35f ? 1.5f : 4.2f;
-                    tank.throttle = Mathf.Abs(angle) > 45f || speed > speedLimit ? 0f : 0.35f;
-                    if (speed > speedLimit) tank.ApplyBrakes(1f);
+                    float speedLimit = Mathf.Abs(angle) > 35f ? 2.0f : 4.5f;
+                    tank.throttle = Mathf.Abs(angle) > 55f || speed > speedLimit ? 0f : 0.45f;
                 }
 
                 if (tank.impactDamager != null) tank.impactDamager.damageEnabled = false;
@@ -2312,6 +2353,19 @@ namespace Oxide.Plugins
         {
             if (battle == null || battle.Ended) return;
             battle.Ended = true;
+            string phaseBeforeEnd = battle.Phase ?? string.Empty;
+            long elapsedSec = Math.Max(0L, NowUnix() - battle.StartedUnix);
+            string tankDiag;
+            if (battle.Tank != null && !battle.Tank.IsDestroyed)
+            {
+                Vector3 tPos = battle.Tank.transform.position;
+                float tTilt = Vector3.Angle(battle.Tank.transform.up, Vector3.up);
+                tankDiag = $"pos={tPos:F1} tilt={tTilt:F1} hp={battle.Tank.Health():F0}/{battle.Tank.MaxHealth():F0} moved={FlatDistance(tPos, battle.LastProgressPos):F1}m";
+            }
+            else
+            {
+                tankDiag = $"landing={battle.Landing:F1} tank=none";
+            }
             battle.DropTimer?.Destroy();
             battle.DropTimer = null;
 
@@ -2374,21 +2428,25 @@ namespace Oxide.Plugins
             }
             battle.PendingCrates.Clear();
 
-            if (refund && !battle.IsTest)
+            bool didRefund = refund && !battle.IsTest;
+            string refundOutcome = "none";
+            if (didRefund)
             {
                 // Revoke ONLY this tier's cooldown if it matches this battle's stamp.
                 if (GetCooldownUntil(battle.Owner, battle.TierKey) == battle.CooldownStamp)
                 {
                     SetCooldownUntil(battle.Owner, battle.TierKey, 0L);
                 }
-                RefundSignalImmediateOrQueue(battle.Owner, battle.TierKey);
+                refundOutcome = RefundSignalImmediateOrQueue(battle.Owner, battle.TierKey);
             }
 
             BasePlayer owner = BasePlayer.FindByID(battle.Owner);
+            string ownerName = owner != null ? owner.displayName : "offline";
+            Puts($"坦克演习结束：id={battle.Id} owner={ownerName}({battle.Owner}) tier={battle.TierKey} phase={phaseBeforeEnd} reason={reason} refund={didRefund}({refundOutcome}) test={battle.IsTest} elapsed={elapsedSec}s {tankDiag}");
             if (owner != null && owner.IsConnected)
             {
                 string reasonText = Msg(owner, reason);
-                string refundText = refund && !battle.IsTest ? Msg(owner, "RefundNote") : string.Empty;
+                string refundText = didRefund ? Msg(owner, "RefundNote") : string.Empty;
                 SendReply(owner, Msg(owner, "BattleEnded", TierLabel(owner, battle.TierKey), reasonText, refundText));
             }
             SyncActiveHooks();
@@ -2406,20 +2464,21 @@ namespace Oxide.Plugins
             dirty = true;
         }
 
-        private void RefundSignalImmediateOrQueue(ulong userId, string tierKey)
+        private string RefundSignalImmediateOrQueue(ulong userId, string tierKey)
         {
             BasePlayer player = BasePlayer.FindByID(userId);
             if (player != null && player.IsConnected && !player.IsDead() && HasFreeSlot(player))
             {
                 Item item = CreateSignal(tierKey);
-                if (item != null && TryGiveSignalToPlayer(player, item))
+                if (item != null && TryGiveSignalToPlayer(player, item, out string destination))
                 {
-                    return;
+                    return destination;
                 }
                 item?.Remove();
             }
 
             QueuePendingRefund(userId, tierKey);
+            return "pending_queue";
         }
 
         private void ClaimPendingRefunds(BasePlayer player)
@@ -2561,6 +2620,12 @@ namespace Oxide.Plugins
 
         private bool TryGiveSignalToPlayer(BasePlayer player, Item item)
         {
+            return TryGiveSignalToPlayer(player, item, out _);
+        }
+
+        private bool TryGiveSignalToPlayer(BasePlayer player, Item item, out string destination)
+        {
+            destination = "none";
             if (player?.inventory == null || item == null) return false;
             int itemId = item.info?.itemid ?? 0;
             int amt = item.amount;
@@ -2570,12 +2635,17 @@ namespace Oxide.Plugins
                 : item.name ?? string.Empty;
 
             bool stored = player.inventory.GiveItem(item);
-            if (!stored && !item.IsRemoved() && item.amount > 0)
+            if (stored)
+            {
+                destination = "inventory";
+            }
+            else if (!item.IsRemoved() && item.amount > 0)
             {
                 ItemContainer wearBackpack = player.inventory.GetBackpackWithInventory()?.contents;
                 if (wearBackpack != null)
                 {
                     stored = item.MoveToContainer(wearBackpack);
+                    if (stored) destination = "wear_backpack";
                 }
             }
 
