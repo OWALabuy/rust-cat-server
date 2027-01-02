@@ -74,9 +74,9 @@ namespace Oxide.Plugins
 
         private sealed class SkillConfig
         {
-            public float BasicBiteDamage = 55f;
+            public float BasicBiteDamage = 40f;
             public float PounceCooldown = 4.0f;
-            public float GlobalSkillGap = 5.5f;
+            public float GlobalSkillGap = 6.5f;
 
             // 1. Flame Breath (cone)
             public float BreathCooldown = 16f;
@@ -85,34 +85,34 @@ namespace Oxide.Plugins
             public float BreathDuration = 2.0f;
             public float BreathRange = 9.5f;
             public float BreathHalfAngleDeg = 55f;
-            public float BreathTickDamage = 45f;
+            public float BreathTickDamage = 25f;
 
             // 2. Blazing Charge (dash + fire patches)
             public float ChargeCooldown = 20f;
             public float ChargeMinRange = 6f;
             public float ChargeMaxRange = 22f;
-            public float ChargeWindup = 1.2f;
+            public float ChargeWindup = 1.5f;
             public float ChargeDistance = 14f;
             public float ChargeHitRadius = 3.2f;
-            public float ChargeImpactDamage = 95f;
+            public float ChargeImpactDamage = 55f;
 
             // 3. Anti-Cheese Lava Fireball (elevated or ranged target)
-            public float FireballCooldown = 12f;
+            public float FireballCooldown = 15f;
             public float FireballMinRange = 14f;
             public float FireballElevationDiff = 2.2f;
-            public float FireballWindup = 1.2f;
-            public float FireballRadius = 4.5f;
-            public float FireballDamage = 110f;
+            public float FireballWindup = 1.6f;
+            public float FireballRadius = 3.8f;
+            public float FireballDamage = 60f;
 
             // Fire patch burn & <35% Enrage Heatwave
-            public float FirePatchDuration = 4.0f;
+            public float FirePatchDuration = 3.5f;
             public float FirePatchRadius = 3.0f;
-            public float FirePatchDps = 25f;
+            public float FirePatchDps = 14f;
 
             public float EnrageHpRatio = 0.35f;
             public float EnrageCooldownScale = 0.75f;
             public float HeatwaveRadius = 9.0f;
-            public float HeatwaveDamage = 85f;
+            public float HeatwaveDamage = 50f;
         }
 
         private sealed class LootConfig
