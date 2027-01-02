@@ -5486,7 +5486,22 @@
       "allow_repair": true
     },
     {
+      "native_shortname": "rocket.launcher.dragon",
+      "reduce_wear": true,
+      "allow_repair": true
+    },
+    {
       "native_shortname": "rocket.launcher.rpg7",
+      "reduce_wear": true,
+      "allow_repair": true
+    },
+    {
+      "native_shortname": "homingmissile.launcher",
+      "reduce_wear": true,
+      "allow_repair": true
+    },
+    {
+      "native_shortname": "multiplegrenadelauncher",
       "reduce_wear": true,
       "allow_repair": true
     }
