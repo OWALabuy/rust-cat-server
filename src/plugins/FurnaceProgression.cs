@@ -1670,8 +1670,8 @@ namespace Oxide.Plugins
             AddLabel(ui, Win, Msg(player, "Subtitle"), 22, 34, 660, 18, 11, TextAnchor.MiddleLeft, UiMuted);
             AddButton(ui, Win, "×", "furnaceprogression.ui close", 710, 14, 32, 28, UiRedSoft, 16, UiRedText);
 
-            ItemDefinition scrapDef = ItemManager.FindItemDefinition("scrap");
-            int scrapId = scrapDef != null ? scrapDef.itemid : 0;
+            ItemDefinition coinDef = ItemManager.FindItemDefinition("easter.goldegg") ?? ItemManager.FindItemDefinition("scrap");
+            int coinIconId = coinDef != null ? coinDef.itemid : 0;
 
             for (int i = 0; i < Routes.Length; i++)
             {
@@ -1702,9 +1702,9 @@ namespace Oxide.Plugins
                         AddMaterialTile(ui, rowName, next.Materials[m], m, numbers);
                     }
 
-                    // Recessed Cat Coins cost box with scrap icon
+                    // Recessed Cat Coins cost box with golden egg icon
                     AddBlock(ui, rowName, null, 286, 48, 250, 64, UiWell);
-                    if (scrapId != 0)
+                    if (coinIconId != 0)
                     {
                         ui.Add(new CuiElement
                         {
@@ -1712,7 +1712,7 @@ namespace Oxide.Plugins
                             Parent = rowName,
                             Components =
                             {
-                                new CuiImageComponent { ItemId = scrapId, SkinId = 0 },
+                                new CuiImageComponent { ItemId = coinIconId, SkinId = 0 },
                                 TopLeftRect(298, 60, 40, 40)
                             }
                         });

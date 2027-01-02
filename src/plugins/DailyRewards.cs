@@ -1698,11 +1698,13 @@ namespace Oxide.Plugins
         private const string UiMuted = "0.659 0.600 0.518 1";
         private const string UiNotice = "0.996 0.502 0.098 1";
 
+        private const string CoinIconShortname = "easter.goldegg";
+
         private static int ResolveIconItemId(string shortname)
         {
-            string lookup = string.IsNullOrEmpty(shortname) ? "scrap" : shortname;
+            string lookup = string.IsNullOrEmpty(shortname) ? CoinIconShortname : shortname;
             ItemDefinition def = ItemManager.FindItemDefinition(lookup);
-            if (def == null) def = ItemManager.FindItemDefinition("scrap");
+            if (def == null) def = ItemManager.FindItemDefinition(CoinIconShortname) ?? ItemManager.FindItemDefinition("scrap");
             return def != null ? def.itemid : 0;
         }
 
@@ -1909,7 +1911,7 @@ namespace Oxide.Plugins
 
                     // Icon for primary reward of the day
                     string iconShort = def.Extra.Count > 0 && !string.IsNullOrEmpty(def.Extra[0].Shortname)
-                        ? def.Extra[0].Shortname : "scrap";
+                        ? def.Extra[0].Shortname : CoinIconShortname;
                     AddBox(ui, Win, UiSlot, dx + 12, dy + 40, 44, 44);
                     AddItemIcon(ui, Win, ResolveIconItemId(iconShort), dx + 15, dy + 43, 38, 38);
 
@@ -2133,7 +2135,7 @@ namespace Oxide.Plugins
                 if (selected.Rewards != null)
                 {
                     if (selected.Rewards.CatCoins > 0)
-                        rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId("scrap"), Msg(player, "EventCoins") + $" ×{selected.Rewards.CatCoins}"));
+                        rewardTiles.Add(new KeyValuePair<int, string>(ResolveIconItemId(CoinIconShortname), Msg(player, "EventCoins") + $" ×{selected.Rewards.CatCoins}"));
                     if (selected.Rewards.Items != null)
                     {
                         foreach (RewardDef item in selected.Rewards.Items)
