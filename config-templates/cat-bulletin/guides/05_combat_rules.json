@@ -124,48 +124,48 @@
       "IconShortname": "flare",
       "IconSkin": 78802410301,
       "Title": {
-        "Zh": "RaidMe 四档主动守家演习",
-        "En": "RaidMe 4-Tier Base Defense",
-        "Ru": "Оборона базы RaidMe (T1–T4)"
+        "Zh": "移民前 20 分钟（RaidMe 肉鸽守家）",
+        "En": "20 Minutes Till Eviction (Roguelike RaidMe)",
+        "Ru": "20 минут до переезда (Рогалик RaidMe)"
       },
       "Summary": {
-        "Zh": "• 在已授权领地柜的陆地据点扔出 RaidMe 信号弹 [T1–T4]，30 秒倒计时后迎来真实火箭筒与 C4 强攻。\n• 倒计时内 /raidme cancel 可取消退弹；打赢掉已解锁密码箱，必出下一档信号弹与 M249/高阶药材。",
-        "En": "• Throw a RaidMe flare [T1–T4] at an authorized land base; after a 30s countdown, raiders breach with real rockets & C4.\n• /raidme cancel refunds during countdown; win for an unlocked crate with a guaranteed next-tier flare, M249s & alchemy mats.",
-        "Ru": "• Бросьте шашку RaidMe [T1–T4] на своей наземной базе со шкафом; через 30 сек. начнётся штурм с ракетами и C4.\n• /raidme cancel отменяет до старта; за победу — открытый ящик со следующей шашкой, M249 и реагентами."
+        "Zh": "• 在已授权领地柜的陆地堡垒扔出 RaidMe 信号弹 [T1–T4]：开局 5 选 1 专精，每波三选一肉鸽强化与 8 大融合神技！\n• 每 5 波迎战机制 Boss 并抉择「见好就收 / 继续贪」；全 9 类工事零友伤防秒碎，商店按需购买且各大副本高概率免费掉。",
+        "En": "• Throw a RaidMe flare [T1–T4] at an authorized land base: pick 1 of 5 archetypes, draft upgrades each wave & unlock 8 cross-branch synergies!\n• Fight stage bosses every 5 waves to Extract or Stay & Greed; all 9 fortifications work base-safe, flares sold in /shop & dropped in events.",
+        "Ru": "• Бросьте шашку RaidMe [T1–T4] на наземной базе: выберите 1 из 5 веток, усиливайтесь каждую волну и собирайте 8 синергий!\n• Каждые 5 волн босс и выбор «забрать награду / жадничать»; все 9 типов ловушек безопасны для базы, шашки есть в /shop и событиях."
       },
       "CommandHint": {
-        "Zh": "高价值活动稀有掉落 T1 · 商店只收不卖 · /raidme cancel",
-        "En": "Rare drop from high-tier events · Sell-only in /shop · /raidme cancel",
-        "Ru": "Редкий дроп с крупных событий · Только скупка в /shop · /raidme cancel"
+        "Zh": "/shop → 活动门票  ·  /raidme cancel  ·  /raidme top",
+        "En": "/shop → Event Tickets  ·  /raidme cancel  ·  /raidme top",
+        "Ru": "/shop → Билеты событий  ·  /raidme cancel  ·  /raidme top"
       },
       "FooterTag": {
-        "Zh": "邻居免伤 · 责任自负",
-        "En": "Neighbors safe · Real blast",
-        "Ru": "Соседи в безопасности"
+        "Zh": "五大流派 · 见好就收或继续贪",
+        "En": "5 Trees · Extract or Greed",
+        "Ru": "5 веток · Риск или выход"
       },
       "DetailBlocks": [
         {
           "Heading": {
-            "Zh": "01 · 门票来源与四档爬塔",
-            "En": "01 · Flare Drops & 4-Tier Ladder",
-            "Ru": "01 · Где достать шашки и уровни T1–T4"
+            "Zh": "01 · 五大肉鸽流派、Boss 与贪心撤离",
+            "En": "01 · 5 Archetypes, Stage Bosses & Extract/Greed",
+            "Ru": "01 · 5 веток, боссы и выбор эвакуации"
           },
           "Body": {
-            "Zh": "• T1 信号弹仅从高价值活动稀有掉落（T2 纪念碑异兽、坤、大铁球、车队、列车、突袭基地、困难油井）。\n• 打赢 T1 必出 T2，打赢 T2 必出 T3，打赢 T3 必出 T4（小老虎与精英油井也有小概率出 T2）。\n• 商店「活动门票回收」支持高价回收（250 / 600 / 1500 / 3500 猫币），但不出售。",
-            "En": "• T1 flares drop rarely from high-value events (T2 beasts, Kun, Dome, Convoy, Train, Raid Bases, Hard Oil Rig).\n• Winning T1 guarantees T2, T2 guarantees T3, and T3 guarantees T4 (Little Tiger & Elite Oil Rig can also drop T2).\n• Sell unwanted flares in /shop Event Tickets (250 / 600 / 1,500 / 3,500 Cat Coins); not sold by shop.",
-            "Ru": "• Шашка T1 редко падает с крупных событий (T2 мутанты, Кун, Сфера, Конвой, Поезд, базы NPC, сложная вышка).\n• Победа на T1 гарантирует T2, T2 — T3, T3 — T4 (Тигрёнок и элитная вышка также могут дать T2).\n• Лишние шашки можно сдать в /shop «Билеты событий» (250 / 600 / 1500 / 3500 монет), купить нельзя."
+            "Zh": "• 5 条成长树（自动炮塔 / 吃枣改枪 / 工事陷阱 / 建筑反伤 / KFC 疯狂星期四白羽鸡）+ 8 大融合神技；支持 15 猫币重随或跳过急修全基地与炮塔 15% 血。\n• T1（10 波）、T2（15 波）、T3（20 波）、T4（20 波+无尽冲榜）；每 5 波击杀 Boss 后可安全撤离拿密码箱，或拒签继续贪翻倍收益（失败无箱，保留经验）。\n• 信号弹既可在 /shop「活动门票」按需直购（600 / 1500 / 3500 / 8000 猫币），也可打公共活动、首领、突袭基地与油井免费掉落。",
+            "En": "• 5 trees (Auto-Turret, Gunsmith, Fortifications, Thorns Base, KFC Crazy Thursday Broilers) + 8 Synergies; reroll for 15 Coins or skip to heal all base & turrets 15%.\n• T1 (10w), T2 (15w), T3 (20w), T4 (20w+Endless); defeat bosses every 5 waves to Extract safely or Stay & Greed for stacked multipliers.\n• Buy flares in /shop Event Tickets (600 / 1,500 / 3,500 / 8,000 Coins) or earn them free from world events, bosses, raids & oil rig.",
+            "Ru": "• 5 веток (Турели, Оружие, Ловушки, Шипастые стены, Призыв KFC) + 8 синергий; реролл 15 монет или пропуск ради +15% ремонта базы и турелей.\n• T1 (10в), T2 (15в), T3 (20в), T4 (бесконечный режим); каждые 5 волн босс и выбор забрать ящик или рискнуть ради множителя.\n• Шашки продаются в /shop «Билеты событий» (600 / 1500 / 3500 / 8000) и выпадают с мировых событий, боссов и рейдов."
           }
         },
         {
           "Heading": {
-            "Zh": "02 · 建房要求与实战规则",
-            "En": "02 · Base Rules & Combat Notes",
-            "Ru": "02 · Требования к базе и правила боя"
+            "Zh": "02 · 工事防坑保护、尸体合包与战中限制",
+            "En": "02 · Fortification Safety, Aggregated Loot & Rules",
+            "Ru": "02 · Ловушки, общие мешки и правила боя"
           },
           "Body": {
-            "Zh": "• 要求平地陆地据点（至少 4 块地基）：禁止贴大石头、洞穴、水下、悬空以及空岛/海岛等特殊场地，且外围须有可通行刷新点。\n• 开打前有 30 秒预警，敌人会炸毁挡路墙体、门、炮台与箱子（建议建专门的防守堡垒，别把全部家当堆门口）。\n• 邻近玩家基地与路人零伤害，被炸出的掉落包自动受归属保护；交战时禁新建墙体与拆除工具，可正常修墙与开炮台反击。",
-            "En": "• Must be a land base (4+ foundations): no rocks/cliffs, caves, underwater, sky bases, or special build sites, with walkable perimeter spawns.\n• 30s countdown before assault. Raiders blast walls, doors, turrets & breached storage boxes (build a dedicated defense fort!).\n• Neighbors & passersby take zero damage and spilled loot bags stay protected; no new building or remove tool during combat, hammer repairs & turrets allowed.",
-            "Ru": "• Нужна наземная база (от 4 фундаментов): нельзя на скалах, в пещерах, под водой, в воздухе и на спецплощадках; вокруг нужен подход для отряда.\n• 30 сек. до старта. Враги взрывают стены, двери, турели и вскрытые ящики (стройте отдельный оборонительный форт!).\n• Соседи и прохожие не получают урона, а выпавшие мешки защищены; в бою запрещены стройка и удаление, ремонт и турели работают."
+            "Zh": "• 要求陆地据点（4–250 地基，禁岩体/洞穴/水下/悬空/建筑场地）；开战自动保护自家地刺、拒马、地雷、捕兽夹、喷火、霰弹与特斯拉，零友伤且防 NPC 一碰秒碎。\n• 阵亡拆迁怪尸体 10 秒后自动合并进附近 36 格大包方便赛后集中舔包，与玩家被炸箱子的白包严格隔离。\n• 交战期间禁用新建、升级、拆除工具与领地柜一键批量施工，允许拿木锤亲手修墙（还能触发大铁锤震波融合！）；邻近基地与路人全程零伤害。",
+            "En": "• Ground bases only (4–250 foundations; no rocks/caves/water/sky/build sites). Spikes, barricades, mines, traps & Tesla coils are protected from NPC instant-smash and friendly fire.\n• Raider corpses convert after 10s into nearby 36-slot aggregated bags for clean post-battle looting (separate from spilled base chests).\n• Building, upgrading, Remover Tool & TC batch upgrade/repair are locked during combat; manual hammer repairs stay active. Neighbors take zero damage.",
+            "Ru": "• Только наземные базы (4–250 фундаментов, без скал/пещер/воды/островов). Шипы, баррикады, мины и теслы защищены от сноса NPC и не бьют своих.\n• Трупы рейдеров через 10с сводятся в общие 36-слотовые мешки для удобного лута.\n• В бою отключены стройка, улучшение, удаление и пакетный ремонт шкафа; ручной ремонт киянкой работает. Соседи в безопасности."
           }
         }
       ]

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Oxide.Core;
+using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
 using UnityEngine;
 
@@ -16,6 +17,8 @@ namespace Oxide.Plugins
         private const ulong ContainerSkinId = 10221UL;
         private const int MaxScanEntities = 65536;
         private const float CommandCooldownSeconds = 0.25f;
+
+        [PluginReference] private Plugin CatRaidMe;
 
         private PluginConfig settings;
         private readonly Dictionary<ulong, PlayerUiState> uiStates = new Dictionary<ulong, PlayerUiState>();
@@ -205,6 +208,7 @@ namespace Oxide.Plugins
                 ["RepairPreview"] = "Repair {0} blocks ({1} on cooldown). Cost: {2}",
                 ["RepairDone"] = "Repaired {0} ({1} missing mats, {2} on cooldown, {3} skipped). Spent: {4}.",
                 ["NoRepairBlocks"] = "No damaged blocks ready to repair ({0} on cooldown).",
+                ["RaidMeLocked"] = "TC batch upgrade/repair is disabled during active RaidMe combat. Use your hammer!",
                 ["Collapse"] = "Hide",
                 ["Expand"] = "Batch Menu",
                 ["Wood"] = "Wood",
@@ -256,6 +260,7 @@ namespace Oxide.Plugins
                 ["RepairPreview"] = "可修 {0} 块（冷却中 {1} 块），预计耗材：{2}",
                 ["RepairDone"] = "维修完成：{0} 块成功（缺料 {1}，冷却 {2}，跳过 {3}），耗材：{4}。",
                 ["NoRepairBlocks"] = "没有可修的受损建筑块（冷却中 {0} 块）。",
+                ["RaidMeLocked"] = "RaidMe 交战期间禁用领地柜批量施工，请拿锤子亲手抢修！",
                 ["Collapse"] = "收起",
                 ["Expand"] = "建筑批量",
                 ["Wood"] = "木头",
@@ -309,6 +314,7 @@ namespace Oxide.Plugins
                 ["RepairPreview"] = "К ремонту: {0}. Блоков на КД: {1}. Нужно в шкафу: {2}.",
                 ["RepairDone"] = "Отремонтировано: {0}. Пропущено блоков: нехватка ресурсов — {1}, КД — {2}, прочее — {3}. Расход: {4}.",
                 ["NoRepairBlocks"] = "Пока нечего ремонтировать. Блоков на КД: {0}.",
+                ["RaidMeLocked"] = "Пакетное улучшение и ремонт шкафа отключены во время боя RaidMe. Используйте киянку!",
                 ["Collapse"] = "Скрыть",
                 ["Expand"] = "Меню базы",
                 ["Wood"] = "Дерево",
@@ -669,6 +675,16 @@ namespace Oxide.Plugins
         private void HandleRun(BasePlayer player, JobKind kind)
         {
             if (!TryGetUiContext(player, out PlayerUiState state, out BuildingPrivlidge tc)) return;
+
+            if (kind != JobKind.Reskin && tc?.net != null && CatRaidMe != null && CatRaidMe.IsLoaded)
+            {
+                if (CatRaidMe.Call("IsTcInActiveRaid", tc.net.ID.Value) is bool raidActive && raidActive)
+                {
+                    state.Notice = Msg(player, "RaidMeLocked");
+                    RenderPanel(player, state);
+                    return;
+                }
+            }
 
             if (jobsByPlayer.ContainsKey(player.userID))
             {

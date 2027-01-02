@@ -1,6 +1,6 @@
 # RaidMe 2.0 策划案：移民前 20 分钟（肉鸽塔防重构）
 
-> 状态：**v2.0 策划案已定稿（待排期按 M1–M3 分阶段实施）**；现网已运行 `CatRaidMe` v1.0.0 基础攻防版，详见 [raid-me.md](../systems/raid-me.md)。
+> 状态：**已实装上线（`CatRaidMe` v2.0.0）**，现网运行手册请以 [raid-me.md](../systems/raid-me.md) 为准。
 
 ---
 

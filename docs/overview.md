@@ -13,7 +13,7 @@
 | 猫币经济与清包 | [economy.md](systems/economy.md) | `Economics` 单货币、`GUIShop` 定价与收购、`ShopRecycling` 一键清包 |
 | 世界与公共活动 | [world-events.md](systems/world-events.md) | `EventCore`、大铁球、四档油井与卡片、装甲车队、装甲列车、流星雨、NPC 基地、野外常驻双首领（近战「坤」`RoamingBoss` + 远程「小老虎」`AnimalBoss`）、纪念碑常驻中立变异异兽（`MonumentBeasts`） |
 | 玩家召唤挑战 | [challenges.md](systems/challenges.md) | 四档召唤武直（`HeliChallenge`）、四档召唤坦克（`TankChallenge`） |
-| RaidMe 守家演习 | [raid-me.md](systems/raid-me.md) | `CatRaidMe`：T1–T4 渐进式 NPC 强拆守家挑战（防石头/洞穴/水下/空岛白嫖、30s 倒计时可撤、真实 C4/火箭破墙、邻近基地免伤、解锁密码箱必出下档门票与 M249/药材） |
+| RaidMe 守家肉鸽 | [raid-me.md](systems/raid-me.md) | `CatRaidMe` v2.0《移民前 20 分钟》：五大肉鸽流派 20 核心卡 + 8 融合神技、9 类原版工事零友伤防秒碎、NPC 尸体 10s 聚合大包、AI 导演明牌反制、4 阶段 Boss 与见好就收/继续贪、`/shop` 按需直售 + 副本掉落 |
 | 吃枣药丸 | [zao-pills.md](systems/zao-pills.md) | 材料/器官采集、调制台合成、全部已上线药品（含 LSD/液态氧/蓝丸/华子/整根吸/502/蒙汗药/速效救心丸/百忧解/肾上腺素/含笑半步癫/加班特饮/重生药） |
 | 经验与三大部技能树 | [experience-skills.md](systems/experience-skills.md) | `CatExperience` 跨档 60 级账户（1:1 猫币日限换经验、双处方药免扣）与 `CatSkillTree` 三分支 18 技能树（清档自动免费全洗） |
 | 猫币特权执照局 | [privileges.md](systems/privileges.md) | `CatPrivileges`（`/vip`）：单档租用与跨档永久买断（支持同档补差价），含火箭筒 2–5 连发、`/rec`、`/rep`、秒搓、载具免油、2/3 页背包、传送升级、全屋工作台、非植物家装免电照明与尊贵爵位 |
@@ -28,7 +28,7 @@
 
 | 类别 | 文档 | 说明 |
 | --- | --- | --- |
-| 未来玩法 | [raid-me-v2.md](ideas/raid-me-v2.md) | RaidMe 2.0《移民前 20 分钟》肉鸽塔防重构策划：每波三选一流派构筑、跨流派融合神技、AI 导演动态反制、每 5 波 Boss 见好就收/继续贪与低实体性能预算 |
+| 已落地策划 | [raid-me-v2.md](ideas/raid-me-v2.md) | RaidMe 2.0《移民前 20 分钟》肉鸽塔防策划归档（已实装上线，现网文档见 [raid-me.md](systems/raid-me.md)） |
 | 未来玩法 | [dungeon.md](ideas/dungeon.md) | 搜打撤 + 轻肉鸽地下城：友爱部思想感化基地与最深处「101 号猫窝」终极密室（禁传送、本局战利品死亡掉落） |
 | 未来玩法 | [backlog-ideas.md](ideas/backlog-ideas.md) | 显卡挖矿、NPC 靶场、小丑牌、永久生命、离线维护、档期里程碑等轻提案 |
 | 文案素材 | [copy-library.md](ideas/copy-library.md) | 小猫咪 PVE 反差梗、药品主题句与宣传原句库 |
@@ -46,5 +46,4 @@
 - **限时活动中心扩展**：为 `DailyRewards` 活动中心补充活动专属抽奖池与卡片配图。
 
 ### 下一批待定案新玩法（按成熟度排序）
-1. **RaidMe 2.0《移民前 20 分钟》肉鸽塔防重构**（[raid-me-v2.md](ideas/raid-me-v2.md)）：细化卡池、融合神技、AI 导演与贪心奖励曲线后分阶段实装。
-2. **显卡挖矿 / 搜打撤地下城 / 档期里程碑**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
+1. **显卡挖矿 / 搜打撤地下城 / 面板任务系统 / 档期里程碑**（[backlog-ideas.md](ideas/backlog-ideas.md)、[dungeon.md](ideas/dungeon.md)）：按服主节奏逐项立项。
