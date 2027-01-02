@@ -893,6 +893,38 @@ namespace Oxide.Plugins
             mainTickTimer = timer.Every(interval, TickBeasts);
         }
 
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (!serverReady || plugin == null || plugin.Name != "EventCore")
+            {
+                return;
+            }
+
+            for (int i = 0; i < beastList.Count; i++)
+            {
+                ActiveBeast beast = beastList[i];
+                if (beast?.Entity != null && !beast.Entity.IsDestroyed && !beast.Entity.IsDead())
+                {
+                    RegisterBeastWithEventCore(beast.Entity, beast.Slot != null ? beast.Slot.MonumentId : beast.SpeciesKey);
+                }
+            }
+        }
+
+        private void RegisterBeastWithEventCore(BaseCombatEntity combat, string sourceId)
+        {
+            if (combat == null || combat.IsDestroyed || combat.net == null)
+            {
+                return;
+            }
+
+            if (EventCore == null || !EventCore.IsLoaded)
+            {
+                return;
+            }
+
+            EventCore.Call("RegisterEntity", combat, EventTag, 0UL, null, sourceId ?? string.Empty);
+        }
+
         private void Unload()
         {
             try
@@ -1307,7 +1339,7 @@ namespace Oxide.Plugins
             }
 
             // Register with EventCore so ZaoPills automatically skips Cat Claw 3/6-hit live instakill
-            EventCore?.Call("RegisterEntity", combat, EventTag, 0UL, false, false);
+            RegisterBeastWithEventCore(combat, slot != null ? slot.MonumentId : speciesKey);
 
             ulong netId = combat.net.ID.Value;
             beast = new ActiveBeast
@@ -1928,6 +1960,10 @@ namespace Oxide.Plugins
 
             beastsByNetId.Remove(beast.NetId);
             beastList.Remove(beast);
+            if (beast.Entity != null && !beast.Entity.IsDestroyed)
+            {
+                EventCore?.Call("UnregisterEntity", beast.Entity);
+            }
             ClearHudsForBeast(beast);
 
             if (beast.Slot != null && beast.Slot.LiveBeast == beast)

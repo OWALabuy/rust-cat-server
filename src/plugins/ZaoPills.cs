@@ -313,6 +313,9 @@ namespace Oxide.Plugins
             ["notice.plant_untracked"] = "Legacy crop—origin untracked. Newly planted crops will drop Herb Base normally.",
             ["notice.first_material_guide"] = "Picked up an alchemy ingredient ({0}). Use a Mixing Table or Cooking Workbench to brew, or open Effects -> Pill Guide (top-right of inventory) for all recipes.",
             ["organ.progress"] = "{0}: {1}/{2}",
+            ["organ.low_durability"] = "Cat Claw durability is too low for live extraction (repair it first); dealt normal attack damage.",
+            ["organ.need_adult"] = "Target is not an adult yet; cannot extract a heart.",
+            ["organ.protected"] = "Target is protected or in a restricted area; cannot extract a heart.",
             ["heart_rescue.triggered"] = "[Heart Rescue] {0} kicked in! Healed and invulnerable for {1}s—get to cover!",
             ["heart_rescue.invuln_ended"] = "Heart Rescue invulnerability ended.",
             ["heart_rescue.invuln_hud"] = "HEART RESCUE INVULN  {0}s",
@@ -725,6 +728,9 @@ namespace Oxide.Plugins
             ["notice.plant_untracked"] = "该株种植来源未确认，重新种下的植株可正常产药基。",
             ["notice.first_material_guide"] = "你获得了吃枣药丸原料（{0}）。打开调制台或烹饪台即可炼药；打开背包点击右上角「药效 -> 图鉴」可查看全部配方。",
             ["organ.progress"] = "{0}：{1}/{2}",
+            ["organ.low_durability"] = "猫爪采集器耐久不足，无法活体采心（请先修复），本次按普通攻击计算。",
+            ["organ.need_adult"] = "目标尚未成年，无法用猫爪采集心脏。",
+            ["organ.protected"] = "该目标受保护或处于禁止区域，无法用猫爪采集心脏。",
             ["heart_rescue.triggered"] = "【速效救心丸】{0} 生效！已回血并获得 {1} 秒无敌，快进掩体！",
             ["heart_rescue.invuln_ended"] = "速效救心丸无敌已结束。",
             ["heart_rescue.invuln_hud"] = "速效救心丸无敌  {0}s",
@@ -1061,6 +1067,9 @@ namespace Oxide.Plugins
             ["notice.plant_untracked"] = "Происхождение растения неизвестно. Посадите его заново, чтобы получить основу.",
             ["notice.first_material_guide"] = "Вы получили сырьё для алхимии «Дело — табак» ({0}). Варите пилюли на столе смешивания или кухонном верстаке; все рецепты — в «Эффекты -> Справочник» (правый верх инвентаря).",
             ["organ.progress"] = "{0}: {1}/{2}",
+            ["organ.low_durability"] = "Недостаточно прочности Когтя-экстрактора для добычи сердца (отремонтируйте его); нанесён обычный урон.",
+            ["organ.need_adult"] = "Цель ещё не взрослая — сердце добыть нельзя.",
+            ["organ.protected"] = "Цель защищена или находится в запретной зоне — сердце добыть нельзя.",
 
             // Admin
             ["admin.only"] = "Только для админов.",
@@ -2461,6 +2470,7 @@ namespace Oxide.Plugins
                 pendingLootCrates.Clear();
                 pendingHackableCatalysts.Clear();
                 lastCatClawOrganHitFrame.Clear();
+                organBlockNoticeUntil.Clear();
                 oreNodeStages.Clear();
                 pendingRespawnHits.Clear();
 
@@ -2503,6 +2513,7 @@ namespace Oxide.Plugins
             pendingLootCrates.Clear();
             pendingHackableCatalysts.Clear();
             lastCatClawOrganHitFrame.Clear();
+            organBlockNoticeUntil.Clear();
             buttCooldowns.Clear();
             heartRescueInvulnUntil.Clear();
             heartRescueCooldownUntil.Clear();
@@ -2763,6 +2774,7 @@ namespace Oxide.Plugins
             pendingLootCrates.Clear();
             pendingHackableCatalysts.Clear();
             lastCatClawOrganHitFrame.Clear();
+            organBlockNoticeUntil.Clear();
             smokingStates.Clear();
             buttCooldowns.Clear();
             dizzyPlayers.Clear();
@@ -3522,6 +3534,7 @@ namespace Oxide.Plugins
             DestroySmokingUi(player, true);
             smokingWatchers.Remove(uid);
             catClawHolders.Remove(uid);
+            organBlockNoticeUntil.Remove(uid);
             heartRescueInvulnUntil.Remove(uid);
             heartRescueFailedWhileWounded.Remove(uid);
             heartRescueCooldownNotifiedFrame.Remove(uid);
@@ -7209,6 +7222,7 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> settledOrganEntities = new HashSet<ulong>();
         private readonly HashSet<ulong> pendingLootCrates = new HashSet<ulong>();
         private bool applyingCatClawWear;
+        private readonly Dictionary<ulong, float> organBlockNoticeUntil = new Dictionary<ulong, float>();
 
         private bool IsNaturalEntity(BaseEntity entity)
         {
@@ -7545,13 +7559,25 @@ namespace Oxide.Plugins
             return rule;
         }
 
+        private void SendThrottledOrganNotice(BasePlayer player, string langKey)
+        {
+            if (player == null || !player.IsConnected) return;
+            float now = Time.realtimeSinceStartup;
+            if (organBlockNoticeUntil.TryGetValue(player.userID, out float until) && now < until) return;
+            organBlockNoticeUntil[player.userID] = now + 2.5f;
+            Notice(player, L(player, langKey));
+        }
+
         private static void Patch_MeleeAttackStats_Postfix(BaseMelee __instance, HitInfo info)
         {
             var p = instance;
-            if (p == null || !p.ready || p.catClawHolders.Count == 0 || info?.InitiatorPlayer == null) return;
-            if (!p.catClawHolders.Contains(info.InitiatorPlayer.userID)) return;
+            if (p == null || !p.ready || !p.patchesReady || p.catClawHolders.Count == 0 || info?.InitiatorPlayer == null) return;
+            BasePlayer attacker = info.InitiatorPlayer;
+            if (!p.catClawHolders.Contains(attacker.userID)) return;
+            if (attacker.IsNpc || !attacker.IsConnected || attacker.IsDead() || attacker.IsWounded()) return;
             Item tool = __instance?.GetItem();
-            if (tool == null || !p.MatchesItem(tool, CatClawItemId)) return;
+            if (tool == null || attacker.GetActiveItem() != tool || !p.MatchesItem(tool, CatClawItemId)) return;
+            if (tool.condition < p.config.Settings.ToolHitConditionCost) return;
             var target = info.HitEntity as BaseCombatEntity;
             if (p.GetOrganTargetRule(target) != null)
             {
@@ -7664,18 +7690,36 @@ namespace Oxide.Plugins
 
             var rule = GetOrganTargetRule(entity);
             if (rule == null) return null;
+            if (tool.condition < config.Settings.ToolHitConditionCost)
+            {
+                SendThrottledOrganNotice(attacker, "organ.low_durability");
+                return null;
+            }
             // Guarantee exact 0.0 damage (including the 0.0001f Sheep passthrough epsilon)
             hit.damageTypes?.Clear();
-            if (tool.condition < config.Settings.ToolHitConditionCost) return null;
-            if (rule.AdultOnly && (!(entity is Rust.Ai.Gen2.LivestockAnimal animal) || !animal.IsAdult())) return null;
+            if (rule.AdultOnly && (!(entity is Rust.Ai.Gen2.LivestockAnimal animal) || !animal.IsAdult()))
+            {
+                hit.DidHit = false;
+                hit.DoHitEffects = false;
+                SendThrottledOrganNotice(attacker, "organ.need_adult");
+                return true;
+            }
 
             ulong targetId = entity.net?.ID.Value ?? 0UL;
-            if (targetId == 0UL || settledOrganEntities.Contains(targetId)) return null;
+            if (targetId == 0UL || settledOrganEntities.Contains(targetId))
+            {
+                hit.DidHit = false;
+                hit.DoHitEffects = false;
+                return true;
+            }
             var progressKey = new OrganKey(attacker.userID, targetId);
             if (!CanHarvestEntity(attacker, entity))
             {
                 RemoveOrganProgress(attacker.userID, targetId);
-                return null;
+                hit.DidHit = false;
+                hit.DoHitEffects = false;
+                SendThrottledOrganNotice(attacker, "organ.protected");
+                return true;
             }
 
             // Suppress vanilla wear for this frame and charge exact configured tool cost
@@ -7697,12 +7741,12 @@ namespace Oxide.Plugins
             Notice(attacker, L(attacker, "organ.progress", heartName, prog.Hits, rule.RequiredHits));
 
             if (prog.Hits < rule.RequiredHits) return null;
-            if (!settledOrganEntities.Add(targetId)) return null;
+            if (!settledOrganEntities.Add(targetId)) return true;
             ClearEntityOrganProgress(targetId);
 
             entity.Die(new HitInfo(attacker, entity, Rust.DamageType.Generic, 0f));
             GiveReward(attacker, rule.HeartItemId, 1);
-            return null;
+            return true;
         }
 
         #region Heart Rescue Pill (Passive Lethal Interception & 5s Invulnerability)
