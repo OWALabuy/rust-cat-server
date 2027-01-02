@@ -1200,10 +1200,17 @@ namespace Oxide.Plugins
 
             if (pair.HasRadius)
             {
+                float safeRadius = radius;
+                if (safeRadius > 3f)
+                {
+                    PrintWarning($"CreateMarker({pair.EventTag}) received oversized radius {safeRadius:0.##} (MapMarkerGenericRadius uses map-grid units, ~1.0 = 150m); clamping to 3.0.");
+                    safeRadius = 3f;
+                }
+
                 var rad = GameManager.server.CreateEntity(VendingMarkerPrefab, position) as MapMarkerGenericRadius;
                 if (rad != null)
                 {
-                    rad.radius = radius;
+                    rad.radius = Mathf.Clamp(safeRadius, 0.01f, 3f);
                     rad.alpha = Mathf.Clamp01(alpha);
                     if (ColorUtility.TryParseHtmlString(colorHex, out Color parsed))
                     {

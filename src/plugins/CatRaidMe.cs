@@ -96,6 +96,7 @@ namespace Oxide.Plugins
             public bool BlockBuildDuringCombat = true;
             public bool BlockRemoverDuringCombat = true;
             public float SaveIntervalSeconds = 120f;
+            public MarkerConfig Marker = new MarkerConfig();
             public ValidationConfig Validation = new ValidationConfig();
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
@@ -103,6 +104,19 @@ namespace Oxide.Plugins
 
             [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, DropSourceConfig> EventDropSources = DefaultDropSources();
+        }
+
+        private sealed class MarkerConfig
+        {
+            public bool Enabled = true;
+            public float MetersPerRadiusUnit = 150f;
+            public float PaddingMeters = 24f;
+            public float MinRadius = 0.25f;
+            public float MaxRadius = 0.55f;
+            public string ColorHex = "#CC241D";
+            public float Alpha = 0.30f;
+            public string OutlineHex = "#000000";
+            public bool ShowRewardCrateMarker = true;
         }
 
         private sealed class ValidationConfig
@@ -479,6 +493,7 @@ namespace Oxide.Plugins
                     PrintError("CatRaidMe config deserialized to null; using in-memory defaults without overwriting disk config.");
                     return;
                 }
+                if (config.Marker == null) config.Marker = new MarkerConfig();
                 if (config.Validation == null) config.Validation = new ValidationConfig();
                 if (config.Tiers == null || config.Tiers.Count == 0) config.Tiers = DefaultTiers();
                 if (config.EventDropSources == null) config.EventDropSources = DefaultDropSources();
@@ -1613,11 +1628,15 @@ namespace Oxide.Plugins
             activeSessions[session.Id] = session;
             tcToSession[tcNetId] = session;
 
-            string markerLabel = $"RaidMe {tier.Key.ToUpperInvariant()} ({player.displayName})";
-            if (EventCore != null && EventCore.IsLoaded)
+            if (config.Marker.Enabled && EventCore != null && EventCore.IsLoaded)
             {
+                string markerLabel = $"RaidMe {tier.Key.ToUpperInvariant()} ({player.displayName})";
+                float metersPerUnit = Mathf.Max(50f, config.Marker.MetersPerRadiusUnit);
+                float minR = Mathf.Clamp(config.Marker.MinRadius, 0.05f, 2.0f);
+                float maxR = Mathf.Clamp(config.Marker.MaxRadius, minR, 2.5f);
+                float markerRadius = Mathf.Clamp((baseRadius + Mathf.Max(0f, config.Marker.PaddingMeters)) / metersPerUnit, minR, maxR);
                 session.MarkerId = EventCore.Call("CreateMarker", EventTag, baseCenter, markerLabel,
-                    Mathf.Clamp(baseRadius + 24f, 45f, 80f), "#CC241D", 0.30f, "#000000") as string;
+                    markerRadius, config.Marker.ColorHex, Mathf.Clamp01(config.Marker.Alpha), config.Marker.OutlineHex) as string;
             }
 
             int secs = Mathf.RoundToInt(Mathf.Max(5f, config.PrepCountdownSeconds));
@@ -1951,13 +1970,13 @@ namespace Oxide.Plugins
 
             if (EventCore != null && EventCore.IsLoaded)
             {
-                object raw = EventCore.Call("GetCurrentTeamMembers", player);
+                object raw = EventCore.Call("GetCurrentTeamMembers", player.userID);
                 foreach (ulong id in ExtractSteamIds(raw))
                 {
                     result.Add(id);
                 }
             }
-            else if (player.Team?.members != null)
+            if (player.Team?.members != null)
             {
                 foreach (ulong id in player.Team.members)
                 {
@@ -2030,6 +2049,7 @@ namespace Oxide.Plugins
                             rec.Crate.Kill();
                         }
                         rewardCrates.Remove(kv.Key);
+                        CleanupOrphanMarkersIfIdle();
                     }
                 }
             }
@@ -3066,6 +3086,7 @@ namespace Oxide.Plugins
             {
                 if (!string.IsNullOrEmpty(rec.MarkerId)) EventCore?.Call("RemoveMarker", rec.MarkerId);
                 rewardCrates.Remove(id);
+                CleanupOrphanMarkersIfIdle();
             }
 
             if (activeSessions.Count == 0) return;
@@ -3165,6 +3186,7 @@ namespace Oxide.Plugins
 
             CleanupSessionEntities(s);
             RemoveSessionIndexes(s, addGrace: false);
+            CleanupOrphanMarkersIfIdle();
             ClearHudForSession(s);
 
             if (refund)
@@ -3189,6 +3211,7 @@ namespace Oxide.Plugins
 
             CleanupSessionEntities(s);
             RemoveSessionIndexes(s, addGrace: true);
+            CleanupOrphanMarkersIfIdle();
             ClearHudForSession(s);
 
             Vector3 cratePos = FindRewardCratePosition(s);
@@ -3226,6 +3249,7 @@ namespace Oxide.Plugins
 
             CleanupSessionEntities(s);
             RemoveSessionIndexes(s, addGrace: true);
+            CleanupOrphanMarkersIfIdle();
             ClearHudForSession(s);
 
             NotifyDefenders(s, defenderMsgKey);
@@ -3236,6 +3260,14 @@ namespace Oxide.Plugins
                 MsgForLang(l, reasonKey)
             });
             Puts($"RaidMe LOSS: {s.Id} tier={s.Tier.Key} owner={s.OwnerName}({s.OwnerId}) reason={reasonKey}");
+        }
+
+        private void CleanupOrphanMarkersIfIdle()
+        {
+            if (activeSessions.Count == 0 && rewardCrates.Count == 0)
+            {
+                EventCore?.Call("RemoveMarkersByEvent", EventTag);
+            }
         }
 
         private void CleanupSessionEntities(RaidSession s)
@@ -3332,7 +3364,7 @@ namespace Oxide.Plugins
             // Register BEFORE unlocking/populating so BetterLoot skips this crate
             ulong netId = crate.net.ID.Value;
             string markerId = null;
-            if (EventCore != null && EventCore.IsLoaded)
+            if (config.Marker.ShowRewardCrateMarker && EventCore != null && EventCore.IsLoaded)
             {
                 string label = $"RaidMe {s.Tier.Key.ToUpperInvariant()} Crate ({s.OwnerName})";
                 markerId = EventCore.Call("CreateMarker", EventTag, pos, label, 0f, "#D79921", 0.45f, "#000000") as string;

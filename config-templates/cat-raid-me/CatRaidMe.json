@@ -16,6 +16,17 @@
   "BlockBuildDuringCombat": true,
   "BlockRemoverDuringCombat": true,
   "SaveIntervalSeconds": 120.0,
+  "Marker": {
+    "Enabled": true,
+    "MetersPerRadiusUnit": 150.0,
+    "PaddingMeters": 24.0,
+    "MinRadius": 0.25,
+    "MaxRadius": 0.55,
+    "ColorHex": "#CC241D",
+    "Alpha": 0.3,
+    "OutlineHex": "#000000",
+    "ShowRewardCrateMarker": true
+  },
   "Validation": {
     "MinFoundations": 4,
     "MaxFoundations": 250,
